@@ -97,6 +97,20 @@ npm run db:migrate   # prisma migrate deploy
 npm run db:status    # cek: "Database schema is up to date!"
 ```
 
+### Sudah pernah jalan sebelumnya? (update iterasi tenggat tagihan)
+
+Iterasi 2026-11-26 menambah tenggat opsional di tagihan Patungan (kolom `bills.due_date`, migrasi `20261126000000_bill_due_date`). Kalau database kamu dibuat dari versi sebelumnya, cukup:
+
+```powershell
+npm run setup        # kalau ada dependensi yang berubah (aman diulang)
+npm run db:migrate   # terapkan migrasi baru; tagihan lama otomatis tanpa tenggat (NULL)
+npm run doctor       # harus muncul "semua migrasi database sudah diterapkan"
+```
+
+Tidak ada variabel `.env` baru. Status tenggat (`dueStatus`, `daysLeft`) dihitung backend dengan kalender WIB (UTC+07:00) yang sudah tertanam di kode, jadi tidak perlu mengatur zona waktu laptop atau `TZ`. Setelah migrasi, restart backend kalau sedang jalan, lalu buka ulang Expo dengan `npm --prefix apps/mobile run start -- -c`.
+
+Lupa migrasi? Gejalanya backend error saat membuka daftar tagihan atau Beranda (Prisma mengeluh kolom `due_date` tidak ada). Jalankan `npm run db:migrate` lalu restart backend.
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -138,7 +152,7 @@ Opsi lain:
 |---|---|
 | `npm run setup` | `npm install` di backend dan mobile |
 | `npm run setup:env` | Buat `.env` backend dan mobile dari contoh (tidak menimpa) |
-| `npm run doctor` | Cek Node, dependensi, `.env`, PostgreSQL, IP LAN, dan status backend |
+| `npm run doctor` | Cek Node, dependensi, `.env`, PostgreSQL, migrasi yang belum diterapkan, IP LAN (termasuk IP mobile yang sudah basi), dan status backend |
 | `npm run secret` | Cetak string acak untuk `JWT_ACCESS_SECRET` |
 | `npm run db:migrate` | Terapkan migrasi Prisma ke database |
 | `npm run db:status` | Lihat status migrasi |
@@ -167,6 +181,8 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | Expo Go: "Network request failed" / tidak bisa masuk | `EXPO_PUBLIC_API_URL` masih `localhost`, IP berubah, beda Wi-Fi, atau firewall. Jalankan `npm run doctor`. |
 | HP tidak bisa membuka `http://IP-laptop:3000/v1/health` | Windows Firewall memblokir Node. Saat muncul dialog izin pertama kali, centang **Private networks**. Atau jalankan PowerShell sebagai Administrator: `New-NetFirewallRule -DisplayName "KosKita API 3000" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private`. Pastikan profil Wi-Fi diatur **Private**. |
 | QR tidak tersambung ke Metro (port 8081) | Sama seperti di atas untuk port 8081, atau jalankan `npm --prefix apps/mobile run start -- --tunnel` (gratis, tapi lebih lambat). |
+| Error `column "due_date" does not exist` / `P2022` | Migrasi tenggat belum diterapkan. Jalankan `npm run db:migrate`, lalu restart backend. |
+| `npm run doctor`: IP di `EXPO_PUBLIC_API_URL` tidak cocok | Laptop pindah Wi-Fi/hotspot. Ganti IP di `apps/mobile/.env` dengan IP yang ditampilkan doctor, lalu `npm --prefix apps/mobile run start -- -c`. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
