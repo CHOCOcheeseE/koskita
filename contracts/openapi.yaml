@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: KosKita API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Kontrak API KosKita, satu-satunya acuan untuk apps/mobile dan apps/backend.
 
@@ -17,6 +17,11 @@ info:
     - Semua error memakai bentuk `{ "error": { "code": "...", "message": "..." } }`.
       `message` berbahasa Indonesia dan boleh langsung ditampilkan ke pengguna.
     - 400 = bentuk/isi request tidak valid (validasi field). 422 = request valid tapi melanggar aturan bisnis.
+
+    Riwayat versi (semua perubahan sejak 1.0.0 hanya penambahan, klien lama tetap jalan):
+    - 1.2.0 (26 Nov 2026, PTG-06 tenggat bayar patungan): `CreateBillRequest.dueDate` (opsional),
+      `Bill.dueDate`, `Bill.dueStatus`, `Bill.daysLeft`, skema `DueStatus` dan `DueShare`,
+      `HomeSummary.dueShares`, serta respons `429` di `joinGroup` (perilaku lama, baru didokumentasikan).
 servers:
   - url: http://localhost:3000
     description: Backend lokal
@@ -28,11 +33,11 @@ tags:
   - name: profile
     description: AKN-03. Profil pengguna yang sedang masuk.
   - name: home
-    description: BRD-01. Ringkasan hari ini.
+    description: BRD-01, PTG-06c. Ringkasan hari ini.
   - name: wallet
     description: DPT-01 s.d. DPT-04. Transaksi, anggaran, jatah harian, ringkasan kategori.
   - name: split-bill
-    description: PTG-01 s.d. PTG-04. Grup kos, tagihan bersama, status bayar, saldo.
+    description: PTG-01 s.d. PTG-04, PTG-06. Grup kos, tagihan bersama, tenggat, status bayar, saldo.
   - name: study
     description: KLH-01, KLH-02. Jadwal kuliah dan tugas.
 
@@ -520,6 +525,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /v1/groups/{groupId}:
     parameters:
@@ -623,7 +630,11 @@ paths:
     post:
       tags: [split-bill]
       operationId: createBill
-      summary: Buat tagihan bersama, bagi rata atau manual (PTG-02)
+      summary: Buat tagihan bersama, bagi rata atau manual (PTG-02, PTG-06a)
+      description: |
+        `dueDate` opsional (PTG-06a). Tanggal di luar rentang hari ini (WIB) s.d. hari ini + 366 hari,
+        format bukan `YYYY-MM-DD`, atau tanggal mustahil (`2026-02-30`) → `400 VALIDATION_FAILED`
+        dengan `details.dueDate`, contoh pesan "Jatuh tempo tidak boleh sebelum hari ini".
       requestBody:
         required: true
         content:
@@ -1276,7 +1287,7 @@ components:
     # ------------------------------------------------ home
     HomeSummary:
       type: object
-      required: [date, budget, split, classesToday, upcomingTasks]
+      required: [date, budget, split, classesToday, upcomingTasks, dueShares]
       properties:
         date:
           type: string
@@ -1300,6 +1311,46 @@ components:
           description: Maksimal 3 tugas `belum`, urut deadline terdekat (yang terlambat ikut, paling atas).
           items:
             $ref: '#/components/schemas/StudyTask'
+        dueShares:
+          type: array
+          maxItems: 3
+          description: |
+            PTG-06c "Patungan jatuh tempo". Maksimal 3 bagian tagihan **milik pengguna sendiri** dengan syarat:
+            bagian berstatus `belum_bayar` (bukan `menunggu_konfirmasi`, bukan `lunas`), tagihannya `open`
+            dan punya `dueDate`, dari grup yang **masih** pengguna ikuti.
+            Urut `dueDate` menaik (yang lewat tempo otomatis paling atas), lalu `Bill.createdAt` menaik, lalu `shareId`.
+            Array kosong = sembunyikan bagian ini di Beranda (bukan ajakan).
+            Tidak memengaruhi `split.totalIOwe` / `split.totalOwedToMe`.
+          items:
+            $ref: '#/components/schemas/DueShare'
+    DueShare:
+      type: object
+      required: [shareId, billId, groupId, groupName, billTitle, amount, dueDate, dueStatus, daysLeft]
+      description: Satu baris "Patungan jatuh tempo" di Beranda. Ketuk = buka detail tagihan (`getBill` dengan `groupId` + `billId`).
+      properties:
+        shareId:
+          $ref: '#/components/schemas/Uuid'
+        billId:
+          $ref: '#/components/schemas/Uuid'
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        groupName:
+          type: string
+        billTitle:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Rupiah'
+          description: Nominal bagian milik pengguna.
+        dueDate:
+          type: string
+          format: date
+          description: Tanggal jatuh tempo tagihan (WIB).
+        dueStatus:
+          $ref: '#/components/schemas/DueStatus'
+          description: Selalu `upcoming`, `due_soon`, atau `overdue` di sini (tidak pernah `none`).
+        daysLeft:
+          type: integer
+          description: Sama dengan `Bill.daysLeft`; di sini tidak pernah `null`.
     SplitTotals:
       type: object
       required: [hasGroups, totalIOwe, totalOwedToMe]
@@ -1639,6 +1690,18 @@ components:
       type: string
       enum: [open, settled]
       description: '`settled` (tampil "Selesai") otomatis saat semua bagian `lunas`.'
+    DueStatus:
+      type: string
+      enum: [none, upcoming, due_soon, overdue]
+      description: |
+        Status tenggat tagihan (PTG-06b), dihitung backend saat request memakai tanggal hari ini WIB.
+        `daysLeft` = `dueDate` − hari ini WIB, dalam hari kalender.
+        - none: tagihan tanpa `dueDate`, atau tagihan `settled`. Tidak ada label.
+        - upcoming: `daysLeft` > 3. Label netral "Jatuh tempo 25 Nov".
+        - due_soon: 0 ≤ `daysLeft` ≤ 3 (tagihan `open`). Label kuning "Jatuh tempo 3 hari lagi" / "… besok" (1) / "… hari ini" (0).
+        - overdue: `daysLeft` < 0 dan tagihan `open`. Label merah "Lewat tempo N hari" dengan N = −`daysLeft`.
+        Contoh `dueDate` 2026-11-25: 21 Nov → upcoming (4); 22 Nov → due_soon (3); 25 Nov → due_soon (0);
+        26 Nov dan masih `open` → overdue (−1); `settled` kapan pun → none (`daysLeft` null).
     ShareInput:
       type: object
       required: [userId, amount]
@@ -1682,6 +1745,13 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/ShareInput'
+        dueDate:
+          type: [string, 'null']
+          format: date
+          description: |
+            PTG-06a. Opsional. Tanggal jatuh tempo (WIB), hari ini s.d. hari ini + 366 hari.
+            Tidak dikirim atau `null` = tagihan tanpa tenggat. Tidak bisa diubah setelah tagihan dibuat.
+          examples: ['2026-11-25']
     BillShare:
       type: object
       required: [id, user, amount, status, updatedAt]
@@ -1699,7 +1769,7 @@ components:
           format: date-time
     Bill:
       type: object
-      required: [id, groupId, title, totalAmount, splitMethod, payer, createdBy, status, shares, canDelete, createdAt]
+      required: [id, groupId, title, totalAmount, splitMethod, payer, createdBy, status, shares, canDelete, createdAt, dueDate, dueStatus, daysLeft]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -1728,6 +1798,18 @@ components:
         createdAt:
           type: string
           format: date-time
+        dueDate:
+          type: [string, 'null']
+          format: date
+          description: PTG-06a. Tanggal jatuh tempo (WIB), `null` jika tagihan tanpa tenggat (termasuk semua tagihan lama).
+        dueStatus:
+          $ref: '#/components/schemas/DueStatus'
+        daysLeft:
+          type: [integer, 'null']
+          description: |
+            `dueDate` − hari ini WIB dalam hari (negatif = lewat tempo). `null` jika `dueStatus` = `none`.
+            Mobile memakai angka ini untuk teks label; mobile tidak menghitung tanggal sendiri.
+            Label "Telat" per peserta di detail: tampil di bagian yang `status` ≠ `lunas` saat `dueStatus` = `overdue`.
     BillPage:
       type: object
       required: [items, nextCursor]

@@ -1,6 +1,7 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.1 · 24 November 2026 · Kontrak `info.version` 1.1.0
+> Pemilik dokumen: Bagus (Architect) · Versi 1.2 · 26 November 2026 · Kontrak `info.version` 1.2.0
+> Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -16,9 +17,9 @@ Satu modul = satu area fitur. Nama modul (bahasa Inggris, kebab-case) sama di mo
 | `health` | (DevOps) | Cek backend hidup | `getHealth` |
 | `auth` | AKN | AKN-01, AKN-02 | `register`, `login`, `refreshTokens`, `logout` |
 | `profile` | AKN | AKN-03 | `getMyProfile`, `updateMyProfile` |
-| `home` | BRD | BRD-01 | `getHomeToday` |
+| `home` | BRD | BRD-01, PTG-06c | `getHomeToday` |
 | `wallet` | DPT | DPT-01 s.d. DPT-04 | `listWalletCategories`, `listTransactions`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction`, `getMonthSummary`, `getBudgetStatus`, `setBudget` |
-| `split-bill` | PTG | PTG-01 s.d. PTG-04 | `listMyGroups`, `createGroup`, `joinGroup`, `getGroup`, `leaveGroup`, `getGroupBalances`, `listGroupBills`, `createBill`, `getBill`, `deleteBill`, `markSharePaid`, `confirmShare`, `rejectShare` |
+| `split-bill` | PTG | PTG-01 s.d. PTG-04, PTG-06a/b | `listMyGroups`, `createGroup`, `joinGroup`, `getGroup`, `leaveGroup`, `getGroupBalances`, `listGroupBills`, `createBill`, `getBill`, `deleteBill`, `markSharePaid`, `confirmShare`, `rejectShare` |
 | `study` | KLH | KLH-01, KLH-02 | `listSchedules`, `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule`, `listTasks`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
 `home` tidak punya tabel sendiri. Use case-nya memanggil interface dari `wallet`, `split-bill`, dan `study`.
@@ -111,6 +112,8 @@ Rumus yang disebut produk dihitung **hanya di backend**, sebagai fungsi murni ya
 | `split-bill/domain/bill-deletion.ts` | `canDeleteBill(bill: { createdBy: string; payerId: string; shares: { userId: string; status: ShareStatus }[] }, actorId: string): boolean` (abaikan bagian milik `payerId`) | `deleteBill`, `Bill.canDelete` |
 | `split-bill/domain/share-transition.ts` | `nextShareStatus(current: ShareStatus, action: 'mark-paid' \| 'confirm' \| 'reject', actor: 'owner' \| 'payer'): ShareStatus` (lempar `INVALID_SHARE_TRANSITION`) | `markSharePaid`, `confirmShare`, `rejectShare` |
 | `split-bill/domain/invite-code.ts` | `createInviteCode(random: () => number): string` (alfabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) | `createGroup` |
+| `split-bill/domain/rules.ts` (tambahan 1.2) | `computeDueStatus(input: { dueDate: string \| null; billStatus: BillStatus; today: string }): { dueStatus: DueStatus; daysLeft: number \| null }` | semua respons `Bill`, `HomeSummary.dueShares` |
+| `split-bill/domain/rules.ts` (tambahan 1.2) | `checkDueDate(dueDate: string, today: string): 'INVALID_DATE' \| 'BEFORE_TODAY' \| 'TOO_FAR' \| null` (rentang hari ini s.d. +366 hari) | `createBill` |
 | `study/domain/schedule-conflict.ts` | `findConflicts(target, others): ScheduleConflict[]` (irisan `start < other.end && other.start < end`) | semua respons `ClassSchedule` |
 | `study/domain/deadline-label.ts` | `deadlineLabel(deadline: Date, status: TaskStatus, now: Date): 'overdue' \| 'due_soon' \| null` | semua respons `StudyTask` |
 | `common/time/wib.ts` | `todayWib(now)`, `monthWib(now)`, `daysLeftInMonthWib(now)`, `wibDayOfWeek(now)`, `wibDayRangeUtc(date)` | semua modul |
@@ -156,7 +159,7 @@ Rumus yang disebut produk dihitung **hanya di backend**, sebagai fungsi murni ya
 | `EMAIL_TAKEN` | 409 | `register` |
 | `INVALID_CREDENTIALS` | 401 | `login` |
 | `SESSION_EXPIRED` | 401 | `refreshTokens` |
-| `TOO_MANY_REQUESTS` | 429 | `login`, `register` |
+| `TOO_MANY_REQUESTS` | 429 | `login`, `register`, `joinGroup` (sejak kontrak 1.2.0 tercatat; perilakunya sudah ada) |
 | `DATE_IN_FUTURE`, `CATEGORY_TYPE_MISMATCH` | 422 | transaksi |
 | `MONTH_IN_FUTURE` | 422 | `listTransactions`, `getMonthSummary` |
 | `MONTH_NOT_EDITABLE` | 422 | `setBudget` |
@@ -255,3 +258,134 @@ Urutan mengikuti `01-produk.md` bagian 10. Tiap langkah berdiri sendiri: bisa di
 - **Gilang (QA):** contoh angka di bagian 6 adalah tes minimum. Respons e2e bisa dicek terhadap skema kontrak.
 - **Hendra (Keamanan):** perhatikan K4, K13, K14, K19 dan Review Focus no. 5.
 - **Indah (DevOps):** butuh skrip `gen:api` (dua perintah openapi-typescript di bagian 5) dan variabel `EXPO_PUBLIC_API_URL`, `DATABASE_URL`, `JWT_ACCESS_SECRET` (nilai lokal acak, bukan rahasia berbayar).
+
+---
+
+## 10. Iterasi 2026-11-26: PTG-06 Tenggat bayar patungan
+
+> Acuan produk: `docs/01-produk.md` bagian 12 (PTG-06a/b/c). Kontrak naik dari 1.1.0 ke **1.2.0**.
+
+**Tujuan:** tagihan patungan bisa punya tanggal jatuh tempo, backend menghitung status tenggatnya, dan Beranda menampilkan maksimal 3 bagian milik saya yang paling dekat jatuh tempo.
+
+**Arsitektur singkat:** tidak ada modul baru. `split-bill` mendapat satu kolom dan dua rumus murni; `home` mendapat satu sumber data baru lewat `HomeSources`. Mobile hanya menampilkan field dari kontrak.
+
+### 10.1 Perubahan kontrak (semuanya penambahan)
+
+| Lokasi di `openapi.yaml` | Perubahan | Kompatibel karena |
+|---|---|---|
+| `CreateBillRequest.dueDate` | `string \| null`, `format: date`, opsional | Request lama tanpa `dueDate` tetap valid; `null` = tanpa tenggat |
+| `createBill` | `description` aturan validasi `dueDate` → `400 VALIDATION_FAILED`, `details.dueDate` | Kode error yang sudah ada |
+| `Bill.dueDate` | `string \| null`, `format: date`, **required** | Field respons baru; klien lama mengabaikannya |
+| `Bill.dueStatus` | `DueStatus` (`none \| upcoming \| due_soon \| overdue`), **required** | Sama |
+| `Bill.daysLeft` | `integer \| null`, **required** (negatif = lewat tempo, `null` saat `none`) | Sama |
+| `DueStatus` (skema baru) | Enum + aturan hitung + contoh tanggal 21/22/25/26 Nov | Baru |
+| `DueShare` (skema baru) | `shareId, billId, groupId, groupName, billTitle, amount, dueDate, dueStatus, daysLeft` | Baru |
+| `HomeSummary.dueShares` | `DueShare[]`, `maxItems: 3`, **required** (kosong = sembunyikan) | Field respons baru |
+| `joinGroup` | Respons `429` (`TooManyRequests`) | Hanya dokumentasi; backend sudah memakai `ThrottlerGuard` di endpoint ini |
+
+Tidak ada field yang dihapus, diganti nama, atau diganti tipe. Tidak ada endpoint baru.
+
+### 10.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K21 | `dueDate` bertipe `date` (tanpa jam, WIB), sama seperti `Transaction.date` | Tenggat tagihan kos berupa tanggal ("sebelum tanggal 25"), bukan jam; konsisten dengan K9. |
+| K22 | Tanggal di luar rentang hari ini..+366 hari ditolak **400** `VALIDATION_FAILED` dengan `details.dueDate`, bukan 422 | Mengikuti kriteria PTG-06a; pesan muncul langsung di kolom form seperti validasi field lain. Pengecualian kecil dari pola "422 untuk aturan yang butuh tanggal hari ini" (`DATE_IN_FUTURE`) dan dicatat di sini supaya tidak dianggap bug. |
+| K23 | `dueStatus` **dan** `daysLeft` dihitung backend, keduanya wajib di respons | Catatan Joko: label "3 hari lagi / besok / hari ini / lewat N hari" butuh angka hari; mobile dilarang menghitung tanggal sendiri (K11). |
+| K24 | `daysLeft` = selisih hari kalender WIB (`dueDate` − `todayWib(now)`), bukan selisih jam | Tidak ada efek jam: tagihan jatuh tempo 25 Nov tetap `due_soon` sampai 25 Nov 23:59 WIB dan jadi `overdue` tepat 26 Nov 00:00 WIB. |
+| K25 | `HomeSummary.dueShares` dimasukkan ke `required` (array kosong kalau tidak ada) | Backend dan mobile berubah di iterasi yang sama; mobile tidak perlu menangani `undefined`. Pola sama dengan `upcomingTasks`. |
+| K26 | Label "Telat" per peserta di detail tidak dijadikan field baru; aturannya: `Bill.dueStatus = overdue` **dan** `BillShare.status ≠ lunas` | Dua field kontrak sudah cukup, tanpa hitung tanggal di HP. Menambah field per bagian hanya menggandakan data. |
+| K27 | Tenggat tidak bisa diubah (tidak ada `PATCH` tagihan) | Di luar lingkup PTG-06; kalau salah, hapus lalu buat ulang (aturan PTG-02). |
+| K28 | Urutan `dueShares`: `dueDate` menaik, lalu `Bill.createdAt` menaik, lalu `shareId` | Deterministik untuk tes; yang lewat tempo otomatis di atas karena tanggalnya paling lampau. |
+
+### 10.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph Mobile
+    F["Form tagihan<br/>date picker opsional"] -->|"createBill { dueDate? }"| API
+    L["Daftar/detail tagihan<br/>label dari dueStatus + daysLeft"]
+    H["Beranda<br/>kartu Patungan jatuh tempo"]
+  end
+  API["/v1 (kontrak 1.2.0)"] --> C["split-bill controller<br/>DTO: @IsOptional, format date"]
+  C --> U["SplitBillUseCases.createBill<br/>checkDueDate(dueDate, todayWib)"]
+  U --> R[("bills.due_date<br/>date, nullable")]
+  R --> M["mapper Bill<br/>computeDueStatus(...)"] --> L
+  R --> HS["HomeSources.dueShares(userId)"] --> HU["HomeUseCases.today<br/>slice(0,3)"] --> H
+```
+
+### 10.4 Rencana per peran (urut)
+
+Tiap langkah bisa dites sendiri. Contoh tanggal di bawah adalah tes minimum, dengan `Clock` tetap.
+
+**Langkah A: Fitri (Database)** · `apps/backend/prisma/`
+- [ ] `Bill.dueDate DateTime? @db.Date @map("due_date")`. Migrasi baru, tagihan lama otomatis `NULL`.
+- [ ] Indeks untuk query Beranda. Saran: `@@index([status, dueDate])` di `Bill`. Indeks `BillShare(userId, status)` yang sudah ada cukup untuk sisi bagian; kalau belum ada, tambahkan.
+- [ ] Bukti: `npx prisma migrate dev` jalan; `docs/04-database.md` diperbarui.
+
+**Langkah B: Eko (Backend)** · `apps/backend/src/`
+- [ ] Regenerasi `src/contract/schema.d.ts` dari kontrak 1.2.0.
+- [ ] `split-bill/domain/rules.ts`: `checkDueDate` dan `computeDueStatus` (tanpa import framework, tanggal hari ini masuk sebagai string `YYYY-MM-DD` dari `todayWib(clock.now())`). Pakai `isCalendarDate` dari `common/time/wib.ts` untuk `2026-02-30`.
+- [ ] Unit test `computeDueStatus` dengan `dueDate = 2026-11-25`:
+  - `today 2026-11-21`, `open` → `upcoming`, `daysLeft 4`
+  - `today 2026-11-22`, `open` → `due_soon`, `3`
+  - `today 2026-11-24`, `open` → `due_soon`, `1`
+  - `today 2026-11-25`, `open` → `due_soon`, `0`
+  - `today 2026-11-26`, `open` → `overdue`, `-1`
+  - `today 2026-11-26`, `settled` → `none`, `null`
+  - `dueDate null`, `open` → `none`, `null`
+- [ ] Unit test `checkDueDate` dengan `today 2026-11-26`: `2026-11-26` → `null`; `2026-11-25` → `BEFORE_TODAY`; `2027-11-27` (+366) → `null`; `2027-11-28` → `TOO_FAR`; `2026-02-30` / `26-11-2026` → `INVALID_DATE`.
+- [ ] DTO `CreateBillDto.dueDate`: `@IsOptional()` (terima `undefined` dan `null`), string; pesan Indonesia di `details.dueDate`: "Jatuh tempo tidak boleh sebelum hari ini", "Jatuh tempo paling lama 366 hari dari hari ini", "Format tanggal harus YYYY-MM-DD".
+- [ ] Mapper `Bill` mengisi `dueDate`, `dueStatus`, `daysLeft` di semua respons (`createBill`, `getBill`, `listGroupBills`, `markSharePaid`, `confirmShare`, `rejectShare`).
+- [ ] `HomeSources.dueShares(userId)` + `HomeUseCases.today` mengembalikan `dueShares` maks 3. Query: bagian milik user, `belum_bayar`, tagihan `open` dengan `due_date` tidak null, grup yang user **masih** anggotanya (join `GroupMember`), urut K28.
+- [ ] e2e: buat tagihan dengan/ tanpa `dueDate`; `dueDate` kemarin → 400 `details.dueDate`; tagihan lama → `dueDate null, dueStatus none`; Beranda: 4 bagian memenuhi syarat → 3 teratas; bagian `menunggu_konfirmasi` tidak muncul; bagian milik pembayar tidak muncul; keluar grup → bagian grup itu tidak muncul; tidak ada data → `dueShares: []`.
+- [ ] Respons e2e lolos skema kontrak 1.2.0; 160 tes lama tetap hijau.
+
+**Langkah C: Dimas (Mobile)** · `apps/mobile/`
+- [ ] Regenerasi `src/data/api/schema.d.ts`; `npm --prefix apps/mobile run typecheck` hijau.
+- [ ] Form tagihan: kolom **Jatuh tempo** opsional (Zod: kosong atau `YYYY-MM-DD`; batas tanggal tetap dicek server dan pesan `details.dueDate` ditampilkan di kolom).
+- [ ] Label di daftar dan detail tagihan memakai `dueStatus` + `daysLeft` saja (pemetaan teks di bagian 10.5). Label "Telat" per peserta mengikuti K26.
+- [ ] Beranda: kartu "Patungan jatuh tempo" dari `dueShares`; disembunyikan kalau kosong; ketuk baris → detail tagihan (`groupId`, `billId`).
+- [ ] Setelah `createBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill`: invalidasi `['home','today']` (sudah jadi aturan bagian 9).
+
+**Langkah D: Gilang (QA), Hendra (Keamanan), Joko (Review)**
+- [ ] Kasus tepi di 10.6, plus kasus `menunggu_konfirmasi` di tagihan `overdue` (tidak di Beranda, tapi tetap dapat label "Telat" di detail).
+
+### 10.5 Pemetaan label (mobile, tanpa hitung tanggal)
+
+| `dueStatus` | `daysLeft` | Teks | Gaya (Citra) |
+|---|---|---|---|
+| `none` | `null` | (tanpa label) | - |
+| `upcoming` | > 3 | "Jatuh tempo 25 Nov" (format `dueDate`) | netral |
+| `due_soon` | 3, 2 | "Jatuh tempo N hari lagi" | kuning |
+| `due_soon` | 1 | "Jatuh tempo besok" | kuning |
+| `due_soon` | 0 | "Jatuh tempo hari ini" | kuning |
+| `overdue` | < 0 | "Lewat tempo N hari", N = −`daysLeft` | merah (sama dengan "Telat" per peserta) |
+
+Memformat `dueDate` jadi "25 Nov" itu format tampilan, bukan menghitung status, jadi boleh di mobile.
+
+### 10.6 Titik rawan untuk direview
+
+1. **Pergantian hari WIB.** 25 Nov 23:30 WIB (UTC 16:30) → `due_soon`, `daysLeft 0`; 26 Nov 00:30 WIB (UTC 25 Nov 17:30) → `overdue`, `-1`. Hari ini selalu dari `todayWib`, jangan dari tanggal UTC.
+2. **Batas validasi.** Tepat hari ini dan tepat +366 hari diterima; satu hari di luar keduanya ditolak 400.
+3. **`settled` setelah lewat tempo.** Tagihan yang semua bagiannya lunas pada 27 Nov → `none`, label hilang, keluar dari Beranda.
+4. **Kebocoran data Beranda.** `dueShares` hanya bagian milik pengguna sendiri dan hanya dari grup yang masih ia ikuti (catatan Hendra di produk 12.6).
+5. **`dueDate` di kolom `date` Prisma.** Prisma membaca `@db.Date` sebagai `Date` UTC tengah malam; ubah ke string dengan `utcMidnightToDate` dan simpan dengan `dateToUtcMidnight` (helper `common/time/wib.ts`), jangan lewat `toISOString()` zona lokal.
+
+### 10.7 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Ubah tenggat setelah dibuat (`PATCH` tagihan) | Belum ada endpoint ubah tagihan; di luar PTG-06. |
+| Pengingat push / notifikasi lokal | Push butuh layanan cloud; notifikasi lokal menunggu uji di HP (KLH-03). |
+| Denda otomatis | Aturan denda beda-beda per kos; cukup label lewat tempo. |
+| Tagihan berulang (DPT-05) | Butuh penjadwal; nanti memakai `dueDate` yang sama. |
+| Urutkan/filter daftar tagihan per tenggat | Produk minta urutan dan paginasi daftar tetap. |
+| Paket pengerasan S3–S8 | Backlog produk 12.7; hanya `429` di `joinGroup` yang ikut karena cuma dokumentasi. |
+
+### 10.8 Asumsi iterasi
+
+1. `dueDate: null` di request diperlakukan sama dengan tidak dikirim. Produk hanya bilang "opsional", dan pola kontrak yang sudah ada memakai `null` untuk "tanpa nilai".
+2. Batas +366 hari dihitung inklusif dari hari ini WIB (26 Nov 2026 → paling lama 27 Nov 2027).
+3. Tagihan `settled` selalu `none` walau tanggalnya sudah lewat, sesuai PTG-06b.
+4. Bagian di `dueShares` boleh berasal dari tagihan yang dibuat siapa pun, asal bagiannya milik saya dan saya bukan pembayar (bagian pembayar selalu `lunas`, jadi otomatis tersaring).
