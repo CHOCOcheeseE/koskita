@@ -1,9 +1,22 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 1 · 24 November 2026
-> Acuan: [`01-produk.md`](01-produk.md) · [`02-arsitektur.md`](02-arsitektur.md) · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.1.0)
+> Pemilik dokumen: Citra (Designer) · Versi 2 · 26 November 2026 (iterasi PTG-06 tenggat bayar patungan)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12 · [`02-arsitektur.md`](02-arsitektur.md) · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.2.0)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must): arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal) **datang dari API**; layar hanya menampilkan. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 2** (ringkas; detail di bagian 11):
+
+| Bagian | Perubahan | Fitur |
+|---|---|---|
+| 2.1 Warna | Aturan pemakaian ulang token status untuk tenggat, tanpa warna baru | PTG-06b |
+| 3.5 | Alur baru: tagihan bertenggat dari dibuat sampai lunas | PTG-06a/b/c |
+| B1 Beranda | Bagian baru "Patungan jatuh tempo" (maks 3, disembunyikan jika kosong) | PTG-06c |
+| P4 Detail grup | Label tenggat di baris tagihan | PTG-06b |
+| P5 Buat tagihan | Kolom opsional "Jatuh tempo" | PTG-06a |
+| P6 Detail tagihan | Baris tenggat di kepala + lencana "Telat" per peserta | PTG-06b |
+| 7 Komponen | `DueLabel`, `DueShareRow`, `MarginMark`, `DatePicker` mode opsional | PTG-06 |
+| 9 Teks | Teks label tenggat dan pesan error `details.dueDate` | PTG-06 |
 
 ---
 
@@ -69,6 +82,16 @@ Aturan warna:
 - Status **tidak pernah hanya warna**: selalu ada teks lencana ("Belum bayar", "Nunggu konfirmasi", "Lunas") dan ikon bentuk berbeda (lingkaran kosong, jam, centang).
 - Teks di atas `highlight` selalu `#1A2B4C` di kedua mode.
 - Pemasukan tidak diberi hijau dan pengeluaran tidak diberi merah di daftar transaksi; pembedanya tanda `+`/`−` dan kata. Merah disimpan untuk masalah sungguhan (terlambat, terlampaui, error), supaya tidak bikin cemas tiap jajan.
+- **Tenggat patungan (v2) tidak menambah warna.** Tiga tingkat memakai token yang sudah ada, sama persis dengan lencana deadline tugas KLH-02, supaya satu arti satu warna di seluruh aplikasi:
+
+  | `dueStatus` | Arti visual | Teks | Latar | Ikon | Tanda margin |
+  |---|---|---|---|---|---|
+  | `upcoming` | Catatan biasa | `inkMuted` | tanpa latar, garis tepi `line` 1 dp | ▭ kalender | tidak ada |
+  | `due_soon` | Stabilo kunyit, "jangan lupa" | `statusPending` | `statusPendingSoft` | ◔ jam pasir | 3 dp `statusPending` |
+  | `overdue` | Coretan pulpen merah | `statusUnpaid` | `statusUnpaidSoft` | ! segitiga | 3 dp `statusUnpaid` |
+  | `none` | Tidak ada label | | | | |
+
+  Kontras (diukur ulang 26 Nov dengan rumus WCAG): `statusPending` di atas `statusPendingSoft` 4,97:1, `statusUnpaid` di atas `statusUnpaidSoft` 4,64:1, `inkMuted` di atas `surface` 7,16:1; semua ≥ 4,5:1 untuk teks `caption` 13 sp tebal. Garis tepi `line` di lencana netral 3,45:1 (≥ 3:1 untuk batas komponen). Mode gelap: lencana tanpa latar soft, cukup teks + garis tepi warna status di atas `surface` (`statusPending` 8,14:1, `statusUnpaid` 6,61:1).
 
 ### 2.2 Tipografi
 
@@ -107,6 +130,8 @@ Huruf kapital semua tidak dipakai. Judul dan tombol memakai huruf kalimat ("Simp
 
 Bentuk sapuan stabilo: persegi panjang `highlight` di belakang angka, tinggi 60% dari tinggi huruf, menempel di bagian bawah angka, ujung kiri-kanan sedikit miring (−2°), sudut 4. Dibuat dengan `View` biasa, tanpa gambar.
 
+**Tanda margin (v2).** Elemen khas kedua, diambil dari kebiasaan dosen mencoret pinggir kertas dengan pulpen merah: garis tegak 3 dp di tepi kiri baris yang mendesak, setinggi isi baris, sudut 2, menempel ke tepi layar 20 (baris tidak bergeser). Hanya untuk baris tagihan/bagian berstatus `due_soon` (kunyit) dan `overdue` (bata). Tidak dipakai untuk hal lain, supaya artinya tetap "ada yang harus dibayar". Selalu didampingi lencana teks; garis ini hanya penegas, bukan pembawa info satu-satunya.
+
 ## 3. Navigasi dan user flow
 
 ### 3.1 Struktur navigasi
@@ -136,6 +161,7 @@ flowchart TD
   Beranda -- ajakan anggaran --> Anggaran[D3 Anggaran]
   Beranda -- ajakan grup --> Patungan
   Beranda -- kelas / tugas --> Kuliah
+  Beranda -- "baris jatuh tempo (v2)" --> Tagihan
 
   Dompet --> FormTrx
   Dompet --> Anggaran
@@ -191,6 +217,28 @@ sequenceDiagram
 
 Tidak ada notifikasi push di MVP (lihat arsitektur bagian 7). Status terbaru terlihat saat layar ditarik untuk muat ulang atau saat layar kembali fokus (TanStack Query `refetchOnFocus`).
 
+### 3.5 Alur tagihan bertenggat (v2, PTG-06)
+
+Contoh dari 01-produk 12.5: Raka membuat "Wifi November" dengan jatuh tempo 25 Nov 2026.
+
+```mermaid
+flowchart TD
+  P5["P5 Buat tagihan<br/>isi Jatuh tempo 25 Nov (opsional)"] -->|createBill dueDate| P6a["P6 Detail tagihan<br/>kepala: Jatuh tempo 25 Nov"]
+  P6a --> Hari{"Hari ini (WIB) vs 25 Nov<br/>dueStatus dari server"}
+  Hari -->|"21 Nov · upcoming · daysLeft 4"| Up["Label netral<br/>'Jatuh tempo 25 Nov'"]
+  Hari -->|"22–25 Nov · due_soon · 3..0"| Soon["Label kunyit + tanda margin<br/>'3 hari lagi' … 'hari ini'<br/>muncul di Beranda Nadia"]
+  Hari -->|"26 Nov dst, masih open · overdue"| Over["Label bata + tanda margin<br/>'Lewat tempo 1 hari'<br/>peserta belum lunas berlabel 'Telat'"]
+  Soon --> Transfer["Nadia ketuk 'Aku sudah transfer'<br/>bagian = menunggu_konfirmasi"]
+  Over --> Transfer
+  Transfer --> Hilang["Baris hilang dari Beranda Nadia<br/>(dueShares hanya belum_bayar)"]
+  Hilang --> Lunas["Raka ketuk 'Terima' sampai semua lunas<br/>tagihan settled · dueStatus none · label hilang"]
+```
+
+Aturan tampilan yang dipegang di semua layar:
+1. Mobile **tidak menghitung** status tenggat. Status dan warna dari `dueStatus`; angka di teks dari `daysLeft` (lihat 9.4).
+2. Tagihan tanpa tenggat (`dueDate = null`, termasuk tagihan lama) tampil persis seperti versi 1, tanpa ruang kosong.
+3. Tenggat tidak bisa diubah setelah dibuat. Layar P6 tidak punya tombol ubah tenggat; teks bantu di P5 menjelaskannya sebelum simpan.
+
 ## 4. Daftar layar
 
 | Kode | Layar | Rute expo-router (saran) | Fitur | Endpoint |
@@ -198,7 +246,7 @@ Tidak ada notifikasi push di MVP (lihat arsitektur bagian 7). Status terbaru ter
 | A1 | Masuk | `(auth)/masuk` | AKN-02 | `login` |
 | A2 | Daftar | `(auth)/daftar` | AKN-01 | `register` |
 | A3 | Profil | `profil` | AKN-02, AKN-03 | `getMyProfile`, `updateMyProfile`, `logout` |
-| B1 | Beranda | `(tabs)/index` | BRD-01 | `getHomeToday` |
+| B1 | Beranda | `(tabs)/index` | BRD-01, PTG-06c | `getHomeToday` |
 | D1 | Dompet | `(tabs)/dompet` | DPT-02, DPT-03 | `listTransactions`, `getMonthSummary`, `getBudgetStatus` |
 | D2 | Form transaksi (tambah/ubah) | `transaksi/baru`, `transaksi/[id]` | DPT-01, DPT-02 | `listWalletCategories`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction` |
 | D3 | Atur anggaran | `anggaran` | DPT-03 | `getBudgetStatus`, `setBudget` |
@@ -206,14 +254,14 @@ Tidak ada notifikasi push di MVP (lihat arsitektur bagian 7). Status terbaru ter
 | P1 | Patungan (daftar grup) | `(tabs)/patungan` | PTG-01, PTG-04 | `listMyGroups` |
 | P2 | Buat grup | `grup/baru` | PTG-01 | `createGroup` |
 | P3 | Gabung grup | `grup/gabung` | PTG-01 | `joinGroup` |
-| P4 | Detail grup | `grup/[id]` | PTG-01, PTG-04 | `getGroup`, `getGroupBalances`, `listGroupBills`, `leaveGroup` |
-| P5 | Buat tagihan | `grup/[id]/tagihan-baru` | PTG-02 | `getGroup`, `createBill` |
-| P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03 | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill` |
+| P4 | Detail grup | `grup/[id]` | PTG-01, PTG-04, PTG-06b | `getGroup`, `getGroupBalances`, `listGroupBills`, `leaveGroup` |
+| P5 | Buat tagihan | `grup/[id]/tagihan-baru` | PTG-02, PTG-06a | `getGroup`, `createBill` |
+| P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03, PTG-06b | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill` |
 | K1 | Kuliah (Jadwal / Tugas) | `(tabs)/kuliah` | KLH-01, KLH-02 | `listSchedules`, `listTasks`, `updateTask` (centang) |
 | K2 | Form jadwal (tambah/ubah) | `jadwal/baru`, `jadwal/[id]` | KLH-01 | `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule` |
 | K3 | Form tugas (tambah/ubah) | `tugas/baru`, `tugas/[id]` | KLH-02 | `listSchedules`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
-Total 17 layar. Rute di atas saran; nama file final milik Dimas.
+Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6.
 
 ## 5. Pola state bersama
 
@@ -322,6 +370,17 @@ Notasi wireframe: `[ Tombol ]` tombol, `( chip )` pilihan, `▓▓` sapuan stabi
 │  anggaran Rp480.000, 7 hari    │  ← dailyAllowance, remainingBudget,
 │                                │    daysLeftIncludingToday
 │  ────────────────────────────  │
+│  Patungan jatuh tempo          │  ← heading (v2), hanya jika dueShares ada
+│┃ Listrik Oktober     Rp45.000  │  ← ┃ tanda margin bata
+│┃ Kos Pak Darto                 │  ← groupName, inkMuted
+│┃ [! Lewat tempo 2 hari]      › │  ← DueLabel overdue
+│┃ Wifi November       Rp70.000  │  ← ┃ tanda margin kunyit
+│┃ Kos Pak Darto                 │
+│┃ [◔ Jatuh tempo besok]       › │  ← DueLabel due_soon
+│  Galon Desember      Rp8.000   │  ← tanpa tanda margin
+│  Grup Galon                    │
+│  [▭ Jatuh tempo 5 Des]       › │  ← DueLabel upcoming
+│  ────────────────────────────  │
 │  Patungan                      │  ← heading
 │  Kamu utang      Rp70.000      │  ← totalIOwe
 │  Diutangi        Rp33.333      │  ← totalOwedToMe
@@ -343,18 +402,26 @@ Notasi wireframe: `[ Tombol ]` tombol, `( chip )` pilihan, `▓▓` sapuan stabi
 └────────────────────────────────┘
 ```
 
-Satu layar gulir, empat bagian dipisah garis tipis (bukan empat kartu). Data dari satu panggilan `getHomeToday`.
+Satu layar gulir, empat bagian (lima jika ada patungan jatuh tempo) dipisah garis tipis, bukan kartu. Data dari satu panggilan `getHomeToday`.
+
+Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → Tugas. Alasannya: uang yang harus keluar dengan tenggat adalah keputusan paling mendesak setelah jatah hari ini, dan letaknya tepat di atas total utang supaya pengguna langsung paham hubungan keduanya. Stabilo tetap satu, di "Sisa jajan hari ini"; bagian tenggat memakai tanda margin, bukan stabilo kedua.
 
 | Bagian | Data | Kosong (ajakan) |
 |---|---|---|
 | Jatah | `budget.today.remainingToday` (stabilo), `dailyAllowance`, `remainingBudget`, `daysLeftIncludingToday` | `budget = null`: "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." [Atur anggaran] ke D3 |
 | Jatah terlampaui hari ini | `overTodayAmount > 0`: angka stabilo Rp0, baris bawah merah "Lewat Rp12.000 dari jatah hari ini" | |
 | Anggaran terlampaui | `overBudgetAmount > 0`: angka Rp0 tanpa stabilo, baris merah "Anggaran terlampaui Rp150.000" | |
+| Patungan jatuh tempo (v2) | `dueShares` (maks 3, urutan dari server, tidak diurut ulang). Baris: `billTitle` (bodyStrong, 1 baris dipotong), `amount` rata kanan tabular, `groupName` (label, inkMuted), `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`, chevron ›. Ketuk baris = P6 `tagihan/[billId]`. | Array kosong: **seluruh bagian disembunyikan** beserta garis pemisahnya (bukan ajakan, PTG-06c). |
 | Patungan | `split.totalIOwe`, `split.totalOwedToMe` (dua angka terpisah, tidak dinettokan) | `hasGroups = false`: "Patungan wifi atau galon? Buat grup kos atau gabung pakai kode." [Buka Patungan]. Kalau ada grup dan keduanya 0: "Semua patungan beres" dengan ikon centang hijau. |
 | Kelas hari ini | `classesToday` (jam, `courseName`, `room`) | "Tidak ada kelas hari ini." Jika jadwal sama sekali belum diisi tidak bisa dibedakan dari Beranda, jadi teksnya netral + tautan "Atur jadwal". |
 | Tugas terdekat | `upcomingTasks` (maks 3), lencana dari `deadlineLabel` | "Belum ada tugas yang menunggu." + tautan "Tambah tugas" |
 
-- **Memuat**: kerangka empat bagian. **Error**: panel coba lagi menggantikan seluruh isi, tombol + Pengeluaran tetap ada.
+- **Memuat**: kerangka empat bagian. Kerangka tidak menyiapkan tempat untuk bagian jatuh tempo (belum tahu ada atau tidak); saat data tiba seluruh kerangka diganti sekaligus, jadi tidak ada lompatan tata letak sebagian. **Error**: panel coba lagi menggantikan seluruh isi, tombol + Pengeluaran tetap ada. **Data lama dari cache + muat ulang**: bagian jatuh tempo ikut data lama sampai respons baru tiba.
+- **Patungan jatuh tempo, detail perilaku (v2)**:
+  - Tidak ada tautan "Lihat semua": maksimal 3 sudah disengaja (Beranda ringkas). Bagian lain tetap ada di P4 tiap grup.
+  - Setelah pengguna menekan "Aku sudah transfer" di P6 lalu kembali, `['home','today']` sudah diinvalidasi, baris itu hilang dengan memudar 220 ms (diam jika reduce motion). Kalau itu baris terakhir, bagian hilang seluruhnya.
+  - Ketuk baris yang tagihannya sudah dihapus (data Beranda basi): P6 menampilkan state 404 yang sudah ada, dan Beranda dimuat ulang saat kembali.
+  - Pembaca layar membaca satu baris sebagai satu elemen: "Wifi November, grup Kos Pak Darto, bagianmu 70 ribu rupiah, jatuh tempo besok. Buka detail tagihan." Judul bagian `accessibilityRole="header"`.
 - Mencentang tugas tidak dilakukan di Beranda (target sentuh kecil dan rawan salah ketuk); baris tugas membuka K1 tab Tugas.
 - Setelah mutasi transaksi/tagihan/tugas di mana pun, `['home','today']` diinvalidasi (arsitektur bagian 9), lalu angka stabilo beranimasi turun.
 
@@ -556,11 +623,12 @@ Satu layar gulir, empat bagian dipisah garis tipis (bukan empat kartu). Data dar
 │  Bima utang ke Raka  Rp70.000  │  ← entri lain, inkMuted
 │  ────────────────────────────  │
 │  Tagihan   ( Semua )( Belum selesai )( Selesai ) │
-│  Wifi November       Rp350.000 │
-│  Dibayar Raka · Bagianmu       │
-│  Rp70.000  [Belum bayar]       │  ← lencana status bagian saya
+│┃ Wifi November       Rp350.000 │  ← ┃ tanda margin (v2) jika due_soon/overdue
+│┃ Dibayar Raka · Bagianmu       │
+│┃ Rp70.000  [Belum bayar]       │  ← lencana status bagian saya
+│┃ [◔ Jatuh tempo besok]         │  ← DueLabel (v2), baris sendiri
 │  Galon minggu 4       Rp24.000 │
-│  Dibayar kamu  [Selesai]       │
+│  Dibayar kamu  [Selesai]       │  ← settled: dueStatus none, tanpa label
 │                                │
 │                 [ + Tagihan ]  │
 └────────────────────────────────┘
@@ -570,6 +638,7 @@ Satu layar gulir, empat bagian dipisah garis tipis (bukan empat kartu). Data dar
 - Kalimat saldo dibuat dari `BalanceEntry`: jika `from.userId` = saya → "Kamu utang ke {to.name}"; jika `to.userId` = saya → "{from.name} utang ke kamu"; selain itu "{from.name} utang ke {to.name}". Entri yang melibatkan saya diurutkan di atas.
 - `allSettled = true`: bagian saldo diganti "Semua patungan beres" + ikon centang hijau, tanpa stabilo.
 - Lencana di baris tagihan: status bagian saya (jika saya peserta), atau "Selesai" jika `status = settled`, atau "Kamu pembayar · 2 dari 5 lunas".
+- **Label tenggat (v2)**: `DueLabel` di baris keempat, di bawah lencana status, hanya jika `dueStatus ≠ none`. Tidak digabung ke satu baris dengan lencana status agar tidak ada dua pil berwarna berdempetan (dan tetap muat di skala huruf 200%). Tanda margin hanya untuk `due_soon`/`overdue`. Label tetap tampil walau bagian saya sudah lunas atau saya pembayar, karena tagihannya masih `open` dan grup perlu tahu; teksnya sama. Urutan daftar dan filter tidak berubah (PTG-06b).
 - Menu ⋯: **Kode undangan** (sheet berisi kode + Salin/Bagikan), **Anggota** (daftar `members` urut bergabung, nama + kampus), **Keluar grup**.
 - Keluar grup: jika `canLeave = false` item tetap tampil, saat diketuk muncul sheet "Selesaikan dulu patunganmu" + penjelasan singkat siapa yang masih terlibat. Jika `true`: dialog konfirmasi "Keluar dari Kos Pak Darto?" lalu `leaveGroup`. `409 BALANCE_NOT_SETTLED` (data berubah di tengah jalan) ditampilkan dengan teks yang sama.
 - `403 NOT_GROUP_MEMBER`: layar diganti "Kamu bukan anggota grup ini lagi." + [Kembali ke Patungan].
@@ -586,6 +655,10 @@ Satu layar gulir, empat bagian dipisah garis tipis (bukan empat kartu). Data dar
 │  Rp 350.000__________________  │
 │  Yang bayar dulu               │
 │  Kamu                      ▾   │  ← pilih dari members
+│  Jatuh tempo (boleh kosong)    │  ← v2, PTG-06a
+│  Tanpa tenggat             ▾   │  ← DatePicker opsional
+│  Tenggat tidak bisa diubah     │
+│  setelah tagihan dibuat.       │  ← helper, inkMuted
 │  Cara bagi                     │
 │  ( Rata )( Manual )            │
 │                                │
@@ -611,6 +684,26 @@ Mode manual:
 - Mode rata: centang peserta (bawaan semua, minimal 2). Pratinjau nominal per orang **hanya teks bantu berlabel "kira-kira"**; angka resmi datang dari respons `createBill` (arsitektur K11, mobile tidak menghitung ulang). Tampilkan "± Rp70.000 per orang" bukan per baris, supaya tidak terlihat sebagai angka final saat ada sisa Rp1.
 - Mode manual: tiap baris input nominal ≥ 0. Baris ringkasan "Terbagi … dari … · kurang/lebih Rp…" diperbarui saat mengetik; tombol Buat aktif hanya jika pas. Server tetap memvalidasi (`SHARES_SUM_MISMATCH` "Jumlah bagian belum sama dengan total, selisih Rp…").
 - Error lain: `MIN_PARTICIPANTS` "Minimal 2 orang ikut patungan"; `PARTICIPANT_NOT_MEMBER` "Ada peserta yang sudah keluar grup. Muat ulang daftar anggota."
+- **Jatuh tempo (v2, PTG-06a)**, letaknya setelah "Yang bayar dulu" dan sebelum "Cara bagi" karena masih bagian "tentang tagihan", sedangkan bagian bawah form adalah "tentang orang":
+
+  ```
+  Kosong (bawaan)                 Sudah dipilih
+  │ Jatuh tempo (boleh kosong) │  │ Jatuh tempo (boleh kosong) │
+  │ Tanpa tenggat          ▾   │  │ Jum, 25 Des 2026    ✕  ▾   │  ← ✕ = kosongkan lagi
+                                  │ 29 hari lagi dari hari ini │  ← helper (contoh hari ini Kam 26 Nov), tanggal WIB perangkat
+  Error (dari server)
+  │ Jatuh tempo (boleh kosong) │
+  │ Sel, 24 Nov 2026    ✕  ▾   │  ← garis statusUnpaid
+  │ ! Jatuh tempo tidak boleh  │
+  │   sebelum hari ini         │  ← details.dueDate
+  ```
+
+  - Picker tanggal saja (tanpa jam), batas `minimumDate` hari ini WIB dan `maximumDate` hari ini + 366 hari, jadi tanggal di luar rentang tidak bisa dipilih. Tidak ada ketik manual, jadi format salah dan tanggal mustahil (`2026-02-30`) tidak mungkin dari form.
+  - Pintasan chip di bawah kolom saat picker dibuka (opsional, mempercepat kasus umum T8/T9): `( Akhir bulan ini )( Tgl 25 )( Tgl 10 bln depan )`, masing-masing hanya muncul jika masih dalam rentang. Chip `radiogroup`, 48 dp.
+  - Dikirim sebagai `dueDate: "YYYY-MM-DD"`; kosong = field tidak dikirim (atau `null`).
+  - Teks helper "N hari lagi" hanya pratinjau di form sebelum simpan (bukan status). Setelah tersimpan, semua label memakai `dueStatus`/`daysLeft` dari server.
+  - `400 VALIDATION_FAILED` dengan `details.dueDate` (mis. form dibuka sebelum tengah malam lalu disimpan setelahnya): pesan dari server di bawah kolom, fokus pindah ke kolom, isi kolom tidak dihapus.
+  - Pembaca layar: kolom berlabel "Jatuh tempo, boleh kosong, saat ini tanpa tenggat"; tombol ✕ berlabel "Hapus jatuh tempo".
 - Berhasil: ganti ke P6 tagihan baru, toast "Tagihan dibuat".
 
 ### P6 · Detail tagihan
@@ -622,18 +715,20 @@ Mode manual:
 │  Rp350.000 · bagi rata         │
 │  Dibayar Raka · dibuat Raka    │
 │  2 dari 5 lunas    [Belum selesai] │
+│┃ Jatuh tempo Rab, 25 Nov 2026  │  ← v2: baris tenggat, tanda margin
+│┃ [! Lewat tempo 1 hari]        │  ← DueLabel (contoh hari ini 26 Nov)
 │  ────────────────────────────  │
 │  Raka (pembayar)  Rp70.000     │
 │  ✓ Lunas                       │
 │  Kamu             Rp70.000     │
-│  ○ Belum bayar                 │
+│  ○ Belum bayar  [Telat]        │  ← v2: lencana Telat (overdue & ≠ lunas)
 │  [   Aku sudah transfer     ]  │  ← hanya di baris saya
 │  Nadia            Rp70.000     │
-│  ◷ Nunggu konfirmasi           │
+│  ◷ Nunggu konfirmasi  [Telat]  │
 │  Bima             Rp70.000     │
-│  ✓ Lunas                       │
+│  ✓ Lunas                       │  ← lunas: tanpa Telat
 │  Sari             Rp70.000     │
-│  ○ Belum bayar                 │
+│  ○ Belum bayar  [Telat]        │
 │                                │
 │  Hapus tagihan                 │  ← hanya jika canDelete
 └────────────────────────────────┘
@@ -669,6 +764,20 @@ Aksi per peran (tombol hanya muncul jika boleh; aturan tetap diputuskan backend)
 - Error: `409 INVALID_SHARE_TRANSITION` "Status bagian ini sudah berubah. Data dimuat ulang." lalu refetch; `403 NOT_SHARE_OWNER` / `NOT_BILL_PAYER` "Hanya {nama} yang bisa melakukan ini."
 - Hapus: hanya tampil jika `canDelete`. Dialog "Hapus tagihan Wifi November? Semua bagian ikut terhapus." `409 BILL_HAS_PAYMENTS` "Tagihan tidak bisa dihapus karena sudah ada yang lunas."
 - Memuat: kerangka header + 5 baris. 404: "Tagihan ini sudah dihapus." + [Kembali].
+- **Tenggat (v2, PTG-06b)**:
+
+  | Kondisi | Kepala tagihan | Baris peserta |
+  |---|---|---|
+  | `dueDate = null` | Tidak ada baris tenggat (seperti v1) | Tanpa Telat |
+  | `dueStatus = none`, `dueDate` ada (tagihan `settled`) | "Jatuh tempo 25 Nov 2026" teks `inkMuted` tanpa lencana dan tanpa tanda margin, sebagai catatan riwayat | Tanpa Telat |
+  | `upcoming` | "Jatuh tempo Rab, 25 Nov 2026" + `DueLabel` netral | Tanpa Telat |
+  | `due_soon` | Sama + `DueLabel` kunyit + tanda margin | Tanpa Telat |
+  | `overdue` | Sama + `DueLabel` bata + tanda margin | Lencana **Telat** (bata, ikon !) di samping status, untuk tiap bagian `status ≠ lunas` |
+
+  - Lencana Telat memakai `caption`, pil `r-pill`, `statusUnpaid` di atas `statusUnpaidSoft`. Untuk bagian `menunggu_konfirmasi` tetap tampil (sesuai kontrak `Bill.daysLeft`), karena uangnya belum dikonfirmasi masuk.
+  - Saat bagian terakhir lunas, respons `Bill` membawa `dueStatus = none`: baris tenggat berubah ke catatan riwayat dan semua lencana Telat hilang bersamaan dengan animasi centang "Selesai" yang sudah ada (tanpa animasi tambahan).
+  - Tidak ada tombol ubah tenggat (di luar lingkup). Jika pembuat salah tanggal, aturan hapus tagihan yang lama berlaku.
+  - Pembaca layar: baris tenggat dibaca "Jatuh tempo Rabu 25 November 2026, lewat tempo 1 hari"; baris peserta "Sari, 70 ribu rupiah, belum bayar, telat".
 
 ### K1 · Kuliah (Jadwal / Tugas)
 
@@ -777,8 +886,11 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `AmountField` | Prefiks "Rp", pemisah ribuan saat ketik, nilai integer | D2, D3, P5 |
 | `Segmented` | 2–3 pilihan, `accessibilityRole="tablist"` | D2, P4, K1 |
 | `ChipGroup` | Pilihan tunggal (kategori, hari), `radiogroup` | D2, K1, K2 |
-| `DayPicker`, `TimePicker`, `DatePicker` | Membungkus picker bawaan Expo; batas maks tanggal | D2, K2, K3 |
-| `StatusBadge` | `belum_bayar`, `menunggu_konfirmasi`, `lunas`, `settled`, `open`, `overdue`, `due_soon` | P4, P6, B1, K1 |
+| `DayPicker`, `TimePicker`, `DatePicker` | Membungkus picker bawaan Expo; batas min/maks tanggal. v2: prop `optional` (nilai `null` = "Tanpa tenggat", tombol ✕ kosongkan) dan `shortcuts` (chip tanggal cepat) | D2, K2, K3, P5 |
+| `StatusBadge` | `belum_bayar`, `menunggu_konfirmasi`, `lunas`, `settled`, `open`, `overdue`, `due_soon`, v2: `late` ("Telat") | P4, P6, B1, K1 |
+| `DueLabel` (v2) | Props `dueStatus`, `daysLeft`, `dueDate`. Merender teks 9.4, warna/ikon tabel 2.1, `null` jika `none`. Satu-satunya tempat teks tenggat dibuat. | B1, P4, P6 |
+| `MarginMark` (v2) | Garis tegak 3 dp di tepi kiri baris; varian `pending`/`unpaid`; `importantForAccessibility="no"` | B1, P4, P6 |
+| `DueShareRow` (v2) | `ListRow` + `DueLabel` + `MarginMark` untuk satu `DueShare`; seluruh baris satu target sentuh ke P6 | B1 |
 | `ListRow` | Judul, subjudul, nilai kanan, lencana; area sentuh penuh | Daftar |
 | `SectionDivider` | Garis `lineSoft` + judul `heading` | B1, D1, P4 |
 | `ProgressBar` | Bilah anggaran / kategori; varian `over` | D1, D4 |
@@ -804,6 +916,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 8. **Form**: label selalu terlihat (bukan placeholder saja); jenis keyboard dan `autoComplete` sesuai field; error menjelaskan cara memperbaiki.
 9. **Waktu**: tidak ada batas waktu di layar mana pun; toast tidak membawa aksi penting.
 10. **Mode gelap** mengikuti sistem dengan token terpisah yang juga lolos kontras.
+11. **Tenggat (v2)**: status tenggat selalu berupa kata + ikon bentuk berbeda (▭ / ◔ / !), tanda margin hanya penegas (`importantForAccessibility="no"`). Label tenggat digabung ke `accessibilityLabel` baris, bukan elemen fokus terpisah. Picker tanggal opsional bisa dikosongkan lewat tombol berlabel, tidak hanya gestur.
 
 ## 9. Teks antarmuka
 
@@ -848,6 +961,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `BILL_HAS_PAYMENTS` | Tagihan tidak bisa dihapus karena sudah ada yang lunas |
 | `NOT_SHARE_OWNER` / `NOT_BILL_PAYER` | Hanya {nama} yang bisa melakukan ini |
 | `INVALID_SHARE_TRANSITION` | Status bagian ini sudah berubah. Data dimuat ulang. |
+| `VALIDATION_FAILED` + `details.dueDate` (v2) | Tampilkan pesan dari `details.dueDate` di bawah kolom Jatuh tempo. Cadangan jika kosong: "Jatuh tempo tidak boleh sebelum hari ini" (tanggal lampau) atau "Jatuh tempo paling lambat 1 tahun dari hari ini" (lewat +366 hari) |
 | `TIME_RANGE_INVALID` | Jam selesai harus setelah jam mulai |
 | `SCHEDULE_NOT_FOUND` | Jadwal yang dipilih sudah dihapus. Pilih lagi. |
 | Jaringan/timeout | Tidak bisa tersambung ke server KosKita. Cek koneksi atau pastikan server lokal menyala. |
@@ -858,6 +972,24 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 - Tanggal: "Selasa, 24 November" di judul; "24 Nov" di daftar; "Hari ini" dan "Kemarin" untuk dua hari terakhir di daftar transaksi.
 - Jam: 24 jam "08:00". Semua tanggal dan jam ditampilkan dalam WIB.
 - Bulan: "November 2026".
+
+### 9.4 Teks label tenggat (v2, PTG-06b)
+
+Dibuat hanya oleh `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`. Mobile tidak membandingkan tanggal sendiri.
+
+| `dueStatus` | `daysLeft` | Teks lencana | Contoh (`dueDate` 2026-11-25) |
+|---|---|---|---|
+| `none` | `null` | (tidak ada) | Tagihan `settled` |
+| `upcoming` | > 3 | Jatuh tempo {d MMM} | 21 Nov → "Jatuh tempo 25 Nov" |
+| `due_soon` | 3 atau 2 | Jatuh tempo {n} hari lagi | 22 Nov → "Jatuh tempo 3 hari lagi" |
+| `due_soon` | 1 | Jatuh tempo besok | 24 Nov |
+| `due_soon` | 0 | Jatuh tempo hari ini | 25 Nov |
+| `overdue` | < 0 | Lewat tempo {−daysLeft} hari | 26 Nov → "Lewat tempo 1 hari" |
+| (per peserta) | | Telat | `overdue` dan bagian ≠ `lunas` |
+
+- `upcoming` dengan `dueDate` beda tahun dari hari ini: "Jatuh tempo 5 Jan 2027".
+- Kepala P6 selalu tanggal lengkap: "Jatuh tempo Rab, 25 Nov 2026".
+- Kata tetap: **Jatuh tempo** (bukan "deadline", "batas bayar", atau "due"), **Lewat tempo** (bukan "terlambat bayar"), **Telat** untuk orang. "Terlambat" tetap khusus tugas kuliah, supaya dua modul tidak tertukar saat dibaca cepat.
 
 ## 10. Asumsi dan catatan untuk peran lain
 
@@ -876,3 +1008,37 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 - **Bagus (Arsitek), bukan pemblokir:** (a) Beranda tidak bisa membedakan "jadwal kosong sama sekali" vs "tidak ada kelas hari ini"; field seperti `hasSchedules` di `HomeSummary` akan membuat ajakan lebih tepat. (b) Daftar tagihan P4 menampilkan status bagian saya dari `Bill.shares`; ini sudah cukup, tidak perlu field baru. (c) Tidak ada endpoint pratinjau bagi rata; desain sudah menyesuaikan, jadi tidak perlu ditambah.
 - **Gilang (QA):** skenario UI yang perlu dites manual: 3 ketukan catat pengeluaran dari Beranda; Beranda pengguna baru (semua ajakan, tanpa Rp0); P1 kasus `myNetBalance 0` tetapi `isSettledForMe false`; tombol aksi P6 per peran; skala huruf 200%; mode gelap.
 - **Hendra (Keamanan):** layar tidak pernah menampilkan token; kode undangan hanya terlihat oleh anggota; tombol aksi P6 disembunyikan per peran tetapi otorisasi tetap di backend.
+
+## 11. Iterasi 2026-11-26: Tenggat bayar patungan (PTG-06)
+
+Ringkasan letak perubahan desain untuk PTG-06a/b/c dari [`01-produk.md`](01-produk.md) bagian 12 dan kontrak 1.2.0:
+
+| Fitur | Layar | Bagian dokumen ini | Field kontrak |
+|---|---|---|---|
+| PTG-06a Isi tenggat | P5 | P5 "Jatuh tempo", 9.2 | `CreateBillRequest.dueDate`, `400 details.dueDate` |
+| PTG-06b Label tenggat | P4, P6 | 2.1 (warna), 2.3 (tanda margin), P4, P6, 9.4 | `Bill.dueDate`, `Bill.dueStatus`, `Bill.daysLeft` |
+| PTG-06c Beranda | B1 | B1 "Patungan jatuh tempo" | `HomeSummary.dueShares[]` (`DueShare`) |
+
+### 11.1 Keputusan desain dan alasannya
+
+1. **Tanpa warna baru.** Kunyit = "segera", bata = "lewat", sama seperti tugas kuliah. Pengguna sudah belajar artinya di Kuliah, jadi tidak ada yang perlu dipelajari ulang.
+2. **Tanda margin, bukan stabilo kedua.** Aturan "satu sapuan stabilo per layar" dipertahankan. Tanda margin (coretan pulpen di pinggir kertas) memberi rasa mendesak yang masih satu dunia dengan tema meja belajar, tanpa membuat Beranda ramai.
+3. **Bagian Beranda disembunyikan jika kosong.** Sesuai PTG-06c; Beranda pengguna yang semua patungannya beres tetap pendek.
+4. **Kata "Jatuh tempo / Lewat tempo / Telat"** dipisah dari "Terlambat" milik tugas, supaya Beranda yang memuat keduanya tidak membingungkan.
+5. **Picker tanggal tanpa ketik manual** dengan batas min/maks, jadi kesalahan rentang dan format dicegah di form; server tetap jadi penjaga terakhir.
+
+### 11.2 Asumsi
+
+1. Teks label disusun mobile dari `daysLeft` (angka dari server), bukan dihitung dari tanggal perangkat. Satu-satunya hitungan tanggal di perangkat adalah teks bantu "N hari lagi" di P5 sebelum simpan.
+2. Label tenggat di P4 tetap tampil untuk semua anggota (termasuk pembayar dan yang sudah lunas) selama tagihan `open`, karena status tenggat milik tagihan, bukan bagian.
+3. Lencana Telat juga tampil untuk bagian `menunggu_konfirmasi`, mengikuti deskripsi `Bill.daysLeft` di kontrak (`status ≠ lunas`).
+4. Tagihan `settled` yang punya `dueDate` menampilkan tanggal sebagai catatan riwayat di P6 (tanpa lencana); di P4 tidak ditampilkan.
+5. Chip pintasan tanggal di P5 sifatnya opsional untuk Dimas; kalau memperlambat pengerjaan, cukup picker saja.
+
+### 11.3 Catatan untuk peran lain
+
+- **Dimas (Mobile):** buat `DueLabel`, `MarginMark`, `DueShareRow` di `shared/ui` dan pakai di B1, P4, P6; tambah prop `optional` di `DatePicker` untuk P5. Jangan menghitung `dueStatus` di HP. Setelah `markSharePaid`/`confirmShare`, invalidasi `['home','today']` supaya baris di Beranda hilang. Regenerasi tipe (`gen:api`) karena `dueShares`, `dueDate`, `dueStatus`, `daysLeft` wajib di respons.
+- **Eko (Backend):** pesan `details.dueDate` sebaiknya kalimat siap tampil (contoh di 9.2), karena form menampilkannya apa adanya.
+- **Gilang (QA), skenario UI:** Beranda tanpa `dueShares` (bagian tidak muncul, tanpa garis sisa); tepat 3 baris dengan urutan lewat tempo paling atas; label untuk `daysLeft` 4/3/1/0/−1 (pakai contoh 25 Nov); lencana Telat hilang saat tagihan jadi `settled`; P5 tanpa tenggat tetap bisa simpan; tombol ✕ mengosongkan tenggat; skala huruf 200% di baris P4 yang punya lencana status + label tenggat; mode gelap.
+- **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak untuk desain ini. `DueShare` sudah memuat semua yang dibutuhkan baris Beranda.
+- **Hendra (Keamanan):** layar Beranda hanya menampilkan isi `dueShares` apa adanya; pembatasan ke bagian milik sendiri tetap tanggung jawab backend.
