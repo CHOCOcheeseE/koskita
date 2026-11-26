@@ -1,7 +1,21 @@
+import type { DueStatus } from '../split-bill/split-bill';
 import type { ClassSchedule, StudyTask } from '../study/study';
 import type { BudgetStatus } from '../wallet/wallet';
 
 export type SplitTotals = { hasGroups: boolean; totalIOwe: number; totalOwedToMe: number };
+
+/** Satu baris "Patungan jatuh tempo" (PTG-06c): bagian milik saya yang belum dibayar. */
+export type DueShare = {
+  shareId: string;
+  billId: string;
+  groupId: string;
+  groupName: string;
+  billTitle: string;
+  amount: number;
+  dueDate: string;
+  dueStatus: DueStatus;
+  daysLeft: number;
+};
 
 export type HomeSummary = {
   date: string;
@@ -9,6 +23,8 @@ export type HomeSummary = {
   split: SplitTotals;
   classesToday: ClassSchedule[];
   upcomingTasks: StudyTask[];
+  /** Maks 3, urutan dari server. Kosong = bagian disembunyikan. */
+  dueShares: DueShare[];
 };
 
 export interface HomeRepository {

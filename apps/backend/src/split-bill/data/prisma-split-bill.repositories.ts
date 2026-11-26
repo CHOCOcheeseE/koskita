@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { isUniqueViolation, PrismaService } from '../../common/data/prisma.service';
+import { dateToUtcMidnight, utcMidnightToDate } from '../../common/time/wib';
 import {
   Bill,
   BillCursor,
   BillRepository,
   BillStatus,
+  DueShareRow,
   Group,
   GroupDebt,
   GroupRepository,
@@ -125,6 +127,7 @@ function toBill(row: BillRow): Bill {
     createdByName: row.createdBy.name,
     status: row.status as BillStatus,
     createdAt: row.createdAt,
+    dueDate: row.dueDate ? utcMidnightToDate(row.dueDate) : null,
     shares: row.shares.map((s) => ({
       id: s.id,
       userId: s.userId,
@@ -148,11 +151,12 @@ export class PrismaBillRepository implements BillRepository {
     payerId: string;
     createdById: string;
     status: BillStatus;
+    dueDate: string | null;
     shares: { userId: string; amount: number; status: ShareStatus }[];
   }): Promise<Bill> {
-    const { shares, ...bill } = input;
+    const { shares, dueDate, ...bill } = input;
     const row = await this.prisma.bill.create({
-      data: { ...bill, shares: { create: shares } },
+      data: { ...bill, dueDate: dueDate === null ? null : dateToUtcMidnight(dueDate), shares: { create: shares } },
       include: billInclude,
     });
     return toBill(row);
@@ -201,6 +205,32 @@ export class PrismaBillRepository implements BillRepository {
     return rows
       .filter((r) => r.userId !== r.bill.payerId)
       .map((r) => ({ groupId: r.bill.groupId, from: r.userId, to: r.bill.payerId, amount: r.amount }));
+  }
+
+  async dueSharesForUser(userId: string, take: number): Promise<DueShareRow[]> {
+    const rows = await this.prisma.billShare.findMany({
+      where: {
+        userId,
+        status: 'belum_bayar',
+        bill: { status: 'open', dueDate: { not: null }, group: { members: { some: { userId } } } },
+      },
+      select: {
+        id: true,
+        amount: true,
+        bill: { select: { id: true, title: true, dueDate: true, group: { select: { id: true, name: true } } } },
+      },
+      orderBy: [{ bill: { dueDate: 'asc' } }, { bill: { createdAt: 'asc' } }, { id: 'asc' }],
+      take,
+    });
+    return rows.map((r) => ({
+      shareId: r.id,
+      billId: r.bill.id,
+      groupId: r.bill.group.id,
+      groupName: r.bill.group.name,
+      billTitle: r.bill.title,
+      amount: r.amount,
+      dueDate: utcMidnightToDate(r.bill.dueDate!),
+    }));
   }
 }
 

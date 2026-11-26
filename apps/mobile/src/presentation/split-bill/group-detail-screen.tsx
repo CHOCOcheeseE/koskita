@@ -2,7 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
+import { todayWib } from '@/domain/shared/wib';
 import {
   balanceSentences,
   counterpartiesOf,
@@ -13,10 +15,12 @@ import {
   type GroupBalances,
   type GroupDetail,
 } from '@/domain/split-bill/split-bill';
+import { dueSpeech } from '@/shared/due-text';
 import { formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
 import { Button, Fab } from '@/shared/ui/button';
+import { DueLabel, MarginMarked } from '@/shared/ui/due';
 import { confirmAction, EmptyState, ErrorPanel, InfoBar, ScreenSkeleton, Skeleton, StatusBadge, useToast } from '@/shared/ui/feedback';
 import { Segmented } from '@/shared/ui/fields';
 import { Screen, ScreenHeader, SectionDivider } from '@/shared/ui/layout';
@@ -230,15 +234,29 @@ function BillRow({ bill, myId }: { bill: Bill; myId: string | undefined }) {
   else if (iAmPayer) badge = <StatusBadge kind="open" label={`Kamu pembayar · ${paidCount(bill)} dari ${bill.shares.length} lunas`} />;
   else if (mine) badge = <StatusBadge kind={mine.status} label={SHARE_STATUS_LABEL[mine.status]} />;
   else badge = <StatusBadge kind="open" label="Belum selesai" />;
+  // PTG-06b: label tenggat di baris sendiri, di bawah lencana status (tidak ada untuk `none`).
+  const today = todayWib(clock.now());
+  const due = dueSpeech(bill.dueStatus, bill.daysLeft, bill.dueDate, today);
   return (
-    <ListRow
-      title={bill.title}
-      right={<Amount value={bill.totalAmount} />}
-      subtitle={mine && !iAmPayer ? `${payerText} · Bagianmu ${formatRupiah(mine.amount)}` : payerText}
-      below={<View style={styles.badge}>{badge}</View>}
-      onPress={() => router.push({ pathname: '/tagihan/[id]', params: { id: bill.id } })}
-      accessibilityLabel={`Tagihan ${bill.title}, ${payerText}`}
-    />
+    <MarginMarked dueStatus={bill.dueStatus}>
+      <ListRow
+        title={bill.title}
+        right={<Amount value={bill.totalAmount} />}
+        subtitle={mine && !iAmPayer ? `${payerText} · Bagianmu ${formatRupiah(mine.amount)}` : payerText}
+        below={
+          <>
+            <View style={styles.badge}>{badge}</View>
+            {due ? (
+              <View style={styles.badge}>
+                <DueLabel dueStatus={bill.dueStatus} daysLeft={bill.daysLeft} dueDate={bill.dueDate} today={today} />
+              </View>
+            ) : null}
+          </>
+        }
+        onPress={() => router.push({ pathname: '/tagihan/[id]', params: { id: bill.id } })}
+        accessibilityLabel={`Tagihan ${bill.title}, ${payerText}${due ? `, ${due}` : ''}`}
+      />
+    </MarginMarked>
   );
 }
 

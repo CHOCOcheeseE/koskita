@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+import Reanimated, { FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import { initialsOf } from '@/domain/auth/auth';
 import { allowanceState, splitState, type HomeSummary } from '@/domain/home/home';
 import { formatLongDate, formatRupiah } from '@/shared/format';
-import { spacing } from '@/shared/theme/tokens';
+import { motion, spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
 import { Button, Fab } from '@/shared/ui/button';
+import { DueShareRow } from '@/shared/ui/due';
 import { EmptyState, ErrorPanel, ScreenSkeleton } from '@/shared/ui/feedback';
 import { Screen, SectionDivider } from '@/shared/ui/layout';
 import { Avatar, ListRow } from '@/shared/ui/misc';
@@ -17,7 +19,10 @@ import { errorMessage } from '../shared/error-messages';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from '../study/task-badge';
 import { useHomeToday } from './hooks';
 
-const addExpense = () => router.push({ pathname: '/transaksi/baru', params: { dari: 'beranda' } });
+/** Baris yang hilang (sudah transfer) memudar 220 ms; diam jika kurangi gerakan aktif. */
+const fadeOut = FadeOut.duration(motion.base).reduceMotion(ReduceMotion.System);
+
+const addExpense =() => router.push({ pathname: '/transaksi/baru', params: { dari: 'beranda' } });
 
 /** B1 · Beranda */
 export function HomeScreen() {
@@ -61,6 +66,7 @@ function HomeContent({ data }: { data: HomeSummary }) {
   return (
     <>
       <AllowanceSection data={data} />
+      <DueSharesSection data={data} />
       <SplitSection data={data} />
       <ClassesSection data={data} />
       <TasksSection data={data} />
@@ -108,6 +114,25 @@ function AllowanceSection({ data }: { data: HomeSummary }) {
         {today.daysLeftIncludingToday} hari
       </Txt>
     </View>
+  );
+}
+
+/** PTG-06c: maks 3 bagian jatuh tempo, urutan server. Kosong = seluruh bagian (dan garisnya) disembunyikan. */
+function DueSharesSection({ data }: { data: HomeSummary }) {
+  if (data.dueShares.length === 0) return null;
+  return (
+    <Reanimated.View exiting={fadeOut} testID="bagian-jatuh-tempo">
+      <SectionDivider title="Patungan jatuh tempo" />
+      {data.dueShares.map((s) => (
+        <Reanimated.View key={s.shareId} exiting={fadeOut}>
+          <DueShareRow
+            share={s}
+            today={data.date}
+            onPress={() => router.push({ pathname: '/tagihan/[id]', params: { id: s.billId } })}
+          />
+        </Reanimated.View>
+      ))}
+    </Reanimated.View>
   );
 }
 

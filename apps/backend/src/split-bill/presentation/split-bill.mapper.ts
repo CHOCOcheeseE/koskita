@@ -1,6 +1,6 @@
 import type { components } from '../../contract/schema';
 import type { GroupWithMembers } from '../domain/ports';
-import type { BillView, GroupBalancesView, GroupSummaryView } from '../domain/split-bill.use-cases';
+import type { BillView, DueShareView, GroupBalancesView, GroupSummaryView } from '../domain/split-bill.use-cases';
 
 type Schemas = components['schemas'];
 
@@ -63,5 +63,22 @@ export function toBillResponse(b: BillView): Schemas['Bill'] {
     })),
     canDelete: b.canDelete,
     createdAt: b.createdAt.toISOString(),
+    dueDate: b.dueDate,
+    dueStatus: b.dueStatus,
+    daysLeft: b.daysLeft,
+  };
+}
+
+export function toDueShareResponse(d: DueShareView): Schemas['DueShare'] {
+  return {
+    shareId: d.shareId,
+    billId: d.billId,
+    groupId: d.groupId,
+    groupName: d.groupName,
+    billTitle: d.billTitle,
+    amount: d.amount,
+    dueDate: d.dueDate,
+    dueStatus: d.dueStatus,
+    daysLeft: d.daysLeft,
   };
 }

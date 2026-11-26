@@ -3,14 +3,23 @@ import { addDays, isoDayOfWeekWib, monthWib, shiftMonth, timeWibOf, todayWib, wi
 import {
   balanceSentences,
   counterpartiesOf,
+  createSplitBillUseCases,
+  daysBetween,
+  dueDateRange,
+  dueDateShortcuts,
   groupBalanceState,
   hasAmbiguousInviteChars,
+  isDueDateInRange,
+  isDueUrgent,
+  isShareLate,
   manualSplitGap,
   normalizeInviteCode,
   shareActionsFor,
   type Bill,
   type BillShare,
+  type SplitBillRepository,
 } from '../src/domain/split-bill/split-bill';
+import { dueDateSpeech, dueLabelText, duePreviewText, dueSpeech, formatDueFullDate } from '../src/shared/due-text';
 import { deadlineBadge, isTimeRangeValid } from '../src/domain/study/study';
 import { budgetUsageRatio, groupByDate, type Transaction } from '../src/domain/wallet/wallet';
 
@@ -35,6 +44,9 @@ function billPaidBy(payer: { userId: string; name: string }, shares: BillShare[]
     shares,
     canDelete: true,
     createdAt: '2026-11-24T03:00:00Z',
+    dueDate: null,
+    dueStatus: 'none',
+    daysLeft: null,
   };
 }
 
@@ -104,6 +116,82 @@ describe('patungan', () => {
     expect(manualSplitGap(50_000, [20_000, 20_000])).toBe(10_000);
     expect(manualSplitGap(50_000, [30_000, 30_000])).toBe(-10_000);
     expect(manualSplitGap(50_000, [25_000, 25_000])).toBe(0);
+  });
+});
+
+describe('tenggat patungan (PTG-06)', () => {
+  // Contoh 01-produk 12.5 / desain 9.4: dueDate 2026-11-25.
+  const due = '2026-11-25';
+
+  it('teks label dari dueStatus + daysLeft server', () => {
+    expect(dueLabelText('upcoming', 4, due, '2026-11-21')).toBe('Jatuh tempo 25 Nov');
+    expect(dueLabelText('due_soon', 3, due, '2026-11-22')).toBe('Jatuh tempo 3 hari lagi');
+    expect(dueLabelText('due_soon', 2, due, '2026-11-23')).toBe('Jatuh tempo 2 hari lagi');
+    expect(dueLabelText('due_soon', 1, due, '2026-11-24')).toBe('Jatuh tempo besok');
+    expect(dueLabelText('due_soon', 0, due, '2026-11-25')).toBe('Jatuh tempo hari ini');
+    expect(dueLabelText('overdue', -1, due, '2026-11-26')).toBe('Lewat tempo 1 hari');
+    expect(dueLabelText('none', null, due, '2026-11-26')).toBeNull();
+    expect(dueLabelText('none', null, null, '2026-11-26')).toBeNull();
+  });
+
+  it('upcoming beda tahun menulis tahun', () => {
+    expect(dueLabelText('upcoming', 40, '2027-01-05', '2026-11-26')).toBe('Jatuh tempo 5 Jan 2027');
+  });
+
+  it('tanggal lengkap kepala P6 dan pembaca layar', () => {
+    expect(formatDueFullDate(due)).toBe('Rab, 25 Nov 2026');
+    expect(dueDateSpeech(due)).toBe('Rabu 25 November 2026');
+    expect(dueSpeech('overdue', -1, due, '2026-11-26')).toBe('lewat tempo 1 hari');
+  });
+
+  it('lencana Telat: overdue dan bagian belum lunas (termasuk nunggu konfirmasi)', () => {
+    const overdue = { dueStatus: 'overdue' as const };
+    expect(isShareLate(overdue, { status: 'belum_bayar' })).toBe(true);
+    expect(isShareLate(overdue, { status: 'menunggu_konfirmasi' })).toBe(true);
+    expect(isShareLate(overdue, { status: 'lunas' })).toBe(false);
+    expect(isShareLate({ dueStatus: 'due_soon' }, { status: 'belum_bayar' })).toBe(false);
+    expect(isShareLate({ dueStatus: 'none' }, { status: 'belum_bayar' })).toBe(false);
+  });
+
+  it('tanda margin hanya untuk due_soon dan overdue', () => {
+    expect(isDueUrgent('due_soon')).toBe(true);
+    expect(isDueUrgent('overdue')).toBe(true);
+    expect(isDueUrgent('upcoming')).toBe(false);
+    expect(isDueUrgent('none')).toBe(false);
+  });
+
+  it('rentang picker: hari ini s.d. +366 hari, inklusif', () => {
+    expect(dueDateRange('2026-11-26')).toEqual({ min: '2026-11-26', max: '2027-11-27' });
+    expect(isDueDateInRange('2026-11-26', '2026-11-26')).toBe(true);
+    expect(isDueDateInRange('2027-11-27', '2026-11-26')).toBe(true);
+    expect(isDueDateInRange('2026-11-25', '2026-11-26')).toBe(false);
+    expect(isDueDateInRange('2027-11-28', '2026-11-26')).toBe(false);
+  });
+
+  it('pratinjau hari di form P5', () => {
+    expect(daysBetween('2026-11-26', '2026-12-25')).toBe(29);
+    expect(daysBetween('2026-11-26', '2026-11-26')).toBe(0);
+    expect(duePreviewText(29)).toBe('29 hari lagi dari hari ini');
+  });
+
+  it('chip pintasan tanggal hanya yang masih dalam rentang', () => {
+    expect(dueDateShortcuts('2026-11-26').map((s) => [s.key, s.date])).toEqual([
+      ['end-of-month', '2026-11-30'],
+      ['day-25', '2026-12-25'],
+      ['day-10-next-month', '2026-12-10'],
+    ]);
+    expect(dueDateShortcuts('2026-12-31').map((s) => s.date)).toEqual(['2026-12-31', '2027-01-25', '2027-01-10']);
+  });
+
+  it('createBill: dueDate dikirim jika diisi, tidak dikirim jika kosong', async () => {
+    const sent: unknown[] = [];
+    const repo = { createBill: async (_g: string, input: unknown) => (sent.push(input), {}) } as unknown as SplitBillRepository;
+    const uc = createSplitBillUseCases(repo);
+    await uc.createBill('g', { title: ' Wifi ', totalAmount: 30_000, splitMethod: 'equal', participantIds: ['a', 'b'], dueDate: due });
+    await uc.createBill('g', { title: 'Galon', totalAmount: 8_000, splitMethod: 'equal', participantIds: ['a', 'b'], dueDate: null });
+    expect((sent[0] as { title: string; dueDate?: string }).title).toBe('Wifi');
+    expect((sent[0] as { dueDate?: string }).dueDate).toBe(due);
+    expect('dueDate' in (sent[1] as object)).toBe(false);
   });
 });
 

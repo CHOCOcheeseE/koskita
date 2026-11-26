@@ -23,6 +23,7 @@ import { HomeController } from './presentation/home.controller';
             splitTotals: (id) => split.splitTotals(id),
             classesToday: (id) => study.classesToday(id),
             upcomingTasks: (id) => study.upcomingTasks(id),
+            dueShares: (id) => split.dueShares(id),
           },
           clock,
         ),

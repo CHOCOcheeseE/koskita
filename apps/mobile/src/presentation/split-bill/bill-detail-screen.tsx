@@ -2,13 +2,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 
+import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
-import { paidCount, shareActionsFor, type Bill, type BillShare, type ShareAction } from '@/domain/split-bill/split-bill';
-import { formatRupiah } from '@/shared/format';
+import { todayWib } from '@/domain/shared/wib';
+import { isShareLate, paidCount, shareActionsFor, type Bill, type BillShare, type ShareAction } from '@/domain/split-bill/split-bill';
+import { dueDateSpeech, dueSpeech, formatDueFullDate } from '@/shared/due-text';
+import { formatRupiah, rupiahSpeech } from '@/shared/format';
 import { motion, spacing } from '@/shared/theme/tokens';
 import { useReduceMotion } from '@/shared/theme/use-theme';
 import { Amount } from '@/shared/ui/amount';
 import { Button } from '@/shared/ui/button';
+import { DueLabel, MarginMarked } from '@/shared/ui/due';
 import { confirmAction, EmptyState, ErrorPanel, InfoBar, ScreenSkeleton, StatusBadge, useToast } from '@/shared/ui/feedback';
 import { Screen, ScreenHeader, SectionDivider } from '@/shared/ui/layout';
 import { Txt } from '@/shared/ui/text';
@@ -72,6 +76,38 @@ function SettledBadge({ settled }: { settled: boolean }) {
     <Animated.View style={{ transform: [{ scale }] }}>
       {settled ? <StatusBadge kind="settled" label="Selesai" /> : <StatusBadge kind="open" label="Belum selesai" />}
     </Animated.View>
+  );
+}
+
+/**
+ * Baris tenggat di kepala P6 (PTG-06b).
+ * - Tanpa `dueDate`: tidak ada baris.
+ * - `none` tapi `dueDate` ada (tagihan selesai): catatan riwayat tanpa lencana dan tanpa tanda margin.
+ * - Lainnya: tanggal lengkap + DueLabel, tanda margin untuk due_soon/overdue.
+ */
+function DueHead({ bill }: { bill: Bill }) {
+  if (!bill.dueDate) return null;
+  const today = todayWib(clock.now());
+  if (bill.dueStatus === 'none') {
+    return (
+      <Txt variant="label" color="inkMuted" style={styles.dueHead} accessibilityLabel={`Jatuh tempo ${dueDateSpeech(bill.dueDate)}`}>
+        Jatuh tempo {formatDueFullDate(bill.dueDate)}
+      </Txt>
+    );
+  }
+  const due = dueSpeech(bill.dueStatus, bill.daysLeft, bill.dueDate, today);
+  return (
+    <MarginMarked dueStatus={bill.dueStatus}>
+      <View
+        style={styles.dueHead}
+        accessible
+        accessibilityLabel={`Jatuh tempo ${dueDateSpeech(bill.dueDate)}${due ? `, ${due}` : ''}`}
+        testID="tenggat-tagihan"
+      >
+        <Txt variant="body">Jatuh tempo {formatDueFullDate(bill.dueDate)}</Txt>
+        <DueLabel dueStatus={bill.dueStatus} daysLeft={bill.daysLeft} dueDate={bill.dueDate} today={today} />
+      </View>
+    </MarginMarked>
   );
 }
 
@@ -141,6 +177,7 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
         </Txt>
         <SettledBadge settled={bill.status === 'settled'} />
       </View>
+      <DueHead bill={bill} />
       {change.isError ? (
         <InfoBar message={errorMessage(change.error, { actorName: changeErrorActor })} tone="unpaid" />
       ) : null}
@@ -151,22 +188,31 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
         const actions = shareActionsFor(bill, share, myId);
         const pending = change.isPending && change.variables?.shareId === share.id;
         const name = `${isMe ? 'Kamu' : share.user.name}${isPayer ? ' (pembayar)' : ''}`;
+        const late = isShareLate(bill, share);
+        const statusText = SHARE_STATUS_LABEL[share.status];
         return (
           <View key={share.id} style={styles.share}>
-            <View style={styles.pair}>
-              <Txt variant="bodyStrong" style={styles.flex}>
-                {name}
-              </Txt>
-              <Amount value={share.amount} />
-            </View>
-            <View style={styles.pair}>
-              <StatusBadge kind={share.status} label={SHARE_STATUS_LABEL[share.status]} />
-              {isMe && !isPayer && share.status === 'menunggu_konfirmasi' ? (
-                <Txt variant="label" color="inkMuted">
-                  Menunggu {bill.payer.name} mengecek
+            <View
+              accessible
+              accessibilityLabel={`${name}, ${rupiahSpeech(share.amount)}, ${statusText.toLowerCase()}${late ? ', telat' : ''}`}
+              style={styles.shareInfo}
+            >
+              <View style={styles.pair}>
+                <Txt variant="bodyStrong" style={styles.flex}>
+                  {name}
                 </Txt>
-              ) : null}
+                <Amount value={share.amount} />
+              </View>
+              <View style={styles.badges}>
+                <StatusBadge kind={share.status} label={statusText} />
+                {late ? <StatusBadge kind="late" label="Telat" /> : null}
+              </View>
             </View>
+            {isMe && !isPayer && share.status === 'menunggu_konfirmasi' ? (
+              <Txt variant="label" color="inkMuted">
+                Menunggu {bill.payer.name} mengecek
+              </Txt>
+            ) : null}
             {actions.length > 0 ? (
               <View style={styles.actions}>
                 {actions.includes('mark-paid') ? (
@@ -208,6 +254,9 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
   share: { paddingVertical: spacing.md, gap: spacing.xs },
   pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  shareInfo: { gap: spacing.xs },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  dueHead: { marginTop: spacing.sm, gap: spacing.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
   delete: { marginTop: spacing.xl },
 });

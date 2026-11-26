@@ -18,8 +18,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/presentation/pagination.dto';
-import { isPresent, Trim } from '../../common/presentation/validation';
+import { IsCalendarDate, isPresent, Trim } from '../../common/presentation/validation';
 import type { BillStatus, SplitMethod } from '../domain/ports';
+import { DUE_DATE_MESSAGES } from '../domain/rules';
 
 const MAX_RUPIAH = 100_000_000;
 
@@ -90,6 +91,11 @@ export class CreateBillDto {
   @ValidateNested({ each: true })
   @Type(() => ShareInputDto)
   shares?: ShareInputDto[];
+
+  /** PTG-06a. `null`/tidak dikirim = tanpa tenggat. Rentang tanggal dicek di use case (butuh hari ini WIB). */
+  @ValidateIf((o: CreateBillDto) => o.dueDate !== undefined && o.dueDate !== null)
+  @IsCalendarDate({ message: DUE_DATE_MESSAGES.INVALID_DATE })
+  dueDate?: string | null;
 }
 
 export class ListBillsQueryDto extends PageQueryDto {

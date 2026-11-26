@@ -50,6 +50,19 @@ export interface Bill {
   status: BillStatus;
   shares: BillShare[];
   createdAt: Date;
+  /** Jatuh tempo (kalender WIB, YYYY-MM-DD), `null` = tanpa tenggat. */
+  dueDate: string | null;
+}
+
+/** Bagian `belum_bayar` milik pengguna dari tagihan `open` yang punya tenggat (Beranda PTG-06c). */
+export interface DueShareRow {
+  shareId: string;
+  billId: string;
+  groupId: string;
+  groupName: string;
+  billTitle: string;
+  amount: number;
+  dueDate: string;
 }
 
 export interface GroupDebt extends Debt {
@@ -87,6 +100,7 @@ export interface BillRepository {
     payerId: string;
     createdById: string;
     status: BillStatus;
+    dueDate: string | null;
     shares: { userId: string; amount: number; status: ShareStatus }[];
   }): Promise<Bill>;
   findById(id: string): Promise<Bill | null>;
@@ -100,6 +114,11 @@ export interface BillRepository {
   transitionShare(billId: string, shareId: string, from: ShareStatus, to: ShareStatus): Promise<boolean>;
   /** Utang terbuka: bagian `belum_bayar`/`menunggu_konfirmasi` milik selain pembayar = peserta utang ke pembayar. */
   openDebts(groupIds: string[]): Promise<GroupDebt[]>;
+  /**
+   * Bagian `belum_bayar` milik `userId` dari tagihan `open` ber-`dueDate`, hanya di grup yang
+   * masih ia ikuti. Urut dueDate asc, Bill.createdAt asc, shareId asc. Maksimal `take` baris.
+   */
+  dueSharesForUser(userId: string, take: number): Promise<DueShareRow[]>;
 }
 
 export const GROUP_REPOSITORY = Symbol('GROUP_REPOSITORY');

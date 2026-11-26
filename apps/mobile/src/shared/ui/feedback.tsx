@@ -105,9 +105,10 @@ export function ScreenSkeleton({ label, rows = 5 }: { label: string; rows?: numb
   );
 }
 
-export type BadgeKind = 'belum_bayar' | 'menunggu_konfirmasi' | 'lunas' | 'settled' | 'open' | 'overdue' | 'due_soon';
+export type BadgeKind = 'belum_bayar' | 'menunggu_konfirmasi' | 'lunas' | 'settled' | 'open' | 'overdue' | 'due_soon' | 'late';
 
 const BADGE: Record<BadgeKind, { icon: string; tone: 'unpaid' | 'pending' | 'paid' | 'muted' }> = {
+  late: { icon: '!', tone: 'unpaid' },
   belum_bayar: { icon: '○', tone: 'unpaid' },
   menunggu_konfirmasi: { icon: '◷', tone: 'pending' },
   lunas: { icon: '✓', tone: 'paid' },

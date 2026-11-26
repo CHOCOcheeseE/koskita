@@ -21,6 +21,7 @@ describe('home (e2e)', () => {
       split: { hasGroups: false, totalIOwe: 0, totalOwedToMe: 0 },
       classesToday: [],
       upcomingTasks: [],
+      dueShares: [],
     });
   });
 

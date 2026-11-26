@@ -1,4 +1,5 @@
 import type { Page } from '../shared/page';
+import { addDays } from '../shared/wib';
 
 export type MemberRef = { userId: string; name: string };
 export type GroupMember = { userId: string; name: string; campus: string | null; joinedAt: string };
@@ -33,6 +34,8 @@ export type GroupBalances = {
 export type SplitMethod = 'equal' | 'manual';
 export type ShareStatus = 'belum_bayar' | 'menunggu_konfirmasi' | 'lunas';
 export type BillStatus = 'open' | 'settled';
+/** Status tenggat dari server (PTG-06b). Mobile tidak menghitungnya sendiri. */
+export type DueStatus = 'none' | 'upcoming' | 'due_soon' | 'overdue';
 
 export type BillShare = {
   id: string;
@@ -54,6 +57,11 @@ export type Bill = {
   shares: BillShare[];
   canDelete: boolean;
   createdAt: string;
+  /** Tanggal jatuh tempo WIB `YYYY-MM-DD`, atau `null` jika tanpa tenggat. */
+  dueDate: string | null;
+  dueStatus: DueStatus;
+  /** `dueDate` − hari ini WIB (negatif = lewat tempo); `null` jika `dueStatus` = `none`. */
+  daysLeft: number | null;
 };
 
 export type CreateBillInput = {
@@ -63,6 +71,8 @@ export type CreateBillInput = {
   splitMethod: SplitMethod;
   participantIds?: string[];
   shares?: { userId: string; amount: number }[];
+  /** Opsional, `YYYY-MM-DD`. Kosong = tagihan tanpa tenggat (field tidak dikirim). */
+  dueDate?: string | null;
 };
 
 export type ShareAction = 'mark-paid' | 'confirm' | 'reject';
@@ -92,7 +102,12 @@ export function createSplitBillUseCases(repo: SplitBillRepository) {
     listGroupBills: (groupId: string, status: BillStatus | null, cursor?: string | null) =>
       repo.listGroupBills(groupId, status, cursor),
     createBill: (groupId: string, input: CreateBillInput) => {
-      const base = { title: input.title.trim(), totalAmount: input.totalAmount, payerId: input.payerId };
+      const base = {
+        title: input.title.trim(),
+        totalAmount: input.totalAmount,
+        payerId: input.payerId,
+        ...(input.dueDate ? { dueDate: input.dueDate } : {}),
+      };
       if (input.splitMethod === 'equal') {
         return repo.createBill(groupId, { ...base, splitMethod: 'equal', participantIds: input.participantIds });
       }
@@ -179,4 +194,61 @@ export function shareActionsFor(bill: Bill, share: BillShare, myId: string): Sha
 /** Selisih pembagian manual: positif = masih kurang, negatif = kelebihan. */
 export function manualSplitGap(total: number, amounts: number[]): number {
   return total - amounts.reduce((sum, a) => sum + a, 0);
+}
+
+// ------------------------------------------------------------ tenggat (PTG-06)
+
+/** Batas tenggat paling jauh dari hari ini (kontrak: hari ini s.d. +366 hari, inklusif). */
+export const MAX_DUE_DAYS_AHEAD = 366;
+
+/** Lencana "Telat" per peserta: tagihan lewat tempo dan bagian ini belum lunas. */
+export function isShareLate(bill: Pick<Bill, 'dueStatus'>, share: Pick<BillShare, 'status'>): boolean {
+  return bill.dueStatus === 'overdue' && share.status !== 'lunas';
+}
+
+/** Tanda margin hanya untuk tenggat yang mendesak. */
+export function isDueUrgent(status: DueStatus): boolean {
+  return status === 'due_soon' || status === 'overdue';
+}
+
+/** Rentang tanggal yang boleh dipilih di form P5, dari hari ini WIB. */
+export function dueDateRange(today: string): { min: string; max: string } {
+  return { min: today, max: addDays(today, MAX_DUE_DAYS_AHEAD) };
+}
+
+export function isDueDateInRange(date: string, today: string): boolean {
+  const { min, max } = dueDateRange(today);
+  return date >= min && date <= max;
+}
+
+/**
+ * Selisih hari kalender `to` − `from` (keduanya `YYYY-MM-DD`).
+ * Hanya untuk teks pratinjau "N hari lagi" di form sebelum simpan; label resmi tetap `daysLeft` server.
+ */
+export function daysBetween(from: string, to: string): number {
+  const ms = (d: string) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return Date.UTC(y, m - 1, day);
+  };
+  return Math.round((ms(to) - ms(from)) / 86_400_000);
+}
+
+export type DueShortcut = { key: 'end-of-month' | 'day-25' | 'day-10-next-month'; label: string; date: string };
+
+/** Chip pintasan tanggal di P5; yang di luar rentang tidak ditampilkan. */
+export function dueDateShortcuts(today: string): DueShortcut[] {
+  const [y, m, d] = today.split('-').map(Number);
+  const iso = (yy: number, mm: number, dd: number) => {
+    const t = new Date(Date.UTC(yy, mm - 1, dd));
+    return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+  };
+  const endOfMonth = iso(y, m + 1, 0);
+  const day25 = d <= 25 ? iso(y, m, 25) : iso(y, m + 1, 25);
+  const day10Next = iso(y, m + 1, 10);
+  const all: DueShortcut[] = [
+    { key: 'end-of-month', label: 'Akhir bulan ini', date: endOfMonth },
+    { key: 'day-25', label: 'Tgl 25', date: day25 },
+    { key: 'day-10-next-month', label: 'Tgl 10 bln depan', date: day10Next },
+  ];
+  return all.filter((s) => isDueDateInRange(s.date, today));
 }

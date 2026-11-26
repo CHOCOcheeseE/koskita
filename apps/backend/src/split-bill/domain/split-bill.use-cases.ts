@@ -1,19 +1,26 @@
 import { AppError, notFound, notGroupMember, validationFailed } from '../../common/domain/app-error';
+import { Clock, SystemClock } from '../../common/domain/clock';
 import { decodeCursor, Page, parseCursorDate, toPage } from '../../common/pagination/cursor';
 import { formatRupiah } from '../../common/domain/rupiah';
+import { todayWib } from '../../common/time/wib';
 import {
   Bill,
   BillRepository,
   BillStatus,
+  DueShareRow,
   GroupRepository,
   GroupWithMembers,
   SplitMethod,
 } from './ports';
 import {
   canDeleteBill,
+  checkDueDate,
+  computeDueStatus,
   computeNetBalances,
   createInviteCode,
   Debt,
+  DUE_DATE_MESSAGES,
+  DueStatus,
   MAX_GROUP_MEMBERS,
   nextShareStatus,
   normalizeInviteCode,
@@ -26,7 +33,17 @@ import {
 
 export interface BillView extends Bill {
   canDelete: boolean;
+  dueStatus: DueStatus;
+  daysLeft: number | null;
 }
+
+export interface DueShareView extends DueShareRow {
+  dueStatus: Exclude<DueStatus, 'none'>;
+  daysLeft: number;
+}
+
+/** Jumlah baris "Patungan jatuh tempo" di Beranda. */
+export const MAX_DUE_SHARES = 3;
 
 export interface GroupSummaryView {
   id: string;
@@ -64,6 +81,8 @@ export interface CreateBillInput {
   splitMethod: SplitMethod;
   participantIds?: string[];
   shares?: { userId: string; amount: number }[];
+  /** YYYY-MM-DD (WIB). `undefined`/`null` = tanpa tenggat. */
+  dueDate?: string | null;
 }
 
 export class SplitBillUseCases {
@@ -71,6 +90,7 @@ export class SplitBillUseCases {
     private readonly groups: GroupRepository,
     private readonly bills: BillRepository,
     private readonly randomInt: RandomInt,
+    private readonly clock: Clock = new SystemClock(),
   ) {}
 
   // ------------------------------------------------------------ grup
@@ -171,6 +191,11 @@ export class SplitBillUseCases {
 
   async createBill(userId: string, groupId: string, input: CreateBillInput): Promise<BillView> {
     const group = await this.assertMember(groupId, userId);
+    const dueDate = input.dueDate ?? null;
+    if (dueDate !== null) {
+      const problem = checkDueDate(dueDate, this.today());
+      if (problem) throw validationFailed({ dueDate: DUE_DATE_MESSAGES[problem] });
+    }
     const memberOrder = new Map(group.members.map((m, i) => [m.userId, i]));
     const payerId = input.payerId ?? userId;
     const notMember = () => new AppError(422, 'PARTICIPANT_NOT_MEMBER', 'Pembayar dan semua peserta harus anggota grup');
@@ -220,6 +245,7 @@ export class SplitBillUseCases {
       payerId,
       createdById: userId,
       status: withStatus.every((s) => s.status === 'lunas') ? 'settled' : 'open',
+      dueDate,
       shares: withStatus,
     });
     return this.view(bill, group, userId);
@@ -262,7 +288,21 @@ export class SplitBillUseCases {
     return this.getBill(userId, billId);
   }
 
+  /** Beranda PTG-06c: maksimal 3 bagian milik pengguna yang punya tenggat, paling dekat dulu. */
+  async dueShares(userId: string): Promise<DueShareView[]> {
+    const today = this.today();
+    const rows = await this.bills.dueSharesForUser(userId, MAX_DUE_SHARES);
+    return rows.slice(0, MAX_DUE_SHARES).map((row) => {
+      const { dueStatus, daysLeft } = computeDueStatus({ dueDate: row.dueDate, billStatus: 'open', today });
+      return { ...row, dueStatus: dueStatus as DueShareView['dueStatus'], daysLeft: daysLeft as number };
+    });
+  }
+
   // ------------------------------------------------------------ helper
+
+  private today(): string {
+    return todayWib(this.clock.now());
+  }
 
   private async requireGroup(groupId: string): Promise<GroupWithMembers> {
     const group = await this.groups.findById(groupId);
@@ -304,6 +344,7 @@ export class SplitBillUseCases {
       ...bill,
       shares,
       canDelete: canDeleteBill({ createdBy: bill.createdById, payerId: bill.payerId, shares: bill.shares }, userId),
+      ...computeDueStatus({ dueDate: bill.dueDate, billStatus: bill.status, today: this.today() }),
     };
   }
 }

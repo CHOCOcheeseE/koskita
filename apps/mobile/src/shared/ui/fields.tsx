@@ -366,8 +366,139 @@ export function PickerField({ label, value, display, mode, onChange, maxDate, er
   );
 }
 
+type OptionalDateFieldProps = {
+  label: string;
+  /** Tanggal `YYYY-MM-DD`, atau `null` = belum diisi. */
+  value: string | null;
+  /** Teks tampilan saat ada nilai, mis. "Jum, 25 Des 2026". */
+  display: string;
+  /** Teks saat kosong, mis. "Tanpa tenggat". */
+  emptyText: string;
+  onChange: (value: string | null) => void;
+  minDate: string;
+  maxDate: string;
+  /** Chip tanggal cepat (hanya yang masih dalam rentang). */
+  shortcuts?: { label: string; value: string }[];
+  clearLabel: string;
+  helper?: string;
+  error?: string;
+  fieldRef?: ComponentProps<typeof View>['ref'];
+  testID?: string;
+};
+
+/** Picker tanggal saja yang boleh dikosongkan (desain 7, `DatePicker` mode opsional). Tidak ada ketik manual. */
+export function OptionalDateField({
+  label,
+  value,
+  display,
+  emptyText,
+  onChange,
+  minDate,
+  maxDate,
+  shortcuts = [],
+  clearLabel,
+  helper,
+  error,
+  fieldRef,
+  testID,
+}: OptionalDateFieldProps) {
+  const colors = useColors();
+  const [open, setOpen] = useState(false);
+  const current = wallClockDate(value ?? minDate);
+  const minimumDate = wallClockDate(minDate, '00:00');
+  const maximumDate = wallClockDate(maxDate, '23:59');
+  const handle = (date?: Date) => {
+    if (!date) return;
+    onChange(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`);
+  };
+  const openPicker = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode: 'date',
+        minimumDate,
+        maximumDate,
+        onChange: (event, date) => {
+          if (event.type === 'set') handle(date);
+        },
+      });
+    } else {
+      setOpen((o) => !o);
+    }
+  };
+  const shown = value ? display : emptyText;
+  return (
+    <FieldShell label={label} helper={helper} error={error}>
+      <View
+        ref={fieldRef}
+        style={[styles.inputBox, styles.pickerBox, { backgroundColor: colors.surface, borderColor: error ? colors.statusUnpaid : colors.line }]}
+      >
+        <Pressable
+          onPress={openPicker}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}, saat ini ${value ? display : emptyText.toLowerCase()}`}
+          accessibilityHint={error ?? 'Ketuk untuk memilih tanggal'}
+          testID={testID}
+          style={styles.pickerPress}
+        >
+          <Txt variant="body" tabular color={value ? 'ink' : 'inkMuted'} style={styles.flex}>
+            {shown}
+          </Txt>
+        </Pressable>
+        {value ? (
+          <Pressable
+            onPress={() => {
+              setOpen(false);
+              onChange(null);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={clearLabel}
+            hitSlop={4}
+            style={styles.clear}
+          >
+            <Txt variant="bodyStrong" color="inkMuted">
+              ✕
+            </Txt>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={openPicker} importantForAccessibility="no" accessibilityElementsHidden style={styles.caret}>
+          <Txt variant="body" color="inkMuted">
+            ▾
+          </Txt>
+        </Pressable>
+      </View>
+      {open && Platform.OS !== 'android' ? (
+        <DateTimePicker
+          value={current}
+          mode="date"
+          display="spinner"
+          locale="id-ID"
+          minimumDate={minimumDate}
+          maximumDate={maximumDate}
+          onChange={(_, date) => handle(date)}
+        />
+      ) : null}
+      {shortcuts.length > 0 ? (
+        <View style={styles.shortcuts}>
+          <ChipGroup
+            compact
+            accessibilityLabel={`Pintasan ${label.toLowerCase()}`}
+            value={shortcuts.find((s) => s.value === value)?.value ?? null}
+            onChange={(v) => onChange(v)}
+            options={shortcuts.map((s) => ({ value: s.value, label: s.label }))}
+          />
+        </View>
+      ) : null}
+    </FieldShell>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  pickerPress: { flex: 1, minHeight: touchTarget, justifyContent: 'center' },
+  clear: { minHeight: touchTarget, minWidth: touchTarget, alignItems: 'center', justifyContent: 'center' },
+  caret: { minHeight: touchTarget, justifyContent: 'center', paddingLeft: spacing.xs },
+  shortcuts: { marginTop: spacing.sm },
   field: { marginBottom: spacing.lg },
   label: { marginBottom: spacing.xs },
   helperRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs, minHeight: 4 },

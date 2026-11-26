@@ -101,10 +101,15 @@ describe('kepatuhan kontrak OpenAPI (e2e)', () => {
     const bill = await call('post', '/v1/groups/{groupId}/bills', 201, {
       token: A,
       params: { groupId: group.id },
-      body: { title: 'Sewa kamar', totalAmount: 100_000_000, splitMethod: 'manual', shares: [
+      body: { title: 'Sewa kamar', totalAmount: 100_000_000, splitMethod: 'manual', dueDate: '2026-11-25', shares: [
         { userId: ana.user.id, amount: 0 },
         { userId: budi.user.id, amount: 100_000_000 },
       ] },
+    });
+    await call('post', '/v1/groups/{groupId}/bills', 400, {
+      token: A,
+      params: { groupId: group.id },
+      body: { title: 'Kemarin', totalAmount: 10_000, splitMethod: 'equal', dueDate: '2026-11-23' },
     });
     await call('post', '/v1/groups/{groupId}/bills', 201, {
       token: A,
@@ -121,7 +126,8 @@ describe('kepatuhan kontrak OpenAPI (e2e)', () => {
     });
     await call('get', '/v1/groups/{groupId}/bills', 200, { token: B, params: { groupId: group.id }, query: 'status=open&limit=1' });
     await call('get', '/v1/groups/{groupId}/balances', 200, { token: B, params: { groupId: group.id } });
-    await call('get', '/v1/home/today', 200, { token: B });
+    const homeB = await call('get', '/v1/home/today', 200, { token: B });
+    expect(homeB.dueShares).toHaveLength(1);
     await call('post', '/v1/groups/{groupId}/leave', 409, { token: B, params: { groupId: group.id } });
 
     const budiShare = bill.shares.find((s: { user: { userId: string } }) => s.user.userId === budi.user.id).id;

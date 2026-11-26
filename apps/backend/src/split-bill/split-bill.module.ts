@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CLOCK, Clock } from '../common/domain/clock';
 import { cryptoRandomInt, PrismaBillRepository, PrismaGroupRepository } from './data/prisma-split-bill.repositories';
 import { BILL_REPOSITORY, BillRepository, GROUP_REPOSITORY, GroupRepository, RANDOM } from './domain/ports';
 import type { RandomInt } from './domain/rules';
@@ -13,8 +14,9 @@ import { SplitBillController } from './presentation/split-bill.controller';
     { provide: RANDOM, useValue: cryptoRandomInt },
     {
       provide: SplitBillUseCases,
-      inject: [GROUP_REPOSITORY, BILL_REPOSITORY, RANDOM],
-      useFactory: (g: GroupRepository, b: BillRepository, randomInt: RandomInt) => new SplitBillUseCases(g, b, randomInt),
+      inject: [GROUP_REPOSITORY, BILL_REPOSITORY, RANDOM, CLOCK],
+      useFactory: (g: GroupRepository, b: BillRepository, randomInt: RandomInt, clock: Clock) =>
+        new SplitBillUseCases(g, b, randomInt, clock),
     },
   ],
   exports: [SplitBillUseCases],

@@ -344,7 +344,12 @@ export interface paths {
         /** Daftar tagihan grup, terbaru di atas */
         get: operations["listGroupBills"];
         put?: never;
-        /** Buat tagihan bersama, bagi rata atau manual (PTG-02) */
+        /**
+         * Buat tagihan bersama, bagi rata atau manual (PTG-02, PTG-06a)
+         * @description `dueDate` opsional (PTG-06a). Tanggal di luar rentang hari ini (WIB) s.d. hari ini + 366 hari,
+         *     format bukan `YYYY-MM-DD`, atau tanggal mustahil (`2026-02-30`) → `400 VALIDATION_FAILED`
+         *     dengan `details.dueDate`, contoh pesan "Jatuh tempo tidak boleh sebelum hari ini".
+         */
         post: operations["createBill"];
         delete?: never;
         options?: never;
@@ -631,6 +636,34 @@ export interface components {
             classesToday: components["schemas"]["ClassSchedule"][];
             /** @description Maksimal 3 tugas `belum`, urut deadline terdekat (yang terlambat ikut, paling atas). */
             upcomingTasks: components["schemas"]["StudyTask"][];
+            /**
+             * @description PTG-06c "Patungan jatuh tempo". Maksimal 3 bagian tagihan **milik pengguna sendiri** dengan syarat:
+             *     bagian berstatus `belum_bayar` (bukan `menunggu_konfirmasi`, bukan `lunas`), tagihannya `open`
+             *     dan punya `dueDate`, dari grup yang **masih** pengguna ikuti.
+             *     Urut `dueDate` menaik (yang lewat tempo otomatis paling atas), lalu `Bill.createdAt` menaik, lalu `shareId`.
+             *     Array kosong = sembunyikan bagian ini di Beranda (bukan ajakan).
+             *     Tidak memengaruhi `split.totalIOwe` / `split.totalOwedToMe`.
+             */
+            dueShares: components["schemas"]["DueShare"][];
+        };
+        /** @description Satu baris "Patungan jatuh tempo" di Beranda. Ketuk = buka detail tagihan (`getBill` dengan `groupId` + `billId`). */
+        DueShare: {
+            shareId: components["schemas"]["Uuid"];
+            billId: components["schemas"]["Uuid"];
+            groupId: components["schemas"]["Uuid"];
+            groupName: string;
+            billTitle: string;
+            /** @description Nominal bagian milik pengguna. */
+            amount: components["schemas"]["Rupiah"];
+            /**
+             * Format: date
+             * @description Tanggal jatuh tempo tagihan (WIB).
+             */
+            dueDate: string;
+            /** @description Selalu `upcoming`, `due_soon`, atau `overdue` di sini (tidak pernah `none`). */
+            dueStatus: components["schemas"]["DueStatus"];
+            /** @description Sama dengan `Bill.daysLeft`; di sini tidak pernah `null`. */
+            daysLeft: number;
         };
         SplitTotals: {
             /** @description `false` = belum ikut grup; tampilkan ajakan buat/gabung grup. */
@@ -820,6 +853,18 @@ export interface components {
          * @enum {string}
          */
         BillStatus: "open" | "settled";
+        /**
+         * @description Status tenggat tagihan (PTG-06b), dihitung backend saat request memakai tanggal hari ini WIB.
+         *     `daysLeft` = `dueDate` − hari ini WIB, dalam hari kalender.
+         *     - none: tagihan tanpa `dueDate`, atau tagihan `settled`. Tidak ada label.
+         *     - upcoming: `daysLeft` > 3. Label netral "Jatuh tempo 25 Nov".
+         *     - due_soon: 0 ≤ `daysLeft` ≤ 3 (tagihan `open`). Label kuning "Jatuh tempo 3 hari lagi" / "… besok" (1) / "… hari ini" (0).
+         *     - overdue: `daysLeft` < 0 dan tagihan `open`. Label merah "Lewat tempo N hari" dengan N = −`daysLeft`.
+         *     Contoh `dueDate` 2026-11-25: 21 Nov → upcoming (4); 22 Nov → due_soon (3); 25 Nov → due_soon (0);
+         *     26 Nov dan masih `open` → overdue (−1); `settled` kapan pun → none (`daysLeft` null).
+         * @enum {string}
+         */
+        DueStatus: "none" | "upcoming" | "due_soon" | "overdue";
         ShareInput: {
             userId: components["schemas"]["Uuid"];
             amount: components["schemas"]["Rupiah"];
@@ -838,6 +883,13 @@ export interface components {
             splitMethod: components["schemas"]["SplitMethod"];
             participantIds?: components["schemas"]["Uuid"][];
             shares?: components["schemas"]["ShareInput"][];
+            /**
+             * Format: date
+             * @description PTG-06a. Opsional. Tanggal jatuh tempo (WIB), hari ini s.d. hari ini + 366 hari.
+             *     Tidak dikirim atau `null` = tagihan tanpa tenggat. Tidak bisa diubah setelah tagihan dibuat.
+             * @example 2026-11-25
+             */
+            dueDate?: string | null;
         };
         BillShare: {
             id: components["schemas"]["Uuid"];
@@ -862,6 +914,18 @@ export interface components {
             canDelete: boolean;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date
+             * @description PTG-06a. Tanggal jatuh tempo (WIB), `null` jika tagihan tanpa tenggat (termasuk semua tagihan lama).
+             */
+            dueDate: string | null;
+            dueStatus: components["schemas"]["DueStatus"];
+            /**
+             * @description `dueDate` − hari ini WIB dalam hari (negatif = lewat tempo). `null` jika `dueStatus` = `none`.
+             *     Mobile memakai angka ini untuk teks label; mobile tidak menghitung tanggal sendiri.
+             *     Label "Telat" per peserta di detail: tampil di bagian yang `status` ≠ `lunas` saat `dueStatus` = `overdue`.
+             */
+            daysLeft: number | null;
         };
         BillPage: {
             items: components["schemas"]["Bill"][];
@@ -1645,6 +1709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getGroup: {

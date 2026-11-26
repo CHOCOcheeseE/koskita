@@ -1,23 +1,38 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, findNodeHandle, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
+import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
-import { manualSplitGap, type GroupDetail, type SplitMethod } from '@/domain/split-bill/split-bill';
+import { todayWib } from '@/domain/shared/wib';
+import {
+  daysBetween,
+  dueDateRange,
+  dueDateShortcuts,
+  manualSplitGap,
+  type GroupDetail,
+  type SplitMethod,
+} from '@/domain/split-bill/split-bill';
+import { duePreviewText, formatDueFullDate } from '@/shared/due-text';
 import { formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
 import { ErrorPanel, InfoBar, ScreenSkeleton, useToast } from '@/shared/ui/feedback';
-import { AmountField, ChipGroup, Segmented, TextField } from '@/shared/ui/fields';
+import { AmountField, ChipGroup, OptionalDateField, Segmented, TextField } from '@/shared/ui/fields';
 import { Gap, Screen, ScreenHeader } from '@/shared/ui/layout';
 import { TaskCheckbox } from '@/shared/ui/misc';
 import { Txt } from '@/shared/ui/text';
 
 import { useMyId } from '../auth/hooks';
-import { errorMessage } from '../shared/error-messages';
+import { errorMessage, fieldErrors } from '../shared/error-messages';
 import { rupiahField } from '../wallet/forms';
 import { useCreateBill, useGroup } from './hooks';
+
+/** Cadangan jika `details.dueDate` kosong (desain 9.2). */
+function dueFallbackMessage(dueDate: string | null, today: string): string {
+  return dueDate && dueDate > today ? 'Jatuh tempo paling lambat 1 tahun dari hari ini' : 'Jatuh tempo tidak boleh sebelum hari ini';
+}
 
 const titleSchema = z
   .string()
@@ -68,6 +83,20 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
   const [checked, setChecked] = useState<string[]>(members.map((m) => m.userId));
   const [manual, setManual] = useState<Record<string, number | null>>({});
   const [errors, setErrors] = useState<{ title?: string; total?: string; participants?: string }>({});
+  const [dueDate, setDueDate] = useState<string | null>(null);
+  const dueRef = useRef<ComponentRef<typeof View>>(null);
+  // Tanggal WIB perangkat hanya untuk batas picker dan pratinjau; status resmi dihitung server.
+  const today = todayWib(clock.now());
+  const dueRange = dueDateRange(today);
+  const details = fieldErrors(create.error);
+  const dueError = 'dueDate' in details ? details.dueDate || dueFallbackMessage(dueDate, today) : undefined;
+
+  // 400 details.dueDate: pindahkan fokus pembaca layar ke kolom, isi kolom tidak dihapus.
+  useEffect(() => {
+    if (!dueError || !dueRef.current) return;
+    const node = findNodeHandle(dueRef.current);
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [dueError]);
 
   // Anggota bisa berubah setelah muat ulang: peserta yang sudah keluar tidak ikut dikirim.
   const memberIds = new Set(members.map((m) => m.userId));
@@ -97,8 +126,8 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
     if (Object.keys(next).length > 0) return;
     create.mutate(
       method === 'equal'
-        ? { title, totalAmount: total as number, payerId, splitMethod: 'equal', participantIds: participants }
-        : { title, totalAmount: total as number, payerId, splitMethod: 'manual', shares: manualShares },
+        ? { title, totalAmount: total as number, payerId, splitMethod: 'equal', participantIds: participants, dueDate }
+        : { title, totalAmount: total as number, payerId, splitMethod: 'manual', shares: manualShares, dueDate },
       {
         onSuccess: (bill) => {
           toast.show('Tagihan dibuat');
@@ -137,6 +166,28 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
         options={members.map((m) => ({ value: m.userId, label: nameOf(m.userId) }))}
       />
       <Gap />
+      <OptionalDateField
+        label="Jatuh tempo (boleh kosong)"
+        value={dueDate}
+        display={dueDate ? formatDueFullDate(dueDate) : ''}
+        emptyText="Tanpa tenggat"
+        onChange={(v) => {
+          setDueDate(v);
+          if (dueError) create.reset();
+        }}
+        minDate={dueRange.min}
+        maxDate={dueRange.max}
+        shortcuts={dueDateShortcuts(today).map((s) => ({ label: s.label, value: s.date }))}
+        clearLabel="Hapus jatuh tempo"
+        helper={
+          dueDate
+            ? `${duePreviewText(daysBetween(today, dueDate))}. Tenggat tidak bisa diubah setelah tagihan dibuat.`
+            : 'Tenggat tidak bisa diubah setelah tagihan dibuat.'
+        }
+        error={dueError}
+        fieldRef={dueRef}
+        testID="kolom-jatuh-tempo"
+      />
       <Txt variant="label" color="inkMuted" style={styles.label}>
         Cara bagi
       </Txt>
@@ -201,7 +252,7 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
         </Txt>
       ) : null}
       <Gap />
-      {create.isError ? (
+      {create.isError && !dueError ? (
         <InfoBar
           message={errorMessage(create.error, { gap: method === 'manual' ? gap : undefined })}
           tone="unpaid"

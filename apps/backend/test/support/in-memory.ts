@@ -11,6 +11,7 @@ import type {
   BillCursor,
   BillRepository,
   BillStatus,
+  DueShareRow,
   Group,
   GroupDebt,
   GroupRepository,
@@ -234,6 +235,7 @@ export class MemoryBillRepository implements BillRepository {
     payerId: string;
     createdById: string;
     status: BillStatus;
+    dueDate: string | null;
     shares: { userId: string; amount: number; status: ShareStatus }[];
   }): Promise<Bill> {
     const createdAt = stamp();
@@ -247,6 +249,7 @@ export class MemoryBillRepository implements BillRepository {
       createdById: input.createdById,
       status: input.status,
       createdAt,
+      dueDate: input.dueDate,
       shares: input.shares.map((s) => ({ id: randomUUID(), ...s, updatedAt: createdAt })),
     };
     this.db.bills.set(bill.id, bill);
@@ -301,6 +304,35 @@ export class MemoryBillRepository implements BillRepository {
       }
     }
     return out;
+  }
+
+  async dueSharesForUser(userId: string, take: number): Promise<DueShareRow[]> {
+    const out: (DueShareRow & { createdAt: Date })[] = [];
+    for (const b of this.db.bills.values()) {
+      if (b.status !== 'open' || b.dueDate === null) continue;
+      if (!this.db.members.some((m) => m.groupId === b.groupId && m.userId === userId)) continue;
+      for (const s of b.shares) {
+        if (s.userId !== userId || s.status !== 'belum_bayar') continue;
+        out.push({
+          shareId: s.id,
+          billId: b.id,
+          groupId: b.groupId,
+          groupName: this.db.groups.get(b.groupId)!.name,
+          billTitle: b.title,
+          amount: s.amount,
+          dueDate: b.dueDate,
+          createdAt: b.createdAt,
+        });
+      }
+    }
+    const cmp = (x: string | number, y: string | number) => (x < y ? -1 : x > y ? 1 : 0);
+    return out
+      .sort((x, y) => cmp(x.dueDate, y.dueDate) || cmp(x.createdAt.getTime(), y.createdAt.getTime()) || cmp(x.shareId, y.shareId))
+      .slice(0, take)
+      .map(({ createdAt: _c, ...row }) => {
+        void _c;
+        return row;
+      });
   }
 }
 

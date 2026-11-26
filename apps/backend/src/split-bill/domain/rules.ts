@@ -1,4 +1,5 @@
 import { AppError } from '../../common/domain/app-error';
+import { isCalendarDate } from '../../common/time/wib';
 
 export type ShareStatus = 'belum_bayar' | 'menunggu_konfirmasi' | 'lunas';
 export type ShareAction = 'mark-paid' | 'confirm' | 'reject';
@@ -105,3 +106,51 @@ export function normalizeInviteCode(input: string): string {
 }
 
 export const MAX_GROUP_MEMBERS = 20;
+
+// ------------------------------------------------------------ tenggat (PTG-06)
+
+export type DueStatus = 'none' | 'upcoming' | 'due_soon' | 'overdue';
+export type DueDateProblem = 'INVALID_DATE' | 'BEFORE_TODAY' | 'TOO_FAR';
+
+/** Batas jatuh tempo paling jauh, inklusif dari hari ini WIB. */
+export const MAX_DUE_DAYS = 366;
+/** `daysLeft` 0..3 = `due_soon`. */
+export const DUE_SOON_DAYS = 3;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Selisih hari kalender `to` − `from` (keduanya YYYY-MM-DD yang sah). */
+export function calendarDaysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+/** Cek `dueDate` saat membuat tagihan: rentang hari ini s.d. hari ini + 366 hari (inklusif). */
+export function checkDueDate(dueDate: string, today: string): DueDateProblem | null {
+  if (!isCalendarDate(dueDate)) return 'INVALID_DATE';
+  const diff = calendarDaysBetween(today, dueDate);
+  if (diff < 0) return 'BEFORE_TODAY';
+  if (diff > MAX_DUE_DAYS) return 'TOO_FAR';
+  return null;
+}
+
+export const DUE_DATE_MESSAGES: Record<DueDateProblem, string> = {
+  INVALID_DATE: 'Format tanggal harus YYYY-MM-DD',
+  BEFORE_TODAY: 'Jatuh tempo tidak boleh sebelum hari ini',
+  TOO_FAR: `Jatuh tempo paling lama ${MAX_DUE_DAYS} hari dari hari ini`,
+};
+
+/**
+ * Status tenggat dari tanggal hari ini WIB. Tanpa tenggat atau tagihan `settled` = `none` (daysLeft null).
+ * daysLeft > 3 = upcoming, 0..3 = due_soon, < 0 = overdue.
+ */
+export function computeDueStatus(input: {
+  dueDate: string | null;
+  billStatus: 'open' | 'settled';
+  today: string;
+}): { dueStatus: DueStatus; daysLeft: number | null } {
+  if (input.dueDate === null || input.billStatus === 'settled') return { dueStatus: 'none', daysLeft: null };
+  const daysLeft = calendarDaysBetween(input.today, input.dueDate);
+  if (daysLeft < 0) return { dueStatus: 'overdue', daysLeft };
+  if (daysLeft <= DUE_SOON_DAYS) return { dueStatus: 'due_soon', daysLeft };
+  return { dueStatus: 'upcoming', daysLeft };
+}
