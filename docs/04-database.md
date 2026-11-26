@@ -1,8 +1,10 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.0 · 24 November 2026
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.1.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
-> Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi awal: [`apps/backend/prisma/migrations/20261124000000_init/migration.sql`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql)
+> Pemilik dokumen: Fitri (Database) · Versi 1.1 · 26 November 2026
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.2.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql)
+
+**Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -100,6 +102,7 @@ erDiagram
     uuid payer_id FK
     uuid created_by_id FK
     BillStatus status
+    date due_date "nullable, PTG-06a"
   }
   bill_shares {
     uuid id PK
@@ -157,6 +160,8 @@ Nilai enum sama persis dengan kontrak, jadi mapper cukup meneruskan nilainya tan
 | N7 | **`bills.total_amount` disimpan** bersama bagian. | Total adalah input pengguna dan muncul di kontrak (`Bill.totalAmount`). Jumlah `bill_shares.amount` = `total_amount` dijaga use case `createBill` (bagi rata menghasilkan jumlah tepat; manual dicek `SHARES_SUM_MISMATCH`). Bagian tidak bisa diubah setelah tagihan dibuat, jadi tidak bisa menyimpang. |
 | N8 | **`StudyTask.courseName` tidak disimpan.** Diambil dari `class_schedules.course_name` lewat `schedule_id`. | Kalau nama mata kuliah diubah di jadwal, tugas otomatis ikut. Hapus jadwal → `schedule_id` jadi `NULL` (`onDelete: SetNull`), `courseName` di respons jadi `null` sesuai kontrak. |
 | N9 | **Email disimpan huruf kecil** (CHECK `email = lower(email)`). | Unique `users.email` jadi tidak bisa diakali dengan `Ani@x.id` vs `ani@x.id`. Backend wajib `toLowerCase()` + trim sebelum simpan dan sebelum cari saat login. |
+| N10 | **Tenggat disimpan sekali di `bills.due_date`; `dueStatus` dan `daysLeft` tidak disimpan.** | Tenggat milik tagihan, bukan milik tiap bagian, jadi tidak diulang di `bill_shares` (satu tagihan, satu tanggal; `DueShare.dueDate` diambil lewat join). `dueStatus`/`daysLeft` tergantung "hari ini WIB", jadi kalau disimpan akan basi tiap tengah malam; dihitung `computeDueStatus` saat request (K24). Kolom nullable tanpa default: tagihan lama otomatis `NULL` = tanpa tenggat, sesuai `Bill.dueDate: null` di kontrak. |
+| N11 | **`DueShare.groupName`, `billTitle`, `amount` tidak disalin** ke tabel lain. | Semua sudah ada di `groups.name`, `bills.title`, `bill_shares.amount`. `HomeSummary.dueShares` cuma hasil query gabungan, tidak ada tabel "pengingat". |
 
 ## 5. Unique constraint dan alasannya
 
@@ -186,6 +191,7 @@ Semua foreign key punya index (sendiri atau sebagai kolom pertama dari index gab
 | `group_members_user_id_joined_at_idx` | `user_id, joined_at DESC` | `listMyGroups` (urut `joinedAt` menurun), Beranda `hasGroups`. |
 | `bills_group_id_created_at_id_idx` | `group_id, created_at DESC, id DESC` | `listGroupBills` tanpa filter + kursor. Menutup FK `group_id`. |
 | `bills_group_id_status_created_at_id_idx` | `group_id, status, created_at DESC, id DESC` | `listGroupBills?status=open|settled`. |
+| `bills_status_due_date_created_at_idx` (baru 1.1) | `status, due_date, created_at` | PTG-06c `dueShares`: filter `status = 'open' AND due_date IS NOT NULL`, urut `due_date` lalu `created_at` (K28). Planner bisa mulai dari sisi tagihan (rentang `due_date` per status) atau dari `bill_shares_user_id_status_idx` (bagian `belum_bayar` milik user) lalu join `bills` lewat PK; dua jalur sama-sama tertutup index. Index yang sama siap dipakai pengingat jatuh tempo di backlog (scan semua tagihan `open` per tanggal) tanpa migrasi lagi. Tagihan tanpa tenggat (`NULL`) tersimpan di ujung index, jadi tidak mengganggu rentang tanggal. |
 | `bills_payer_id_idx`, `bills_created_by_id_idx` | `payer_id`, `created_by_id` | FK. |
 | `bill_shares_bill_id_status_idx` | `bill_id, status` | Detail tagihan, cek `BILL_HAS_PAYMENTS`, hitung ulang `bills.status`, saldo grup (join `bills` per grup lalu filter status belum lunas). |
 | `bill_shares_user_id_status_idx` | `user_id, status` | FK; bagian saya yang belum lunas (Beranda, `leaveGroup`). |
@@ -210,6 +216,8 @@ Prisma belum bisa menulis CHECK di `schema.prisma`, jadi ditulis tangan di akhir
 | `class_schedules_minutes_chk` | 0..1439 | `Time` |
 | `class_schedules_time_range_chk` | `end_minute > start_minute` | `TIME_RANGE_INVALID` |
 | `study_tasks_completed_at_chk` | `completed_at` terisi jika dan hanya jika `status = 'selesai'` | KLH-02 (centang selesai / batal) |
+
+**Sengaja tidak ada CHECK untuk `bills.due_date`.** Rentang "hari ini s.d. +366 hari" bergantung pada tanggal saat request, bukan nilai tetap. CHECK berbasis `now()` atau `created_at` akan menolak data tes yang memakai jam palsu (`today` disuntik ke use case) dan bisa membuat restore backup gagal. Validasi rentang cukup di `checkDueDate` + DTO (400 `details.dueDate`, K22). Karena tenggat tidak bisa diubah setelah dibuat, tidak ada jalur update yang perlu dijaga.
 
 ## 8. Aturan hapus (onDelete)
 
@@ -238,9 +246,11 @@ Prisma belum bisa menulis CHECK di `schema.prisma`, jadi ditulis tangan di akhir
 | `BalanceEntry`, `GroupBalances` | `bill_shares` (status `belum_bayar`/`menunggu_konfirmasi`, `user_id <> bills.payer_id`) join `bills` (per `group_id`) | Satu baris = `user_id` utang `amount` ke `bills.payer_id`. Netto per pasangan di domain. |
 | `SplitTotals` | Sama, untuk semua grup yang saya ikuti | `hasGroups` = ada baris `group_members` untuk saya. |
 | `Bill`, `BillShare`, `MemberRef` | `bills` + `bill_shares` + `users` (payer, createdBy, pemilik bagian) | Bagian urut `joined_at` peserta di grup (join `group_members`); peserta yang sudah keluar ditaruh di akhir, urut `bill_shares.created_at`. `canDelete` dari `canDeleteBill`. |
+| `Bill.dueDate`, `dueStatus`, `daysLeft` (1.2.0) | `bills.due_date` | `dueDate`: `NULL` → `null`; selain itu `utcMidnightToDate(due_date)` → `YYYY-MM-DD` (sama seperti `transactions.date`, jangan `toISOString()` zona lokal). Simpan dengan `dateToUtcMidnight`. `dueStatus` + `daysLeft` dari `computeDueStatus({ dueDate, billStatus: bills.status, today: todayWib(now) })`, tidak dibaca dari DB. `CreateBillRequest.dueDate` `null`/tidak dikirim → kolom `NULL`. |
+| `DueShare` (1.2.0) | `bill_shares` join `bills` join `groups` join `group_members` | Query `HomeSources.dueShares(userId)`: `bill_shares.user_id = :me AND bill_shares.status = 'belum_bayar' AND bills.status = 'open' AND bills.due_date IS NOT NULL` dan ada baris `group_members (group_id = bills.group_id, user_id = :me)` (grup yang **masih** diikuti; unik `group_id+user_id` membuat cek ini satu lookup index). `ORDER BY bills.due_date, bills.created_at, bill_shares.id LIMIT 3` (K28). Bagian milik pembayar otomatis tidak ikut karena statusnya sudah `lunas` sejak dibuat. `shareId` = `bill_shares.id`, `groupName` = `groups.name`, `billTitle` = `bills.title`, `amount` = `bill_shares.amount`. Contoh Prisma: `billShare.findMany({ where: { userId, status: 'belum_bayar', bill: { status: 'open', dueDate: { not: null }, group: { members: { some: { userId } } } } }, include: { bill: { include: { group: true } } }, orderBy: [{ bill: { dueDate: 'asc' } }, { bill: { createdAt: 'asc' } }, { id: 'asc' }], take: 3 })`. |
 | `ClassSchedule`, `ScheduleConflict` | `class_schedules` | `startTime`/`endTime` = menit → `HH:mm` (`480` → `08:00`). Input `HH:mm` → menit. `conflictsWith` dari `findConflicts`. |
 | `StudyTask` | `study_tasks` + `class_schedules` | `courseName` = `schedule?.courseName ?? null`. `deadlineLabel` dihitung saat request. Status `selesai` → isi `completed_at = now()`; kembali `belum` → `completed_at = NULL`. |
-| `HomeSummary` | Gabungan query di atas | Tidak ada tabel sendiri (arsitektur bagian 1). |
+| `HomeSummary` | Gabungan query di atas, termasuk `dueShares` | Tidak ada tabel sendiri (arsitektur bagian 1). |
 
 ## 10. Cara menjalankan migrasi
 
@@ -273,3 +283,14 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 4. Tidak ada `createdBy` di `groups` karena kontrak tidak memakainya dan semua anggota setara di MVP.
 5. Kategori diisi di migrasi awal. Kalau nanti label berubah, ubah lewat migrasi baru (`UPDATE wallet_categories ...`), bukan seed.
 6. Pembersihan token kedaluwarsa belum dijadwalkan. Backend boleh menghapus token kedaluwarsa milik user saat login.
+7. (1.1) `due_date` cukup di `bills`, tidak di `bill_shares`: produk menetapkan satu tenggat per tagihan (PTG-06a), bukan per orang.
+8. (1.1) Index tenggat memakai `status, due_date, created_at` (saran arsitektur `status, dueDate` ditambah `created_at` supaya urutan K28 kedua juga tertutup). Partial index `WHERE due_date IS NOT NULL` lebih kecil, tapi Prisma 6 tidak bisa menulisnya di `schema.prisma` dan akan terlihat sebagai drift; data per grup kecil, jadi index biasa sudah cukup.
+
+## 12. Riwayat migrasi
+
+| Migrasi | Isi | Aman untuk data lama? |
+|---|---|---|
+| `20261124000000_init` | Semua tabel MVP, enum, index, CHECK, isi `wallet_categories` | - |
+| `20261126000000_bill_due_date` | `ALTER TABLE bills ADD COLUMN due_date DATE` + `CREATE INDEX bills_status_due_date_created_at_idx` | Ya. Kolom nullable tanpa default, PostgreSQL menambahkannya tanpa menulis ulang tabel; semua tagihan lama jadi `NULL` (= `dueStatus: none`). |
+
+SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.

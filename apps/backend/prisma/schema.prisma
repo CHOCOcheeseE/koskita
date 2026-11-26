@@ -1,12 +1,13 @@
 // Skema database KosKita (PostgreSQL lokal).
 // Pemilik: Fitri (Database). Penjelasan lengkap: docs/04-database.md
-// Acuan: contracts/openapi.yaml v1.1.0 dan docs/02-arsitektur.md.
+// Acuan: contracts/openapi.yaml v1.2.0 dan docs/02-arsitektur.md.
 //
 // Aturan umum:
 // - Semua nominal uang = Int rupiah utuh.
-// - Semua timestamp = timestamptz (UTC). Tanggal transaksi = date (kalender WIB).
+// - Semua timestamp = timestamptz (UTC). Tanggal transaksi dan jatuh tempo = date (kalender WIB).
 // - Aturan yang tidak bisa ditulis di Prisma (CHECK constraint) ada di SQL migrasi
 //   prisma/migrations/20261124000000_init/migration.sql.
+// - Migrasi 20261126000000_bill_due_date: kolom bills.due_date + index (PTG-06).
 
 generator client {
   provider = "prisma-client-js"
@@ -208,6 +209,9 @@ model Bill {
   payerId     String      @map("payer_id") @db.Uuid
   createdById String      @map("created_by_id") @db.Uuid
   status      BillStatus  @default(open)
+  /// PTG-06a. Tanggal jatuh tempo (kalender WIB), NULL = tanpa tenggat (semua tagihan lama).
+  /// Diisi sekali saat createBill, tidak bisa diubah. `dueStatus` dan `daysLeft` dihitung saat request, tidak disimpan.
+  dueDate     DateTime?   @map("due_date") @db.Date
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -220,6 +224,9 @@ model Bill {
   @@index([groupId, createdAt(sort: Desc), id(sort: Desc)])
   // listGroupBills?status=...
   @@index([groupId, status, createdAt(sort: Desc), id(sort: Desc)])
+  // PTG-06c Beranda dueShares: tagihan open yang punya due_date, urut due_date lalu created_at.
+  // Juga siap dipakai pengingat jatuh tempo di backlog (scan semua tagihan open per tanggal).
+  @@index([status, dueDate, createdAt])
   @@index([payerId])
   @@index([createdById])
   @@map("bills")
