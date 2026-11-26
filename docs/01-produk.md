@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 1 · 24 November 2026
+> Pemilik dokumen: Rina (Product Manager) · Versi 2 · 26 November 2026 (Versi 1: 24 November 2026; perubahan Versi 2 ada di bagian 12, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -89,6 +89,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | DPT-05 | Tagihan rutin bulanan (kos, wifi) otomatis dibuat | DPT/PTG | Should |
 | KLH-03 | Pengingat lokal di perangkat sebelum deadline | KLH | Should |
 | PTG-05 | Riwayat tagihan grup per bulan | PTG | Should |
+| PTG-06 | Tenggat bayar patungan (lihat bagian 12) | PTG/BRD | Iterasi 2026-11-26 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -274,3 +275,123 @@ Catatan untuk peran lain:
 2. Autentikasi cukup email + kata sandi dengan token, tanpa verifikasi email (tidak ada layanan email gratis yang lokal).
 3. Tidak ada mode offline penuh di MVP; aplikasi butuh koneksi ke backend lokal.
 4. Nama "KosKita" adalah nama kerja dan bisa diganti tanpa mengubah fitur.
+
+---
+
+## 12. Iterasi 2026-11-26: Tenggat bayar patungan (PTG-06)
+
+> Ditulis Rina, Kamis 26 November 2026. Iterasi kecil pertama setelah MVP lolos review akhir dan build lokal.
+
+### 12.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| `docs/qa/2026-11-24-review.md` | BUG-01 s.d. BUG-05 sudah beres semua (dikonfirmasi review akhir). Sisa catatan kecil: spasi di `TIME_RE`, peringatan Jest "worker process has failed to exit gracefully", batas sandi 72 byte di form mobile menunggu kontrak. Celah verifikasi: repository Prisma belum diuji ke PostgreSQL asli. |
+| `docs/security/audit-20261124.md` | Keputusan LOLOS. S1 dan S2 sudah beres. Sisa S3–S9 tingkat rendah/info (deteksi reuse refresh token, throttle `/auth/refresh`, batas login per email, CORS default, `helmet`, `MaxLength` sandi login, HTTP polos di jaringan lokal). |
+| Review akhir Joko (24 Nov), catatan tidak memblokir | (1) Kontrak `joinGroup` belum mencantumkan `429`. (2) Helper tes `registerDirect` dan handle Jest bocor. (3) S3–S8. (4) Mobile belum punya skrip `test`, `npm audit` belum jalan, langkah buat `JWT_ACCESS_SECRET` di `docs/cara-menjalankan.md`. (5) Uji PostgreSQL asli dan uji di HP. |
+
+Kesimpulan: **tidak ada bug fungsional yang tersisa** di sisi pengguna. Yang tersisa adalah pengerasan keamanan tingkat rendah dan kerapian tes/dokumen. Penting, tapi tidak mengubah apa pun yang dirasakan Nadia dan Raka.
+
+### 12.2 Riset tren singkat (26 November 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T8 | Iuran WiFi bersama di kos punya **tanggal jatuh tempo** (contoh: sebelum tanggal 25) dan **denda 5%** kalau telat; tanggal itu sering jatuh saat uang mahasiswa paling tipis. | [Mojok, 2026](https://mojok.co/liputan/harian/sesal-pasang-wifi-di-kos-yang-penghuninya-nggak-tahu-diri/) |
+| T9 | Penyedia internet rumahan memakai tanggal jatuh tempo tetap tiap bulan (contoh tanggal 7). | [Prosedur Billing 2026, bnetfit](https://bnetfit.id/public/pdf/Prosedur_Billing_Payment_2026_new.pdf) |
+| T10 | Pengingat bayar tagihan termasuk fitur yang paling sering dicari di aplikasi keuangan mahasiswa, di samping pencatatan, kategori, dan anggaran bulanan. | [Popbela, 2026](https://www.popbela.com/career/working-life/aplikasi-manajemen-keuangan-terbaik-2026-00-rxg23-3vjlpg), [Jurnal UIN Malang](https://urj.uin-malang.ac.id/index.php/mij/article/download/13955/5099) |
+| T11 | Anak muda makin mengerem pengeluaran (Populix: 44% mengurangi belanja non-pokok saat rupiah melemah); belanja terbesar tetap kebutuhan pokok. | [Databoks, Juni 2026](https://databoks.katadata.co.id/datapublish/2026/06/26/kurangi-pengeluaran-jadi-cara-anak-muda-ri-hadapi-pelemahan-rupiah) |
+| T12 | Pemilik kos mengeluh mahasiswa sering telat bayar kos dan tagihan. | [Mojok](https://mojok.co/liputan/curhat-pemilik-kos-di-jogja-mahasiswa-bergaya-elite-tapi-bayar-kos-sulit/) |
+
+Catatan kejujuran data: T8 dan T12 adalah liputan (kisah nyata, bukan survei). T10 berasal dari artikel dan satu jurnal kampus. Cukup untuk arah iterasi, bukan untuk klaim angka.
+
+### 12.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. Paket pengerasan sisa (S3–S8, `429` di kontrak, rapikan tes) | Tidak terasa langsung; aman untuk MVP lokal | Kecil–sedang, semuanya backend | Kecil (tambah respons `429`) | Ditunda ke backlog (12.7) |
+| B. **PTG-06 Tenggat bayar patungan** | Langsung menjawab T8: Raka bisa mencatat "Wifi November, jatuh tempo 25"; Nadia melihatnya di Beranda sebelum kena denda | Kecil: satu kolom opsional + label + satu daftar di Beranda | Hanya penambahan field opsional | **Dipilih** |
+| C. DPT-05 Tagihan rutin otomatis | Besar (tidak perlu input ulang tiap bulan) | Besar: butuh penjadwal/job, aturan bulan pendek, idempoten | Endpoint baru + perilaku latar belakang | Belum; PTG-06 jadi fondasinya |
+| D. KLH-03 Pengingat lokal deadline tugas | Sedang | Sedang, hanya mobile (`expo-notifications`), butuh uji di HP sungguhan yang belum pernah dilakukan | Tidak ada | Belum; tunggu uji di HP stabil |
+
+### 12.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu fitur: PTG-06 Tenggat bayar patungan.**
+
+1. **Masalah nyata dan berbiaya.** Telat bayar WiFi kena denda (T8). Sekarang KosKita tahu *siapa belum bayar*, tapi tidak tahu *sampai kapan*. Tanpa tenggat, Raka tetap harus nagih di grup WhatsApp.
+2. **Nyambung dengan modul yang ada.** Masuk ke Patungan (PTG-02/03) dan Beranda (BRD-01); tidak membuat modul baru, sesuai prinsip "Fokus, bukan palugada".
+3. **Kecil dan aman untuk kontrak.** Cukup satu field opsional `dueDate` di tagihan dan satu daftar opsional di Beranda. Klien lama tetap jalan: request tanpa `dueDate` tetap valid, respons hanya bertambah field.
+4. **Fondasi untuk berikutnya.** Tagihan rutin (DPT-05) dan pengingat lokal nanti tinggal memakai `dueDate` yang sama.
+5. **Kenapa bukan paket pengerasan dulu:** audit Hendra dan review Joko sama-sama menyatakan sisa temuan tidak memblokir untuk pemakaian lokal. Paket itu tetap dicatat di backlog dengan urutan yang jelas.
+
+### 12.5 Daftar fitur iterasi
+
+| ID | Fitur | Modul | Pemilik utama |
+|---|---|---|---|
+| PTG-06a | Isi tenggat (opsional) saat membuat tagihan | PTG | kontrak, database, backend, mobile |
+| PTG-06b | Label tenggat di daftar dan detail tagihan | PTG | backend (hitung status), mobile |
+| PTG-06c | Beranda: "Patungan jatuh tempo" milik saya, maksimal 3 | BRD | backend, mobile |
+
+Di luar lingkup iterasi ini: mengubah tenggat setelah tagihan dibuat (belum ada endpoint ubah tagihan), notifikasi/pengingat push, denda otomatis, tagihan berulang.
+
+#### PTG-06a · Isi tenggat saat membuat tagihan
+
+**Sebagai** penalang tagihan (Raka), **saya ingin** mencantumkan tanggal jatuh tempo saat membuat tagihan **agar** teman sekos tahu batas bayarnya tanpa saya tagih berulang.
+
+- Form tagihan (PTG-02) mendapat kolom **Jatuh tempo** (tanggal saja, tanpa jam), **opsional**, default kosong.
+- Diberikan tanggal antara hari ini (WIB) sampai 366 hari ke depan, ketika tagihan disimpan, maka tenggat tersimpan dan tampil di detail tagihan dengan format "Jatuh tempo 25 Nov 2026".
+- Diberikan tanggal sebelum hari ini (WIB), maka ditolak dengan pesan "Jatuh tempo tidak boleh sebelum hari ini" (`400 VALIDATION_FAILED`, `details.dueDate`).
+- Diberikan tanggal lebih dari 366 hari ke depan atau format bukan `YYYY-MM-DD` / tanggal mustahil (contoh `2026-02-30`), maka ditolak dengan pesan di kolom itu.
+- Diberikan kolom dikosongkan, maka tagihan dibuat seperti sebelumnya dan `dueDate` bernilai `null`.
+- Tagihan lama (sebelum iterasi) otomatis `dueDate = null` dan tetap tampil normal.
+- Tenggat tidak bisa diubah setelah tagihan dibuat (iterasi ini). Kalau salah, pembuat menghapus dan membuat ulang sesuai aturan hapus PTG-02.
+
+#### PTG-06b · Label tenggat di daftar dan detail tagihan
+
+**Sebagai** anggota grup (Nadia), **saya ingin** melihat seberapa dekat tenggat tagihan **agar** bisa bayar sebelum kena denda.
+
+- Status tenggat **dihitung backend** (WIB) dan dikirim bersama tagihan, supaya mobile tidak menghitung ulang:
+  - `none`: tagihan tanpa `dueDate`, **atau** tagihan sudah `settled`. Tidak ada label.
+  - `upcoming`: hari ini < `dueDate` − 3 hari. Label netral "Jatuh tempo 25 Nov".
+  - `due_soon`: `dueDate` − 3 hari ≤ hari ini ≤ `dueDate`. Label kuning "Jatuh tempo 3 hari lagi" / "… besok" / "… hari ini".
+  - `overdue`: hari ini > `dueDate` dan tagihan masih `open`. Label merah "Lewat tempo N hari".
+- Contoh: `dueDate` 25 November 2026. Tanggal 21 Nov → `upcoming`; 22 Nov → `due_soon` (3 hari lagi); 25 Nov → `due_soon` (hari ini); 26 Nov dan masih ada bagian belum lunas → `overdue` (1 hari); semua bagian lunas pada tanggal berapa pun → `none`.
+- Di detail tagihan, bagian peserta yang belum `lunas` saat `overdue` ditampilkan dengan label "Telat" di samping nama; bagian `lunas` tidak.
+- Daftar tagihan grup tetap urut seperti sekarang (terbaru di atas); iterasi ini **tidak** mengubah urutan atau paginasi.
+
+#### PTG-06c · Beranda: patungan jatuh tempo milik saya
+
+**Sebagai** anak kos, **saya ingin** Beranda menunjukkan bagian patungan saya yang tenggatnya paling dekat **agar** tidak lupa transfer.
+
+- Beranda (BRD-01) mendapat bagian **"Patungan jatuh tempo"**: maksimal **3** bagian milik saya yang statusnya `belum_bayar` (bukan `menunggu_konfirmasi`, karena saya sudah transfer), di tagihan `open` yang punya `dueDate`, urut `dueDate` paling dekat (yang lewat tempo paling atas).
+- Tiap baris: judul tagihan, nama grup, nominal bagian saya, label tenggat seperti PTG-06b. Mengetuk baris membuka detail tagihan.
+- Bagian milik saya sebagai pembayar tidak pernah muncul (statusnya otomatis `lunas`).
+- Diberikan tidak ada bagian yang memenuhi syarat, maka bagian ini **disembunyikan** (bukan ajakan), supaya Beranda tetap ringkas.
+- Total utang/piutang di Beranda (PTG-04) tidak berubah.
+
+### 12.6 Catatan untuk peran lain (kontrak tetap kompatibel)
+
+- **Bagus (Arsitek, kontrak):** semua perubahan bersifat **penambahan**. Usulan bentuk (keputusan akhir di Bagus):
+  - `CreateBillRequest.dueDate`: opsional, `type: string, format: date`.
+  - `Bill.dueDate`: `type: [string, 'null'], format: date`, dan `Bill.dueStatus`: enum `none | upcoming | due_soon | overdue` (+ jumlah hari bila perlu, misal `daysLeft` integer yang negatif saat lewat tempo).
+  - `HomeSummary.dueShares`: array maksimal 3 berisi `billId`, `groupId`, `groupName`, `billTitle`, `amount`, `dueDate`, `dueStatus`. Pertimbangkan tidak menambahkannya ke `required` di `HomeSummary` agar klien/tes lama tetap valid, atau tambahkan sekaligus dengan regenerasi tipe mobile (`gen:api`).
+  - Sekalian merapikan catatan Joko: tambahkan `429` di `joinGroup` (tidak mengubah perilaku, hanya dokumentasi).
+- **Fitri (Database):** satu kolom `due_date` tipe `date` nullable di tabel tagihan + migrasi; indeks yang membantu query Beranda (bagian `belum_bayar` milik user di tagihan `open` urut `due_date`).
+- **Eko (Backend):** validasi tanggal kalender nyata dan rentang hari ini..+366 hari (WIB, pakai helper `common/time/wib.ts` yang sudah ada), hitung `dueStatus` di domain (tanpa import framework), query Beranda. Tes wajib memakai contoh tanggal di PTG-06b.
+- **Dimas (Mobile):** date picker opsional di form tagihan, label tenggat di daftar/detail, bagian Beranda baru. Jangan hitung status di HP; pakai `dueStatus` dari server.
+- **Citra (Desain):** tiga gaya label (netral, kuning, merah) konsisten dengan label "Terlambat/Hari ini/Besok" di tugas KLH-02, dan satu kartu Beranda.
+- **Gilang (QA):** kasus tepi: tepat hari ini, tepat +366 hari, `2026-02-30`, pergantian hari di tengah malam WIB, tagihan yang menjadi `settled` setelah lewat tempo, tagihan lama tanpa `dueDate`.
+- **Hendra (Keamanan):** `dueShares` di Beranda hanya boleh berisi bagian milik pengguna sendiri dari grup yang masih ia ikuti.
+
+### 12.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. Paket pengerasan: S3 deteksi reuse refresh token, S4 throttle `/auth/refresh` (+`429` di kontrak), S6 CORS default lokal, S8 `MaxLength` sandi login, S5 batas gagal per email, S7 `helmet`.
+2. Kerapian tim: helper tes `registerDirect`, handle Jest bocor, spasi `TIME_RE`, skrip `test` mobile, `npm audit --omit=dev`, langkah buat `JWT_ACCESS_SECRET` di `docs/cara-menjalankan.md`, batas sandi 72 byte di form mobile.
+3. DPT-05 Tagihan rutin bulanan (memakai `dueDate` dari PTG-06).
+4. KLH-03 Pengingat lokal, setelah aplikasi teruji di HP sungguhan.
+
+### 12.8 Selesai jika
+
+- Tagihan bisa dibuat dengan dan tanpa tenggat dari aplikasi; tagihan lama tetap tampil.
+- Contoh tanggal di PTG-06b lolos tes backend (domain + e2e).
+- Beranda menampilkan maksimal 3 bagian jatuh tempo milik sendiri, dan menyembunyikan bagian itu bila kosong.
+- Tes lama (backend 160 tes, mobile typecheck/lint) tetap hijau; kontrak hanya bertambah, tidak ada field yang dihapus atau diganti tipe.
