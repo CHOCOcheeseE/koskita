@@ -26,3 +26,4 @@ Catatan:
 ## Laporan
 
 - [2026-11-24: review mobile dan backend](./2026-11-24-review.md)
+- [2026-11-26: review PTG-06 tenggat patungan](./2026-11-26-review.md) (tes: `apps/backend/test/qa-due-date.e2e-spec.ts`, `apps/mobile/test/qa-due.test.ts`)
