@@ -1,10 +1,12 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.1 · 26 November 2026
+> Pemilik dokumen: Fitri (Database) · Versi 1.2 · 3 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.2.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
+
+**Perubahan versi 1.2 (Iterasi 3 Des 2026, PTG-07 "Buat lagi" tagihan):** **skema dan migrasi tidak berubah.** Tidak ada tabel, kolom, index, constraint, atau migrasi baru. Bagian 13 menjelaskan kenapa skema yang ada sudah cukup, query mana yang dipakai fitur ini dan index yang menutupnya, serta kenapa sengaja tidak ada kolom `source_bill_id` atau unique "anti tagihan kembar".
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -294,3 +296,59 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 | `20261126000000_bill_due_date` | `ALTER TABLE bills ADD COLUMN due_date DATE` + `CREATE INDEX bills_status_due_date_created_at_idx` | Ya. Kolom nullable tanpa default, PostgreSQL menambahkannya tanpa menulis ulang tabel; semua tagihan lama jadi `NULL` (= `dueStatus: none`). |
 
 SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.
+
+Iterasi 3 Des 2026 (PTG-07) **tidak menambah migrasi**. Daftar migrasi tetap dua baris di atas.
+
+## 13. Iterasi 2026-12-03: "Buat lagi" tagihan (PTG-07), tanpa perubahan skema
+
+Acuan: produk bagian 13 (PTG-07a/b/c), arsitektur bagian 11 (K29–K36). Fitur ini murni di mobile: form tagihan baru diisi dari `getBill` + `getGroup`, lalu disimpan lewat `createBill` yang sudah ada. Database cuma melayani tiga query lama.
+
+### 13.1 Kebutuhan data PTG-07 dan sumbernya di tabel
+
+| Kebutuhan | Kolom yang sudah ada | Perlu kolom baru? |
+|---|---|---|
+| Judul, total, cara bagi, tenggat lama | `bills.title`, `total_amount`, `split_method`, `due_date` | Tidak |
+| Pembayar dan pembuat (siapa yang melihat tombol) | `bills.payer_id`, `bills.created_by_id` | Tidak |
+| Peserta dan nominal manual | `bill_shares.user_id`, `bill_shares.amount` | Tidak |
+| Anggota aktif (saring peserta yang sudah keluar) | `group_members` (N4: hanya anggota aktif) | Tidak |
+| Saran judul dan tenggat bulan depan | Dihitung mobile dari `title` dan `due_date` (K31) | Tidak, dan memang **tidak boleh disimpan** (nilai awal form, bukan fakta) |
+
+Kenapa skema lama langsung pas: N4 dan N5 dari versi 1.0 membuat "peserta lama yang sudah keluar" bisa dideteksi tanpa kolom tambahan. Bagian tagihan lama tetap menunjuk ke `users` (tidak hilang saat orang keluar), sedangkan `group_members` hanya berisi anggota yang masih aktif. Jadi `droppedParticipants` = peserta di `bill_shares` yang tidak ada di `group_members`. Itu cukup dihitung dari dua respons kontrak.
+
+### 13.2 Query yang dipakai dan index yang menutupnya
+
+| Langkah PTG-07 | Endpoint | Query utama | Index |
+|---|---|---|---|
+| Muat tagihan sumber | `getBill` | `bills` by PK, cek keanggotaan `group_members (group_id, user_id)`, `bill_shares WHERE bill_id = ?`, join `users` | `bills_pkey`, `group_members_group_id_user_id_key`, `bill_shares_bill_id_status_idx` (kolom pertama `bill_id`) |
+| Muat anggota aktif | `getGroup` | `group_members WHERE group_id = ? ORDER BY joined_at` + `users` | `group_members_group_id_joined_at_idx` |
+| Simpan tagihan baru | `createBill` | `INSERT bills` + `INSERT bill_shares` dalam satu transaksi | `bill_shares_bill_id_user_id_key` menolak peserta ganda, CHECK nominal tetap berlaku |
+| Muncul di daftar dan Beranda | `listGroupBills`, `getHome` | Sama seperti versi 1.1 | `bills_group_id_created_at_id_idx`, `bills_status_due_date_created_at_idx` |
+
+Tidak ada pola query baru, jadi tidak ada index baru. Tiap baris di atas sudah memakai index yang tercatat di bagian 6.
+
+### 13.3 Penjaga "data tidak dobel" yang tetap berlaku untuk tagihan salinan
+
+- **Peserta ganda di satu tagihan:** ditolak `bill_shares_bill_id_user_id_key`, walau mobile salah menyalin daftar `shares`.
+- **Mantan anggota ikut ditagih:** dijaga backend `createBill` (pembayar dan peserta harus ada di daftar anggota aktif yang dimuat lewat `group_members_group_id_joined_at_idx`, kalau tidak 422 `PARTICIPANT_NOT_MEMBER`) dan disaring dua lapis di mobile (K36). FK `bill_shares.user_id → users` sendiri tidak membedakan anggota aktif, jadi pagar utamanya memang di use case, bukan di DB.
+- **Status dan bagian lama ikut tersalin:** tidak bisa terjadi. `bills.status` dan `bill_shares.status` punya default di DB (`open`, `belum_bayar`), dan body `CreateBillRequest` tidak punya field status atau id (K35). Tagihan baru selalu baris baru dengan `id` UUID baru.
+- **Nominal di luar batas:** CHECK `bills_total_amount_chk` dan `bill_shares_amount_chk` tetap jadi lapis terakhir.
+
+### 13.4 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Kolom `bills.source_bill_id` (FK ke tagihan asal) | Tidak diminta produk dan tidak ada di kontrak (arsitektur 11.7). Kolom tanpa pembaca cuma jadi data mati. Kalau DPT-05 (tagihan rutin otomatis) nanti dikerjakan, relasi yang tepat kemungkinan tabel `bill_templates` tersendiri, bukan rantai tagihan ke tagihan. Jadi menambah kolom sekarang berisiko salah bentuk. |
+| Unique `(group_id, title)` atau `(group_id, title, due_date)` untuk mencegah tagihan kembar | Tagihan berjudul sama itu **sah**: "Galon" dibuat tiap bulan tanpa nama bulan (contoh PTG-07c, judul disalin apa adanya), dan dua tagihan tanpa tenggat (`NULL`) juga sah. Unique seperti ini akan menolak pemakaian normal. Risiko dobel karena tombol Simpan diketuk dua kali dijaga di mobile: tombol Simpan memakai `loading={create.isPending}`, dan `shared/ui/button.tsx` menonaktifkan tombol selama `loading` (perilaku form yang sudah ada). Kalau nanti dibutuhkan, solusi yang benar adalah header idempotency di kontrak, bukan unique di data. |
+| Kolom penanda "salinan" atau penghitung pengulangan | Kebutuhan ukur "apakah orang benar-benar mengulang tagihan" (produk 13.4) belum diminta sebagai data. Tanpa analitik di MVP, kolom ini tidak punya pembaca. |
+
+### 13.5 Bukti pengecekan (3 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error (skema terbaca valid). Hasilnya 11 tabel, 25 index/unique, 14 FK, sama dengan isi dua migrasi (`init`: 11 + 24 + 14, `bill_due_date`: 1 kolom + 1 index). Jadi tidak ada drift antara skema dan migrasi.
+- `git status` untuk `apps/backend/prisma/` bersih: `schema.prisma` dan folder `migrations/` tidak disentuh.
+- `prisma validate` dan `migrate status` butuh `DATABASE_URL`. Di sesi ini variabel itu tidak terpasang, jadi dua perintah itu belum dijalankan ke PostgreSQL asli. Karena tidak ada migrasi baru, tidak ada yang perlu diterapkan.
+
+### 13.6 Asumsi
+
+9. (1.2) PTG-07 tidak menyentuh database. Kalau di review ternyata produk ingin melacak "tagihan ini disalin dari mana", itu perubahan kontrak dulu (Bagus), baru kolom di sini.
+10. (1.2) Dobel karena ketuk dua kali dianggap urusan UI. Unique berbasis judul ditolak karena bertabrakan dengan data sah.
