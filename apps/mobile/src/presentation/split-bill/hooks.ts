@@ -28,8 +28,8 @@ export function useGroupBills(groupId: string, status: BillStatus | null) {
   });
 }
 
-export function useBill(id: string) {
-  return useQuery({ queryKey: queryKeys.split.bill(id), queryFn: () => split.getBill(id) });
+export function useBill(id: string, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: queryKeys.split.bill(id), queryFn: () => split.getBill(id), enabled: options.enabled ?? true });
 }
 
 /** Setelah mutasi grup/tagihan: muat ulang Patungan dan Beranda. */

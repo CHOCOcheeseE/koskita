@@ -10,6 +10,8 @@ type ButtonProps = {
   label: string;
   onPress: () => void;
   variant?: ButtonVariant;
+  /** Ikon teks di kiri label, mis. "↻". Tidak ikut dibacakan. */
+  icon?: string;
   /** Teks kerja saat menyimpan, mis. "Menyimpan…". */
   loading?: boolean;
   loadingLabel?: string;
@@ -24,6 +26,7 @@ export function Button({
   label,
   onPress,
   variant = 'primary',
+  icon,
   loading,
   loadingLabel = 'Menyimpan…',
   disabled,
@@ -60,7 +63,7 @@ export function Button({
       ]}
     >
       <Txt variant="bodyStrong" color={textColor}>
-        {loading ? loadingLabel : label}
+        {loading ? loadingLabel : icon ? `${icon}  ${label}` : label}
       </Txt>
     </Pressable>
   );

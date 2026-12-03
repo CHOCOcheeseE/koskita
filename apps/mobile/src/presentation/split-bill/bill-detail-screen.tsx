@@ -5,6 +5,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
 import { todayWib } from '@/domain/shared/wib';
+import { canRepeatBill } from '@/domain/split-bill/repeat-bill';
 import { isShareLate, paidCount, shareActionsFor, type Bill, type BillShare, type ShareAction } from '@/domain/split-bill/split-bill';
 import { dueDateSpeech, dueSpeech, formatDueFullDate } from '@/shared/due-text';
 import { formatRupiah, rupiahSpeech } from '@/shared/format';
@@ -238,6 +239,24 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
           </View>
         );
       })}
+      {canRepeatBill(bill, myId) ? (
+        <View style={styles.repeat}>
+          <Button
+            label="Buat lagi"
+            icon="↻"
+            variant="secondary"
+            onPress={() =>
+              router.push({ pathname: '/grup/[id]/tagihan-baru', params: { id: bill.groupId, dariTagihan: bill.id } })
+            }
+            accessibilityLabel={`Buat lagi tagihan ${bill.title}`}
+            accessibilityHint="Membuka form tagihan baru yang sudah terisi. Tagihan ini tidak berubah."
+            testID="tombol-buat-lagi"
+          />
+          <Txt variant="label" color="inkMuted" importantForAccessibility="no">
+            Salin ke tagihan baru. Yang ini tidak berubah.
+          </Txt>
+        </View>
+      ) : null}
       {bill.canDelete ? (
         <View style={styles.delete}>
           {remove.isError ? <InfoBar message={errorMessage(remove.error)} tone="unpaid" /> : null}
@@ -258,5 +277,6 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   dueHead: { marginTop: spacing.sm, gap: spacing.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  repeat: { marginTop: spacing.xl, gap: spacing.xs },
   delete: { marginTop: spacing.xl },
 });

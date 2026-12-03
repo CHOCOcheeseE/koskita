@@ -22,7 +22,7 @@ import { useHomeToday } from './hooks';
 /** Baris yang hilang (sudah transfer) memudar 220 ms; diam jika kurangi gerakan aktif. */
 const fadeOut = FadeOut.duration(motion.base).reduceMotion(ReduceMotion.System);
 
-const addExpense =() => router.push({ pathname: '/transaksi/baru', params: { dari: 'beranda' } });
+const addExpense = () => router.push({ pathname: '/transaksi/baru', params: { dari: 'beranda' } });
 
 /** B1 · Beranda */
 export function HomeScreen() {

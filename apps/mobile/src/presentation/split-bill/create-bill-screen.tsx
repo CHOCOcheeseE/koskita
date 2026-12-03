@@ -6,33 +6,42 @@ import { z } from 'zod';
 import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
 import { todayWib } from '@/domain/shared/wib';
+import { dayOfDate, prefillFromBill } from '@/domain/split-bill/repeat-bill';
 import {
   daysBetween,
   dueDateRange,
   dueDateShortcuts,
   manualSplitGap,
+  type Bill,
   type GroupDetail,
   type SplitMethod,
 } from '@/domain/split-bill/split-bill';
 import { duePreviewText, formatDueFullDate } from '@/shared/due-text';
-import { formatRupiah } from '@/shared/format';
+import { formatRupiah, MONTH_NAMES } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
 import { ErrorPanel, InfoBar, ScreenSkeleton, useToast } from '@/shared/ui/feedback';
 import { AmountField, ChipGroup, OptionalDateField, Segmented, TextField } from '@/shared/ui/fields';
 import { Gap, Screen, ScreenHeader } from '@/shared/ui/layout';
-import { TaskCheckbox } from '@/shared/ui/misc';
+import { CopyRibbon, NoteLine, TaskCheckbox } from '@/shared/ui/misc';
 import { Txt } from '@/shared/ui/text';
 
 import { useMyId } from '../auth/hooks';
 import { errorMessage, fieldErrors } from '../shared/error-messages';
 import { rupiahField } from '../wallet/forms';
-import { useCreateBill, useGroup } from './hooks';
+import { useBill, useCreateBill, useGroup } from './hooks';
 
 /** Cadangan jika `details.dueDate` kosong (desain 9.2). */
 function dueFallbackMessage(dueDate: string | null, today: string): string {
   return dueDate && dueDate > today ? 'Jatuh tempo paling lambat 1 tahun dari hari ini' : 'Jatuh tempo tidak boleh sebelum hari ini';
 }
+
+/** Nama bulan dari tanggal `YYYY-MM-DD`, mis. "Februari". */
+function monthNameOf(date: string): string {
+  return MONTH_NAMES[Number(date.slice(5, 7)) - 1];
+}
+
+const LOCK_NOTE = 'Tenggat tidak bisa diubah setelah tagihan dibuat.';
 
 const titleSchema = z
   .string()
@@ -40,12 +49,54 @@ const titleSchema = z
   .min(3, { error: 'Judul minimal 3 karakter' })
   .max(60, { error: 'Judul maksimal 60 karakter' });
 
-/** P5 · Buat tagihan */
+/** P5 · Buat tagihan. Dengan `?dariTagihan=<billId>` = mode salinan (PTG-07b/c). */
 export function CreateBillScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, dariTagihan } = useLocalSearchParams<{ id: string; dariTagihan?: string }>();
+  const sourceId = typeof dariTagihan === 'string' && dariTagihan.length > 0 ? dariTagihan : null;
   const group = useGroup(id);
+  const source = useBill(sourceId ?? '', { enabled: sourceId !== null });
   const myId = useMyId();
   const header = <ScreenHeader title="Tagihan baru" left={{ label: 'Batal', onPress: () => router.back() }} />;
+
+  if (sourceId) {
+    // Gagal salin (403/404, atau tagihan milik grup lain, K34): form tidak dirender sama sekali.
+    const sourceGone =
+      (source.isError && (hasCode(source.error, 'NOT_FOUND') || hasCode(source.error, 'NOT_GROUP_MEMBER'))) ||
+      (source.isSuccess && source.data.groupId !== id);
+    if (sourceGone) {
+      return (
+        <Screen header={header}>
+          <CopyFailed />
+        </Screen>
+      );
+    }
+    if (source.isError || group.isError) {
+      return (
+        <Screen header={header}>
+          <ErrorPanel
+            message={errorMessage(source.error ?? group.error)}
+            onRetry={() => {
+              if (source.isError) source.refetch();
+              if (group.isError) group.refetch();
+            }}
+          />
+        </Screen>
+      );
+    }
+    if (source.isPending || group.isPending || !myId) {
+      return (
+        <Screen header={header}>
+          <CopyRibbon />
+          <ScreenSkeleton label="tagihan yang disalin" rows={8} />
+        </Screen>
+      );
+    }
+    return (
+      <Screen header={header}>
+        <BillForm group={group.data} myId={myId} source={source.data} onReloadMembers={() => group.refetch()} />
+      </Screen>
+    );
+  }
 
   if (group.isPending || !myId) {
     return (
@@ -72,22 +123,49 @@ export function CreateBillScreen() {
   );
 }
 
-function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: string; onReloadMembers: () => void }) {
+/** Gagal salin: tanpa form setengah terisi (desain P5 mode salinan, state). */
+function CopyFailed() {
+  return (
+    <View style={styles.failed} testID="gagal-salin">
+      <Txt variant="heading" accessibilityRole="header">
+        Tagihan tidak bisa disalin
+      </Txt>
+      <Txt variant="body">Tagihan ini sudah dihapus atau kamu bukan anggota grupnya lagi.</Txt>
+      <Button label="Kembali" onPress={() => router.back()} />
+    </View>
+  );
+}
+
+type BillFormProps = {
+  group: GroupDetail;
+  myId: string;
+  /** Tagihan sumber untuk mode salinan (PTG-07). */
+  source?: Bill;
+  onReloadMembers: () => void;
+};
+
+function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
   const toast = useToast();
   const create = useCreateBill(group.id);
   const members = group.members; // sudah urut joinedAt
-  const [title, setTitle] = useState('');
-  const [total, setTotal] = useState<number | null>(null);
-  const [payerId, setPayerId] = useState(myId);
-  const [method, setMethod] = useState<SplitMethod>('equal');
-  const [checked, setChecked] = useState<string[]>(members.map((m) => m.userId));
-  const [manual, setManual] = useState<Record<string, number | null>>({});
-  const [errors, setErrors] = useState<{ title?: string; total?: string; participants?: string }>({});
-  const [dueDate, setDueDate] = useState<string | null>(null);
-  const dueRef = useRef<ComponentRef<typeof View>>(null);
-  // Tanggal WIB perangkat hanya untuk batas picker dan pratinjau; status resmi dihitung server.
+  // Satu sumber "hari ini" (WIB perangkat) untuk batas picker, pratinjau, dan saran tenggat salinan (K32).
+  // Status resmi tetap dihitung server.
   const today = todayWib(clock.now());
   const dueRange = dueDateRange(today);
+  // Isian awal salinan dihitung sekali saat form pertama dirender (K33); refetch tidak menimpa isian.
+  const [prefill] = useState(() => (source ? prefillFromBill(source, members, myId, today) : null));
+  const [title, setTitle] = useState(prefill?.title ?? '');
+  const [total, setTotal] = useState<number | null>(prefill?.totalAmount ?? null);
+  const [payerId, setPayerId] = useState(prefill?.payerId ?? myId);
+  const [method, setMethod] = useState<SplitMethod>(prefill?.splitMethod ?? 'equal');
+  const [checked, setChecked] = useState<string[]>(prefill?.participantIds ?? members.map((m) => m.userId));
+  const [manual, setManual] = useState<Record<string, number | null>>(prefill?.manualAmounts ?? {});
+  const [errors, setErrors] = useState<{ title?: string; total?: string; participants?: string }>({});
+  const [dueDate, setDueDate] = useState<string | null>(prefill?.dueDate ?? null);
+  // Teks bantu saran hilang begitu field terkait disentuh pengguna (desain 12.2 no. 4).
+  const [touched, setTouched] = useState({ title: false, payer: false, due: false });
+  const dueRef = useRef<ComponentRef<typeof View>>(null);
+  const ribbonRef = useRef<ComponentRef<typeof View>>(null);
   const details = fieldErrors(create.error);
   const dueError = 'dueDate' in details ? details.dueDate || dueFallbackMessage(dueDate, today) : undefined;
 
@@ -97,6 +175,14 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
     const node = findNodeHandle(dueRef.current);
     if (node) AccessibilityInfo.setAccessibilityFocus(node);
   }, [dueError]);
+
+  // Mode salinan: pembaca layar mendarat di pita salinan dulu; keyboard tidak dibuka otomatis.
+  const isCopy = source !== undefined;
+  useEffect(() => {
+    if (!isCopy || !ribbonRef.current) return;
+    const node = findNodeHandle(ribbonRef.current);
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [isCopy]);
 
   // Anggota bisa berubah setelah muat ulang: peserta yang sudah keluar tidak ikut dikirim.
   const memberIds = new Set(members.map((m) => m.userId));
@@ -124,6 +210,7 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
     if (method === 'manual' && total !== null && gap !== 0) next.participants = 'Jumlah bagian belum sama dengan total';
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+    // Hanya field CreateBillRequest; id, status, dan createdAt tagihan sumber tidak pernah ikut (K35).
     create.mutate(
       method === 'equal'
         ? { title, totalAmount: total as number, payerId, splitMethod: 'equal', participantIds: participants, dueDate }
@@ -140,19 +227,46 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
     );
   };
 
+  // Teks bantu saran salinan (desain P5 mode salinan, 9.5).
+  const titleHelper =
+    prefill && source && !touched.title && prefill.title !== source.title ? 'Bulan di judul sudah dimajukan' : undefined;
+  const payerHelper =
+    prefill?.payerReplaced && !touched.payer ? 'Yang bayar dulu sebelumnya sudah keluar grup, diganti kamu.' : null;
+  let dueHelper = dueDate ? `${duePreviewText(daysBetween(today, dueDate))}. ${LOCK_NOTE}` : LOCK_NOTE;
+  if (prefill?.dueDate && source?.dueDate && !touched.due && dueDate === prefill.dueDate) {
+    const oldDay = dayOfDate(source.dueDate);
+    const month = monthNameOf(dueDate);
+    dueHelper =
+      dayOfDate(dueDate) < oldDay
+        ? `Tanggal terakhir ${month}, karena ${month} tidak punya tanggal ${oldDay}. ${LOCK_NOTE}`
+        : `Tanggal ${oldDay} bulan berikutnya, ${daysBetween(today, dueDate)} hari lagi dari hari ini. ${LOCK_NOTE}`;
+  }
+  const droppedNote =
+    prefill && prefill.droppedParticipants > 0 ? (
+      <NoteLine
+        text={`${prefill.droppedParticipants} peserta lama sudah keluar grup dan tidak diikutkan.`}
+        testID="catatan-peserta-keluar"
+      />
+    ) : null;
+
   const approxEach = total && participants.length >= 2 ? Math.floor(total / participants.length) : null;
   const gapText =
     gap === 0 ? 'pas' : gap > 0 ? `kurang ${formatRupiah(gap)}` : `lebih ${formatRupiah(-gap)}`;
 
   return (
     <>
+      {source ? <CopyRibbon sourceTitle={source.title} ribbonRef={ribbonRef} /> : null}
       <TextField
         label="Judul"
         placeholder="Wifi November"
         value={title}
-        onChangeText={setTitle}
+        onChangeText={(v) => {
+          setTitle(v);
+          setTouched((s) => ({ ...s, title: true }));
+        }}
         maxLength={60}
         showCounter
+        helper={titleHelper}
         error={errors.title}
       />
       <AmountField label="Total" value={total} onChange={setTotal} error={errors.total} />
@@ -162,9 +276,17 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
       <ChipGroup
         accessibilityLabel="Yang bayar dulu"
         value={payerId}
-        onChange={setPayerId}
+        onChange={(v) => {
+          setPayerId(v);
+          setTouched((s) => ({ ...s, payer: true }));
+        }}
         options={members.map((m) => ({ value: m.userId, label: nameOf(m.userId) }))}
       />
+      {payerHelper ? (
+        <Txt variant="label" color="inkMuted" style={styles.helper}>
+          {payerHelper}
+        </Txt>
+      ) : null}
       <Gap />
       <OptionalDateField
         label="Jatuh tempo (boleh kosong)"
@@ -173,17 +295,14 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
         emptyText="Tanpa tenggat"
         onChange={(v) => {
           setDueDate(v);
+          setTouched((s) => ({ ...s, due: true }));
           if (dueError) create.reset();
         }}
         minDate={dueRange.min}
         maxDate={dueRange.max}
         shortcuts={dueDateShortcuts(today).map((s) => ({ label: s.label, value: s.date }))}
         clearLabel="Hapus jatuh tempo"
-        helper={
-          dueDate
-            ? `${duePreviewText(daysBetween(today, dueDate))}. Tenggat tidak bisa diubah setelah tagihan dibuat.`
-            : 'Tenggat tidak bisa diubah setelah tagihan dibuat.'
-        }
+        helper={dueHelper}
         error={dueError}
         fieldRef={dueRef}
         testID="kolom-jatuh-tempo"
@@ -209,6 +328,7 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
               {participants.length} orang
             </Txt>
           </View>
+          {droppedNote}
           {members.map((m) => (
             <View key={m.userId} style={styles.memberRow}>
               <TaskCheckbox
@@ -229,6 +349,7 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
         </>
       ) : (
         <>
+          {droppedNote}
           {members.map((m) => (
             <AmountField
               key={m.userId}
@@ -272,7 +393,9 @@ function BillForm({ group, myId, onReloadMembers }: { group: GroupDetail; myId: 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   label: { marginBottom: spacing.xs },
+  helper: { marginTop: spacing.xs },
   pair: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   error: { marginTop: spacing.sm },
+  failed: { gap: spacing.md, paddingVertical: spacing.lg },
 });

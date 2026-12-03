@@ -1,12 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, RefObject } from 'react';
 import { Modal, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { radius, screenGutter, spacing, touchTarget } from '../theme/tokens';
 import { useColors } from '../theme/use-theme';
 import { HighlightText } from './amount';
 import { Button } from './button';
-import { useToast } from './feedback';
+import { Skeleton, useToast } from './feedback';
 import { Txt } from './text';
 
 const AVATAR_COLORS = ['#2346A8', '#256A43', '#8A5A0B', '#6B3FA0', '#1F6F78', '#9C3D5B'];
@@ -153,7 +153,60 @@ export function TaskCheckbox({ checked, onPress, label }: { checked: boolean; on
   );
 }
 
+/**
+ * Pita "kertas karbon" di atas form salinan (P5 mode salinan, PTG-07).
+ * Garis kiri putus-putus `line`, sengaja beda dengan tanda margin yang padat. Tidak bisa diketuk.
+ * Tanpa `sourceTitle` = kerangka saat memuat.
+ */
+export function CopyRibbon({
+  sourceTitle,
+  ribbonRef,
+}: {
+  sourceTitle?: string;
+  ribbonRef?: RefObject<ComponentRef<typeof View> | null>;
+}) {
+  const colors = useColors();
+  return (
+    <View
+      ref={ribbonRef}
+      style={styles.ribbon}
+      accessible
+      accessibilityLabel={
+        sourceTitle ? `Disalin dari ${sourceTitle}. Cek isinya lalu buat tagihan.` : 'Memuat tagihan yang disalin'
+      }
+      testID="pita-salinan"
+    >
+      <View style={[styles.ribbonLine, { borderColor: colors.line }]} />
+      {sourceTitle ? (
+        <Txt variant="caption" color="inkMuted" numberOfLines={1} style={styles.flex}>
+          ↻ Disalin dari {sourceTitle}
+        </Txt>
+      ) : (
+        <Skeleton width="60%" height={14} />
+      )}
+    </View>
+  );
+}
+
+/** Catatan netral satu baris dengan ikon ⓘ (bukan warna peringatan). */
+export function NoteLine({ text, testID }: { text: string; testID?: string }) {
+  return (
+    <View style={styles.note} accessible accessibilityLabel={text} testID={testID}>
+      <Txt variant="label" color="inkMuted" importantForAccessibility="no">
+        ⓘ
+      </Txt>
+      <Txt variant="label" color="inkMuted" style={styles.flex}>
+        {text}
+      </Txt>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  ribbon: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 28, marginBottom: spacing.lg },
+  // Persegi selebar 2 dp dengan tepi putus-putus terbaca sebagai satu garis putus-putus (andal di Android dan iOS).
+  ribbonLine: { width: 2, alignSelf: 'stretch', borderWidth: 1, borderStyle: 'dashed', borderRadius: 1 },
+  note: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.sm },
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   avatar: { width: touchTarget, height: touchTarget, borderRadius: touchTarget / 2, alignItems: 'center', justifyContent: 'center' },
