@@ -91,6 +91,23 @@ describe('nextMonthTitle (PTG-07c)', () => {
   });
 });
 
+describe('nextMonthTitle: pemotongan tidak membelah emoji (QA-02)', () => {
+  it('emoji yang terbelah di batas 60 dibuang utuh, hasil ≤ 60 unit', () => {
+    const title = `Mei ${'x'.repeat(55)}🏠`; // 61 unit, emoji di unit 60-61
+    const out = nextMonthTitle(title);
+    expect(out).toBe(`Juni ${'x'.repeat(55)}`);
+  });
+
+  it('tanpa nama bulan: emoji di batas 60 juga tidak terbelah', () => {
+    const out = nextMonthTitle(`${'x'.repeat(59)}🏠`);
+    expect(out).toBe('x'.repeat(59));
+  });
+
+  it('emoji utuh di dalam batas tetap ada', () => {
+    expect(nextMonthTitle('🏠 Wifi November')).toBe('🏠 Wifi Desember');
+  });
+});
+
 describe('suggestNextDueDate (PTG-07c)', () => {
   const cases: [string, string, string][] = [
     ['2026-11-25', '2026-12-03', '2026-12-25'],

@@ -21,6 +21,16 @@ const MONTHS = [
 
 const TITLE_MAX = 60;
 
+/**
+ * Potong ke maksimal 60 unit UTF-16 tanpa membelah pasangan surrogate (emoji):
+ * kalau unit terakhir hasil potongan adalah high surrogate yatim, unit itu ikut dibuang (QA-02).
+ */
+function clampTitle(text: string): string {
+  const cut = text.slice(0, TITLE_MAX);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
 /** Nama bulan lengkap sebagai kata utuh (tidak didahului/diikuti huruf atau angka). */
 const MONTH_PATTERN = new RegExp(`(^|[^A-Za-z0-9])(${MONTHS.join('|')})(?![A-Za-z0-9])`, 'i');
 
@@ -43,7 +53,7 @@ export function canRepeatBill(bill: Pick<Bill, 'createdBy' | 'payer'>, myId: str
  */
 export function nextMonthTitle(title: string): string {
   const found = MONTH_PATTERN.exec(title);
-  if (!found) return title.slice(0, TITLE_MAX);
+  if (!found) return clampTitle(title);
   const start = found.index + found[1].length;
   const word = found[2];
   const index = MONTHS.indexOf(word.toLowerCase() as (typeof MONTHS)[number]);
@@ -53,7 +63,7 @@ export function nextMonthTitle(title: string): string {
     const year = /^ (\d{4})(?!\d)/.exec(rest);
     if (year) rest = ` ${Number(year[1]) + 1}${rest.slice(year[0].length)}`;
   }
-  return (title.slice(0, start) + replacement + rest).slice(0, TITLE_MAX);
+  return clampTitle(title.slice(0, start) + replacement + rest);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

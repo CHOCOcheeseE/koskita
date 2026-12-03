@@ -58,61 +58,64 @@ export function CreateBillScreen() {
   const myId = useMyId();
   const header = <ScreenHeader title="Tagihan baru" left={{ label: 'Batal', onPress: () => router.back() }} />;
 
+  // Aturan umum: begitu data sudah ada, form tetap dirender. Error refetch latar belakang
+  // (isError=true padahal data lama masih ada) tidak boleh meng-unmount form dan menghapus isian (K33).
+  // Error dan gagal salin hanya dicek selama datanya belum ada.
   if (sourceId) {
-    // Gagal salin (403/404, atau tagihan milik grup lain, K34): form tidak dirender sama sekali.
-    const sourceGone =
-      (source.isError && (hasCode(source.error, 'NOT_FOUND') || hasCode(source.error, 'NOT_GROUP_MEMBER'))) ||
-      (source.isSuccess && source.data.groupId !== id);
-    if (sourceGone) {
+    // Tagihan milik grup lain (K34): diputuskan dari data, jadi tetap dicek walau data sudah ada.
+    if (source.data && source.data.groupId !== id) {
       return (
         <Screen header={header}>
           <CopyFailed />
         </Screen>
       );
     }
-    if (source.isError || group.isError) {
+    if (source.data && group.data && myId) {
+      return (
+        <Screen header={header}>
+          <BillForm group={group.data} myId={myId} source={source.data} onReloadMembers={() => group.refetch()} />
+        </Screen>
+      );
+    }
+    // Gagal salin (403/404) saat muat pertama: form tidak dirender sama sekali.
+    const sourceLoadError = !source.data && source.isError;
+    if (sourceLoadError && (hasCode(source.error, 'NOT_FOUND') || hasCode(source.error, 'NOT_GROUP_MEMBER'))) {
+      return (
+        <Screen header={header}>
+          <CopyFailed />
+        </Screen>
+      );
+    }
+    const groupLoadError = !group.data && group.isError;
+    if (sourceLoadError || groupLoadError) {
       return (
         <Screen header={header}>
           <ErrorPanel
-            message={errorMessage(source.error ?? group.error)}
+            message={errorMessage(sourceLoadError ? source.error : group.error)}
             onRetry={() => {
-              if (source.isError) source.refetch();
-              if (group.isError) group.refetch();
+              if (sourceLoadError) source.refetch();
+              if (groupLoadError) group.refetch();
             }}
           />
         </Screen>
       );
     }
-    if (source.isPending || group.isPending || !myId) {
-      return (
-        <Screen header={header}>
-          <CopyRibbon />
-          <ScreenSkeleton label="tagihan yang disalin" rows={8} />
-        </Screen>
-      );
-    }
     return (
       <Screen header={header}>
-        <BillForm group={group.data} myId={myId} source={source.data} onReloadMembers={() => group.refetch()} />
+        <CopyRibbon />
+        <ScreenSkeleton label="tagihan yang disalin" rows={8} />
       </Screen>
     );
   }
 
-  if (group.isPending || !myId) {
+  if (!group.data || !myId) {
     return (
       <Screen header={header}>
-        {group.isError ? (
+        {!group.data && group.isError ? (
           <ErrorPanel message={errorMessage(group.error)} onRetry={() => group.refetch()} />
         ) : (
           <ScreenSkeleton label="anggota grup" rows={5} />
         )}
-      </Screen>
-    );
-  }
-  if (group.isError) {
-    return (
-      <Screen header={header}>
-        <ErrorPanel message={errorMessage(group.error)} onRetry={() => group.refetch()} />
       </Screen>
     );
   }

@@ -52,7 +52,7 @@ describe('QA nextMonthTitle: kasus tepi', () => {
     expect(out.startsWith('Juni ')).toBe(true);
   });
 
-  itBug('BUG QA-02: pemotongan 60 karakter tidak boleh membelah emoji (surrogate pair)', () => {
+  it('BUG QA-02: pemotongan 60 karakter tidak boleh membelah emoji (surrogate pair)', () => {
     // 58 unit UTF-16 + emoji 2 unit = 60, lolos maxLength TextField dan zod mobile.
     const title = `Patungan Mei ${'x'.repeat(45)}🏠`;
     expect(title.length).toBe(60);
