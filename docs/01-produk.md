@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 2 · 26 November 2026 (Versi 1: 24 November 2026; perubahan Versi 2 ada di bagian 12, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 3 · 3 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; perubahan Versi 3 ada di bagian 13, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -90,6 +90,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | KLH-03 | Pengingat lokal di perangkat sebelum deadline | KLH | Should |
 | PTG-05 | Riwayat tagihan grup per bulan | PTG | Should |
 | PTG-06 | Tenggat bayar patungan (lihat bagian 12) | PTG/BRD | Iterasi 2026-11-26 |
+| PTG-07 | Buat lagi tagihan dari tagihan lama (lihat bagian 13) | PTG | Iterasi 2026-12-03 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -395,3 +396,128 @@ Di luar lingkup iterasi ini: mengubah tenggat setelah tagihan dibuat (belum ada 
 - Contoh tanggal di PTG-06b lolos tes backend (domain + e2e).
 - Beranda menampilkan maksimal 3 bagian jatuh tempo milik sendiri, dan menyembunyikan bagian itu bila kosong.
 - Tes lama (backend 160 tes, mobile typecheck/lint) tetap hijau; kontrak hanya bertambah, tidak ada field yang dihapus atau diganti tipe.
+
+---
+
+## 13. Iterasi 2026-12-03: Buat lagi tagihan bulan depan (PTG-07)
+
+> Ditulis Rina, Kamis 3 Desember 2026. Iterasi kecil kedua, setelah PTG-06 lolos review akhir Joko (26 November) dan build lokal.
+
+### 13.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| `docs/qa/2026-11-26-review.md` | LOLOS. Satu bug rendah **QA-01**: bagian Rp0 ikut tampil di "Patungan jatuh tempo", **hanya lewat API langsung** (form mobile membuang bagian Rp0). Catatan non-blok: query Prisma `dueSharesForUser` belum dijalankan ke PostgreSQL asli; urutan validasi `dueDate` setelah DTO. |
+| `docs/security/audit-20261126.md` | LOLOS. Fitur PTG-06 tidak menambah celah. Masih terbuka (rendah/info): D1 rantai Prisma CLI, D2 Expo tooling, S3–S7, S9, N1 (spam tagihan oleh anggota grup). |
+| Review akhir Joko 26 Nov, catatan non-blok | (1) QA-01. (2) Smoke test Prisma ke PostgreSQL asli. (3) Format `home-screen.tsx:25`. (4) Mobile pakai dua sumber "hari ini". (5) Tipe `DueShare.dueStatus` dipersempit, `slice` berlebih. (6) Urutan validasi. (7) S3–S7 dan D1 tetap di backlog. |
+
+Kesimpulan: **tidak ada bug yang bisa dirasakan pengguna lewat aplikasi.** QA-01 hanya muncul kalau seseorang memanggil API sendiri. Sisanya kerapian kode/tes dan pengerasan keamanan rendah. Semuanya tetap dicatat di backlog (13.7).
+
+### 13.2 Riset tren singkat (3 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T13 | Mayoritas pelanggan internet rumah (80,8%) membayar Rp100–300 ribu **per bulan**. Untuk anak kos, ini tagihan patungan yang datang lagi tiap bulan dengan angka hampir sama. | [Katadata, survei APJII Juni 2026](https://katadata.co.id/digital/teknologi/6a350b4ba26a5/survei-apjii-mayoritas-warga-ri-bayar-internet-rp-100-ribu-dan-wifi-rp-300-ribu) |
+| T14 | Patungan WiFi kos memicu konflik: penghuni yang tidak ikut iuran tetap memakai, dan yang bayar merasa rugi. Daftar peserta yang jelas tiap bulan penting. | [Mojok, April 2026](https://mojok.co/liputan/harian/sesal-pasang-wifi-di-kos-yang-penghuninya-nggak-tahu-diri/), [Mojok, Juli 2026](https://mojok.co/liputan/urban/derita-anak-kos-wifi-tamu-berisik-ngungsi/) |
+| T15 | Penyedia internet memakai jatuh tempo tetap tiap bulan dan denda kalau telat (memperkuat T8/T9). | [Prosedur Billing 2026, bnetfit](https://bnetfit.id/public/pdf/Prosedur_Billing_Payment_2026_new.pdf) |
+| T16 | Splitwise dipakai anak kos untuk patungan listrik bersama; keluhan umum split bill: yang nalangin malas menagih, teman lupa bayar, pembagian terasa tidak adil. | [kumparan](https://kumparan.com/kumparantech/5-aplikasi-split-bill-buat-patungan-bayar-yang-lebih-adil-20vU25jk1Ok), [IDN Times](https://www.idntimes.com/business/finance/split-bill-gopay-csc-02-9rvs6-52qvmg) |
+| T17 | Fitur yang paling dicari di aplikasi keuangan mahasiswa tetap: pencatatan, kategori, pengingat tagihan, dan notifikasi anggaran terlampaui. | [Jurnal UIN Malang](https://urj.uin-malang.ac.id/index.php/mij/article/download/13955/5099), [Kontan, Juni 2026](https://keuangan.kontan.co.id/news/akses-finansial-digital-meluas-uatas-dan-afpi-dorong-gen-z-melek-keuangan?page=all) |
+
+Catatan kejujuran data: T14 dan T16 liputan/artikel, bukan survei. T13 survei nasional APJII (dikutip media). Cukup untuk arah iterasi.
+
+### 13.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. Paket perbaikan sisa (QA-01, urutan validasi, format, tipe sempit, S3–S7, D1) | Hampir tidak terasa; QA-01 tidak bisa dipicu dari aplikasi | Kecil–sedang, banyak berkas backend | Kecil (aturan bagian Rp0 di kontrak) | Ditunda, urutan pertama di backlog (13.7) |
+| B. **PTG-07 Buat lagi tagihan dari tagihan lama** | Langsung terasa tiap bulan: Raka bikin "Wifi Desember" dari "Wifi November" dalam 2–3 ketukan, peserta dan cara bagi sudah terisi (T13, T14) | Kecil, **mobile saja** | **Nol**: memakai `GET` tagihan dan `POST` buat tagihan yang sudah ada | **Dipilih** |
+| C. DPT-05 Tagihan rutin otomatis | Besar | Besar: penjadwal di backend, bulan pendek, idempoten, endpoint baru | Endpoint + perilaku latar belakang | Belum. PTG-07 menguji dulu apakah orang memang mengulang tagihan |
+| D. KLH-03 / pengingat lokal tenggat | Sedang (T17) | Sedang, `expo-notifications`, butuh uji di HP sungguhan | Nol | Belum; uji di HP sungguhan belum pernah dilakukan |
+
+### 13.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu fitur: PTG-07 "Buat lagi" tagihan dari tagihan lama.**
+
+1. **Masalah bulanan yang nyata.** WiFi, listrik, dan galon datang tiap bulan dengan angka dan peserta yang hampir sama (T13). Sekarang Raka harus mengisi ulang judul, total, pembayar, peserta, cara bagi, dan tenggat setiap bulan. Makin repot, makin besar kemungkinan ia balik ke grup WhatsApp.
+2. **Nyambung dengan modul yang ada.** Hanya menambah satu tombol di detail tagihan (PTG-02) dan isian awal di form yang sudah ada. Tidak ada modul atau layar baru.
+3. **Paling kecil dan paling aman.** Kontrak API **tidak berubah sama sekali**: data tagihan lama sudah lengkap di `GET /v1/bills/{billId}` (judul, total, `splitMethod`, `payer`, `shares`, `dueDate`), dan tagihan baru tetap dibuat lewat `POST /v1/groups/{groupId}/bills` dengan validasi server yang sama. Backend, database, dan kontrak tidak perlu disentuh.
+4. **Jembatan ke DPT-05.** Tagihan rutin otomatis butuh penjadwal di backend. PTG-07 memberi 80% manfaatnya tanpa itu, dan pengguna tetap memegang kendali (tidak ada tagihan yang muncul sendiri tanpa diperiksa, sesuai prinsip "notifikasi hanya untuk hal yang diminta").
+5. **Kenapa bukan paket perbaikan dulu:** QA, Hendra, dan Joko sama-sama menyatakan sisa temuan tidak memblokir untuk pemakaian lokal, dan QA-01 tidak bisa dipicu dari aplikasi. Paket itu jadi urutan pertama backlog.
+
+### 13.5 Daftar fitur iterasi
+
+| ID | Fitur | Modul | Pemilik utama |
+|---|---|---|---|
+| PTG-07a | Tombol "Buat lagi" di detail tagihan | PTG | desain, mobile |
+| PTG-07b | Form tagihan baru terisi dari tagihan lama (judul, total, pembayar, peserta, cara bagi) | PTG | mobile |
+| PTG-07c | Saran judul dan tenggat untuk bulan berikutnya | PTG | mobile |
+
+Di luar lingkup iterasi ini: tagihan yang dibuat otomatis tiap bulan, menyalin ke grup lain, menyalin banyak tagihan sekaligus, mengubah tagihan yang sudah ada, perubahan apa pun di backend/kontrak/database.
+
+#### PTG-07a · Tombol "Buat lagi" di detail tagihan
+
+**Sebagai** penalang tagihan bulanan (Raka), **saya ingin** membuat tagihan baru dari tagihan bulan lalu **agar** tidak perlu mengisi ulang semuanya.
+
+- Detail tagihan menampilkan tombol **"Buat lagi"** untuk pengguna yang merupakan **pembuat** (`createdBy`) **atau pembayar** (`payer`) tagihan itu. Anggota lain tidak melihat tombol ini (supaya layar mereka tetap fokus ke tombol bayar/konfirmasi).
+- Tombol tampil untuk tagihan berstatus `open` maupun `settled` (yang paling sering disalin justru tagihan bulan lalu yang sudah selesai).
+- Mengetuk tombol membuka form tagihan baru di **grup yang sama**, dengan isian awal dari tagihan lama (PTG-07b). **Tidak ada yang tersimpan** sebelum pengguna menekan Simpan di form.
+- Tagihan lama tidak berubah sama sekali.
+
+#### PTG-07b · Isian awal form dari tagihan lama
+
+**Sebagai** penalang, **saya ingin** form sudah berisi data bulan lalu **agar** cukup cek, ubah angka kalau perlu, lalu simpan.
+
+- Yang disalin: **total**, **cara bagi** (`equal`/`manual`), **pembayar**, **peserta**, dan untuk bagi manual **nominal tiap peserta**. Judul dan tenggat mengikuti PTG-07c.
+- Yang **tidak** disalin: status bagian (semua bagian tagihan baru mulai dari awal sesuai PTG-02/03), tanggal dibuat, dan id.
+- **Anggota yang sudah keluar grup** tidak ikut disalin. Kalau ada yang terbuang, form menampilkan catatan "N peserta lama sudah keluar grup dan tidak diikutkan".
+  - Bagi rata: peserta sisa langsung dipakai.
+  - Bagi manual: nominal peserta sisa tetap terisi; karena jumlahnya kini ≠ total, validasi form yang sudah ada menampilkan selisihnya dan pengguna membetulkan sendiri.
+- Kalau pembayar lama sudah keluar grup, pembayar diisi pengguna yang sedang membuat (default PTG-02).
+- Kalau peserta yang tersisa kurang dari 2, form tetap terbuka dengan peserta tersisa dan aturan "Peserta minimal 2 orang" (PTG-02) yang menahan simpan.
+- Bagian manual bernilai Rp0 tidak disalin (sama dengan perilaku form sekarang yang membuang bagian Rp0).
+- Semua aturan validasi PTG-02 dan PTG-06a tetap berlaku dan tetap dicek server.
+- Setelah tersimpan, aplikasi membuka detail tagihan baru, dan daftar tagihan grup serta Beranda ikut diperbarui (sama seperti membuat tagihan biasa).
+- Diberikan tagihan lama gagal dimuat (misal pengguna sudah keluar grup, server `403`/`404`), maka muncul pesan "Tagihan tidak bisa disalin" dan form tidak dibuka dalam keadaan setengah terisi.
+
+#### PTG-07c · Saran judul dan tenggat bulan berikutnya
+
+**Sebagai** penalang, **saya ingin** judul dan tenggat otomatis maju satu bulan **agar** tidak lupa mengganti "November" jadi "Desember".
+
+- **Judul:** kalau judul lama memuat nama bulan Indonesia lengkap (Januari … Desember, tidak peka huruf besar/kecil, sebagai kata utuh), **nama bulan pertama** diganti bulan sesudahnya dengan gaya huruf yang sama. Kalau bulannya Desember dan langsung diikuti tahun 4 digit, tahun ikut naik. Selain itu judul disalin apa adanya. Hasil tetap dipotong maksimal 60 karakter.
+  - "Wifi November" → "Wifi Desember"
+  - "Kos Desember 2026" → "Kos Januari 2027"
+  - "listrik maret" → "listrik april"
+  - "Galon" → "Galon"
+  - "Novembering" → tidak berubah (bukan kata utuh)
+- **Tenggat:** kalau tagihan lama tidak punya `dueDate`, kolom tenggat kosong. Kalau punya, sarannya adalah **tanggal yang sama (hari ke-D)** di bulan **paling awal** yang (1) sesudah bulan tenggat lama dan (2) tidak sebelum hari ini (WIB). Kalau bulan itu tidak punya tanggal D, pakai tanggal terakhir bulan itu.
+  - Tenggat lama 25 Nov 2026, hari ini 3 Des 2026 → **25 Des 2026**
+  - Tenggat lama 2 Nov 2026, hari ini 3 Des 2026 → 2 Des sudah lewat → **2 Jan 2027**
+  - Tenggat lama 25 Agu 2026, hari ini 3 Des 2026 → **25 Des 2026**
+  - Tenggat lama 31 Jan 2027, hari ini 5 Feb 2027 → **28 Feb 2027**
+  - Tenggat lama 31 Jan 2028, hari ini 1 Feb 2028 → **29 Feb 2028** (kabisat)
+  - Hasil selalu di antara hari ini dan +366 hari, jadi selalu lolos PTG-06a. Pengguna tetap bisa mengubah atau mengosongkan tenggat.
+- Judul dan tenggat hanya saran: pengguna bisa mengubah sebelum menyimpan.
+
+### 13.6 Catatan untuk peran lain (kontrak tidak berubah)
+
+- **Bagus (Arsitek, kontrak):** **tidak ada perubahan kontrak.** Mohon konfirmasi di `docs/02-arsitektur.md` bahwa PTG-07 cukup memakai `getBill` + `createBill` yang ada. Kalau mau, catat cara navigasinya (misal param `dariTagihan=<billId>` di rute form tagihan baru).
+- **Citra (Desain):** satu tombol sekunder "Buat lagi" di detail tagihan (di bawah daftar peserta, tidak bersaing dengan tombol bayar/konfirmasi), dan satu baris catatan "N peserta lama sudah keluar grup" di form.
+- **Fitri (Database), Eko (Backend):** tidak ada pekerjaan wajib. Tidak boleh ada perubahan perilaku API.
+- **Dimas (Mobile):** rute form yang ada (`app/grup/[id]/tagihan-baru.tsx`) menerima param id tagihan sumber; aturan PTG-07c (geser nama bulan, hitung saran tenggat) sebagai fungsi murni di `domain/` dengan tes untuk semua contoh di atas. Pakai sumber "hari ini" yang sama dengan rentang picker tenggat (sekalian menjawab catatan Joko no. 4 untuk form ini). Sekalian rapikan format `home-screen.tsx:25` (catatan Joko no. 3) karena berkasnya mobile dan perubahannya satu baris.
+- **Gilang (QA):** kasus tepi: peserta lama keluar grup (rata dan manual), pembayar lama keluar, sisa peserta < 2, tagihan `settled` disalin, tenggat 31 → bulan pendek, Desember → Januari + tahun, judul tanpa nama bulan, tagihan sumber `403/404`, anggota bukan pembuat/pembayar tidak melihat tombol.
+- **Hendra (Keamanan):** tidak ada permukaan API baru. Cukup pastikan form salinan tidak mengirim field di luar `CreateBillRequest` (server menolak lewat `forbidNonWhitelisted`).
+- **Indah (DevOps):** tidak ada perubahan skrip. Kalau sempat, jalankan sekali smoke test Beranda ke PostgreSQL asli (catatan Joko no. 2).
+
+### 13.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Paket perbaikan kecil:** QA-01 (bagian non-pembayar Rp0 langsung `lunas` saat dibuat atau difilter `amount > 0`, plus aturannya di kontrak), urutan validasi `dueDate`, tipe `DueShare.dueStatus` dipersempit, `slice` berlebih, smoke test Prisma ke PostgreSQL asli.
+2. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama.
+3. DPT-05 Tagihan rutin otomatis (setelah PTG-07 dipakai dan terlihat polanya).
+4. KLH-03 Pengingat lokal deadline dan tenggat, setelah aplikasi teruji di HP sungguhan.
+
+### 13.8 Selesai jika
+
+- Pembuat/pembayar bisa membuat tagihan baru dari tagihan lama dalam ≤ 3 ketukan (Buat lagi → cek → Simpan) bila tidak ada yang perlu diubah.
+- Semua contoh judul dan tenggat di PTG-07c lolos tes mobile.
+- Peserta yang sudah keluar grup tidak pernah ikut terkirim ke server.
+- `contracts/openapi.yaml`, `apps/backend`, dan skema Prisma **tidak berubah**; tes backend (196) dan tes/typecheck/lint mobile tetap hijau.
