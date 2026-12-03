@@ -1,9 +1,20 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 2 · 26 November 2026 (iterasi PTG-06 tenggat bayar patungan)
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12 · [`02-arsitektur.md`](02-arsitektur.md) · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.2.0)
+> Pemilik dokumen: Citra (Designer) · Versi 3 · 3 Desember 2026 (iterasi PTG-07 buat lagi tagihan)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–13 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.2.0, tidak berubah)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06 dan PTG-07: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Satu pengecualian sejak v3: **saran** judul dan tenggat di form salinan (PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 3** (ringkas; detail di bagian 12):
+
+| Bagian | Perubahan | Fitur |
+|---|---|---|
+| 3.6 | Alur baru: buat lagi tagihan dari tagihan lama | PTG-07a/b/c |
+| 4 Daftar layar | P5 punya mode salinan lewat param `dariTagihan`; tidak ada layar baru | PTG-07 |
+| P5 Buat tagihan | Mode salinan: pita "Disalin dari …", teks bantu saran, catatan peserta keluar, state memuat/gagal salin | PTG-07b/c |
+| P6 Detail tagihan | Tombol sekunder **Buat lagi** di bawah daftar peserta (pembuat/pembayar) | PTG-07a |
+| 7 Komponen | `CopyRibbon`, `NoteLine`, varian `secondary` + ikon di `Button` | PTG-07 |
+| 9 Teks | Teks PTG-07 (9.5) | PTG-07 |
 
 **Yang berubah di versi 2** (ringkas; detail di bagian 11):
 
@@ -172,6 +183,7 @@ flowchart TD
   Patungan --> Grup[P4 Detail grup]
   Grup --> FormTagihan[P5 Buat tagihan]
   Grup --> Tagihan[P6 Detail tagihan]
+  Tagihan -- "Buat lagi (v3)" --> FormTagihan
 
   Kuliah --> FormJadwal[K2 Form jadwal]
   Kuliah --> FormTugas[K3 Form tugas]
@@ -239,6 +251,33 @@ Aturan tampilan yang dipegang di semua layar:
 2. Tagihan tanpa tenggat (`dueDate = null`, termasuk tagihan lama) tampil persis seperti versi 1, tanpa ruang kosong.
 3. Tenggat tidak bisa diubah setelah dibuat. Layar P6 tidak punya tombol ubah tenggat; teks bantu di P5 menjelaskannya sebelum simpan.
 
+### 3.6 Alur buat lagi tagihan (v3, PTG-07)
+
+Contoh dari 01-produk 13.5: hari ini Kamis 3 Des 2026, Raka membuka "Wifi November" (sudah `settled`, tenggat 25 Nov) dan ingin membuat tagihan Desember. Target: **2 ketukan** (Buat lagi → Buat tagihan) kalau tidak ada yang diubah, di bawah batas 3 ketukan produk.
+
+```mermaid
+flowchart TD
+  P6["P6 Detail tagihan<br/>Wifi November"] --> Boleh{"Saya pembuat<br/>atau pembayar?"}
+  Boleh -- tidak --> Tanpa["Tombol tidak tampil<br/>(layar tetap fokus ke bayar/konfirmasi)"]
+  Boleh -- ya --> Tombol["Ketuk 'Buat lagi'"]
+  Tombol --> Muat["P5 mode salinan<br/>/grup/[id]/tagihan-baru?dariTagihan=billId<br/>kerangka form"]
+  Muat -->|"getBill + getGroup sukses<br/>groupId cocok"| Isi["Form terisi:<br/>judul 'Wifi Desember' · total · pembayar<br/>peserta · cara bagi · tenggat 25 Des"]
+  Muat -->|"403 / 404 / groupId beda"| Gagal["Layar 'Tagihan tidak bisa disalin'<br/>[Kembali]"]
+  Muat -->|"jaringan putus"| Jar["ErrorPanel + Coba lagi"]
+  Jar --> Muat
+  Isi --> Keluar{"Ada peserta lama<br/>sudah keluar grup?"}
+  Keluar -- ya --> Catat["NoteLine: 'N peserta lama sudah keluar grup<br/>dan tidak diikutkan'"]
+  Keluar -- tidak --> Cek
+  Catat --> Cek["Raka cek, ubah angka kalau perlu"]
+  Cek -->|"Buat tagihan (createBill)"| Baru["P6 tagihan baru (replace)<br/>toast 'Tagihan dibuat'"]
+  Cek -->|Batal| P6
+```
+
+Aturan yang dipegang:
+1. **Tidak ada yang tersimpan** sebelum tombol "Buat tagihan". Batal = kembali ke P6 lama, tanpa dialog (tidak ada yang hilang selain isian form).
+2. Tagihan lama tidak berubah; P6 lama tidak menampilkan jejak "sudah disalin" (tidak ada field-nya di kontrak, dan memang tidak diminta).
+3. Setelah simpan, form diganti P6 tagihan baru (perilaku P5 yang sudah ada). Tombol kembali dari sana membawa ke P6 tagihan lama, jadi pengguna masih bisa membandingkan.
+
 ## 4. Daftar layar
 
 | Kode | Layar | Rute expo-router (saran) | Fitur | Endpoint |
@@ -255,13 +294,13 @@ Aturan tampilan yang dipegang di semua layar:
 | P2 | Buat grup | `grup/baru` | PTG-01 | `createGroup` |
 | P3 | Gabung grup | `grup/gabung` | PTG-01 | `joinGroup` |
 | P4 | Detail grup | `grup/[id]` | PTG-01, PTG-04, PTG-06b | `getGroup`, `getGroupBalances`, `listGroupBills`, `leaveGroup` |
-| P5 | Buat tagihan | `grup/[id]/tagihan-baru` | PTG-02, PTG-06a | `getGroup`, `createBill` |
-| P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03, PTG-06b | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill` |
+| P5 | Buat tagihan (biasa / salinan) | `grup/[id]/tagihan-baru`, salinan: `grup/[id]/tagihan-baru?dariTagihan=<billId>` | PTG-02, PTG-06a, PTG-07b/c | `getGroup`, `createBill`; salinan + `getBill` |
+| P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03, PTG-06b, PTG-07a | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill` |
 | K1 | Kuliah (Jadwal / Tugas) | `(tabs)/kuliah` | KLH-01, KLH-02 | `listSchedules`, `listTasks`, `updateTask` (centang) |
 | K2 | Form jadwal (tambah/ubah) | `jadwal/baru`, `jadwal/[id]` | KLH-01 | `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule` |
 | K3 | Form tugas (tambah/ubah) | `tugas/baru`, `tugas/[id]` | KLH-02 | `listSchedules`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
-Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6.
+Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6. Iterasi PTG-07 juga **tidak menambah layar dan rute**: P5 mendapat mode salinan lewat param query (arsitektur K29), P6 mendapat satu tombol.
 
 ## 5. Pola state bersama
 
@@ -706,6 +745,78 @@ Mode manual:
   - Pembaca layar: kolom berlabel "Jatuh tempo, boleh kosong, saat ini tanpa tenggat"; tombol ✕ berlabel "Hapus jatuh tempo".
 - Berhasil: ganti ke P6 tagihan baru, toast "Tagihan dibuat".
 
+#### P5 mode salinan (v3, PTG-07b/c)
+
+Dibuka dari tombol **Buat lagi** di P6 (`?dariTagihan=<billId>`). Form, urutan field, validasi, dan tombol simpan **sama persis** dengan P5 biasa; yang bertambah hanya tiga elemen kecil. Idenya seperti **kertas karbon**: lembar baru yang sudah berisi tulisan lembar lama, dengan tanda di atas bahwa ini tembusan.
+
+```
+Contoh: dari "Wifi November" (manual, 5 peserta, tenggat 25 Nov 2026),
+Bima sudah keluar grup, hari ini Kam 3 Des 2026.
+┌────────────────────────────────┐
+│ Batal        Tagihan baru      │
+│ ╎ ↻ Disalin dari Wifi November │  ← CopyRibbon: garis putus-putus kiri, caption inkMuted
+│                                │
+│  Judul                         │
+│  Wifi Desember_______ 13/60    │
+│  Bulan di judul sudah dimajukan│  ← helper, hanya jika judul berubah
+│  Total                         │
+│  Rp 350.000__________________  │
+│  Yang bayar dulu               │
+│  Raka                      ▾   │
+│  Jatuh tempo (boleh kosong)    │
+│  Jum, 25 Des 2026   ✕  ▾       │
+│  Tanggal 25 bulan berikutnya,  │
+│  22 hari lagi dari hari ini.   │  ← helper saran; diganti helper biasa jika diubah
+│  Tenggat tidak bisa diubah     │
+│  setelah tagihan dibuat.       │
+│  Cara bagi                     │
+│  ( Rata )(●Manual )            │
+│                                │
+│  Ikut patungan          4 orang│
+│  ⓘ 1 peserta lama sudah keluar │
+│    grup dan tidak diikutkan.   │  ← NoteLine, tepat di atas daftar peserta
+│  Raka            Rp 70.000____ │
+│  Kamu            Rp 70.000____ │
+│  Nadia           Rp 70.000____ │
+│  Sari            Rp 70.000____ │
+│  Terbagi Rp280.000 dari        │
+│  Rp350.000 · kurang Rp70.000   │  ← validasi yang sudah ada (statusUnpaid)
+│                                │
+│  [      Buat tagihan        ]  │  ← nonaktif sampai pas (aturan P5 biasa)
+└────────────────────────────────┘
+```
+
+**Isi awal** (dihitung sekali oleh `prefillFromBill`, arsitektur K33; layar tidak menghitung sendiri):
+
+| Field | Isi awal | Catatan tampilan |
+|---|---|---|
+| Judul | `nextMonthTitle(bill.title)` | Helper "Bulan di judul sudah dimajukan" hanya jika hasil ≠ judul lama. Hilang begitu pengguna mengetik di kolom. |
+| Total | `bill.totalAmount` | Tanpa helper. |
+| Yang bayar dulu | `prefill.payerId` | Jika pembayar lama keluar dan diganti saya, helper `inkMuted`: "Yang bayar dulu sebelumnya sudah keluar grup, diganti kamu." |
+| Jatuh tempo | `suggestNextDueDate(bill.dueDate, today)` | Ada saran → helper "Tanggal {D} bulan berikutnya, {n} hari lagi dari hari ini." Jika D dipotong ke akhir bulan (31 → 28): "Tanggal terakhir {bulan}, karena {bulan} tidak punya tanggal {D}." (lihat 9.5) Tagihan lama tanpa tenggat → "Tanpa tenggat" (seperti P5 biasa). Setelah diubah/dikosongkan, helper kembali ke helper P5 biasa. |
+| Cara bagi | `bill.splitMethod` | Segmen langsung pada pilihan lama. |
+| Ikut patungan | `prefill.participantIds` (anggota aktif, urut `joinedAt`) | Rata: anggota aktif yang bukan peserta lama tampil tidak dicentang. Manual: nominal dari `manualAmounts`; anggota aktif lain tampil kosong. |
+
+**Elemen baru:**
+
+1. **`CopyRibbon`**, baris pertama di bawah header: ikon ↻ + "Disalin dari {judul lama}" (`caption`, `inkMuted`), garis tepi kiri putus-putus 2 dp `line` (beda dengan tanda margin yang padat, supaya tidak dibaca sebagai "mendesak"). Tidak bisa diketuk. Judul lama dipotong satu baris dengan elipsis; `accessibilityLabel` memuat judul utuh.
+2. **`NoteLine` peserta keluar**, hanya jika `droppedParticipants > 0`, tepat di atas daftar peserta (dekat dengan hal yang dijelaskannya): ikon ⓘ + "{N} peserta lama sudah keluar grup dan tidak diikutkan." `label`, `inkMuted`, tanpa latar. **Bukan warna peringatan**, karena bukan kesalahan pengguna; kalau ada akibat (selisih manual, peserta < 2), validasi P5 yang sudah ada yang memakai `statusUnpaid`.
+3. **Teks bantu saran** di Judul, Yang bayar dulu, dan Jatuh tempo (tabel di atas). Tujuannya pengguna tahu bagian mana yang diubah aplikasi, bukan hanya disalin.
+
+**State:**
+
+| State | Tampilan |
+|---|---|
+| Memuat (`getBill` atau `getGroup` belum selesai) | `CopyRibbon` dengan kerangka judul + kerangka seluruh form (balok tiap field, 4 baris peserta). Tombol "Buat tagihan" tidak dirender. Pembaca layar: "Memuat tagihan yang disalin". Biasanya instan karena `getBill` sudah ada di cache dari P6. |
+| Gagal salin: `403 NOT_GROUP_MEMBER`, `404 NOT_FOUND`, atau `Bill.groupId` ≠ grup di rute (K34) | Form **tidak dirender sama sekali** (tidak ada keadaan setengah terisi). Isi layar: judul `heading` "Tagihan tidak bisa disalin", kalimat `body` "Tagihan ini sudah dihapus atau kamu bukan anggota grupnya lagi.", tombol primary [Kembali]. Header tetap "Batal · Tagihan baru". |
+| Error jaringan | `ErrorPanel` standar (bagian 5) + Coba lagi, memuat ulang kedua query. |
+| Sisa peserta < 2 | Form tampil normal; daftar peserta berisi yang tersisa; aturan P5 "Minimal 2 orang ikut patungan" yang menahan tombol. NoteLine tetap tampil sebagai penjelas. |
+| Refetch latar belakang | Isian tidak berubah (K33). Jika saat simpan ada peserta yang ternyata sudah keluar, error `PARTICIPANT_NOT_MEMBER` yang sudah ada. |
+| Menyimpan / berhasil / error server | Sama dengan P5 biasa ("Menyimpan…", ganti ke P6 baru + toast "Tagihan dibuat", pesan 9.2). |
+
+- Batal: kembali ke P6 lama, tanpa dialog. Isian salinan tidak disimpan di mana pun.
+- Fokus awal: pembaca layar mendarat di `CopyRibbon` dulu (diumumkan "Disalin dari Wifi November. Cek isinya lalu buat tagihan."), bukan langsung ke kolom judul, dan keyboard **tidak** terbuka otomatis, karena kasus umumnya cukup cek lalu simpan.
+
 ### P6 · Detail tagihan
 
 ```
@@ -729,6 +840,10 @@ Mode manual:
 │  ✓ Lunas                       │  ← lunas: tanpa Telat
 │  Sari             Rp70.000     │
 │  ○ Belum bayar  [Telat]        │
+│                                │
+│  [ ↻ Buat lagi              ]  │  ← v3: secondary, hanya pembuat/pembayar
+│  Salin ke tagihan baru. Yang   │
+│  ini tidak berubah.            │  ← helper label, inkMuted
 │                                │
 │  Hapus tagihan                 │  ← hanya jika canDelete
 └────────────────────────────────┘
@@ -778,6 +893,25 @@ Aksi per peran (tombol hanya muncul jika boleh; aturan tetap diputuskan backend)
   - Saat bagian terakhir lunas, respons `Bill` membawa `dueStatus = none`: baris tenggat berubah ke catatan riwayat dan semua lencana Telat hilang bersamaan dengan animasi centang "Selesai" yang sudah ada (tanpa animasi tambahan).
   - Tidak ada tombol ubah tenggat (di luar lingkup). Jika pembuat salah tanggal, aturan hapus tagihan yang lama berlaku.
   - Pembaca layar: baris tenggat dibaca "Jatuh tempo Rabu 25 November 2026, lewat tempo 1 hari"; baris peserta "Sari, 70 ribu rupiah, belum bayar, telat".
+- **Buat lagi (v3, PTG-07a)**:
+
+  ```
+  Tagihan settled, dilihat Raka (pembuat & pembayar)   Dilihat Nadia (peserta biasa)
+  │  Bima             Rp70.000     │                   │  Bima             Rp70.000     │
+  │  ✓ Lunas                       │                   │  ✓ Lunas                       │
+  │                                │                   │                                │
+  │  [ ↻ Buat lagi              ]  │                   │                                │  ← tidak ada tombol
+  │  Salin ke tagihan baru. Yang   │                   └────────────────────────────────┘
+  │  ini tidak berubah.            │
+  │  Hapus tagihan                 │  ← jika canDelete
+  ```
+
+  - Tampil jika `canRepeatBill(bill, myId)` (saya `createdBy` **atau** `payer`), untuk `open` maupun `settled`, dan walau sebagian peserta lama sudah keluar (penyaringan terjadi di form).
+  - Letak: setelah peserta terakhir, jarak `xl 24` dari daftar, sebelum "Hapus tagihan". Sengaja di bawah, bukan di header: tombol aksi bagian (Aku sudah transfer, Terima) tetap jadi hal pertama yang terlihat, dan tagihan yang paling sering disalin (bulan lalu, sudah `settled`) tidak punya aksi lain, jadi tombol ini tetap mudah ditemukan.
+  - Gaya `Button secondary` lebar penuh, tinggi 48 dp, ikon ↻ di kiri label. Bukan primary, supaya tidak bersaing dengan tombol bayar/konfirmasi (catatan Rina 13.6). Helper satu baris di bawahnya menjawab kekhawatiran "nanti tagihan lamaku ikut berubah?".
+  - Ketuk: `router.push` ke P5 mode salinan (arsitektur K29). Tidak ada state loading di tombol, karena tidak memanggil API.
+  - `accessibilityLabel` "Buat lagi tagihan Wifi November", `accessibilityHint` "Membuka form tagihan baru yang sudah terisi. Tagihan ini tidak berubah."
+  - Saat layar P6 masih kerangka atau error, tombol tidak tampil.
 
 ### K1 · Kuliah (Jadwal / Tugas)
 
@@ -880,7 +1014,9 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `ScreenHeader` | Judul `title`, aksi kiri (Kembali/Batal) dan kanan | Semua |
 | `HighlightAmount` | Angka `amountXL` + sapuan stabilo; prop `animateFrom` | B1, D1, D3, D4, P4 |
 | `Amount` | Format `Rp1.500.000` dengan tanda opsional `+`/`−`, tabular; varian ukuran `L`/`body` | Banyak |
-| `Button` | `primary`, `secondary` (garis `line`), `text`, `danger-text`; state `loading` dengan teks kerja | Semua |
+| `Button` | `primary`, `secondary` (garis `line`), `text`, `danger-text`; state `loading` dengan teks kerja. v3: prop `icon` opsional di kiri label (dipakai ↻ Buat lagi), `accessibilityHint` | Semua |
+| `CopyRibbon` (v3) | Ikon ↻ + "Disalin dari {judul}", `caption` `inkMuted`, garis kiri putus-putus 2 dp `line`; varian `loading` (kerangka judul). Tidak bisa diketuk | P5 salinan |
+| `NoteLine` (v3) | Ikon ⓘ + satu kalimat `label` `inkMuted`, tanpa latar; untuk keterangan netral yang bukan error | P5 salinan |
 | `Fab` | Tombol mengambang berlabel teks ("+ Pengeluaran"), bukan ikon saja | B1, D1, P4, K1 |
 | `TextField` | Label di atas, helper/penghitung karakter, error di bawah | Form |
 | `AmountField` | Prefiks "Rp", pemisah ribuan saat ketik, nilai integer | D2, D3, P5 |
@@ -917,6 +1053,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 9. **Waktu**: tidak ada batas waktu di layar mana pun; toast tidak membawa aksi penting.
 10. **Mode gelap** mengikuti sistem dengan token terpisah yang juga lolos kontras.
 11. **Tenggat (v2)**: status tenggat selalu berupa kata + ikon bentuk berbeda (▭ / ◔ / !), tanda margin hanya penegas (`importantForAccessibility="no"`). Label tenggat digabung ke `accessibilityLabel` baris, bukan elemen fokus terpisah. Picker tanggal opsional bisa dikosongkan lewat tombol berlabel, tidak hanya gestur.
+12. **Buat lagi (v3)**: tombol punya label berisi judul tagihan dan hint akibatnya. Di form salinan, fokus pembaca layar mulai di `CopyRibbon`, keyboard tidak terbuka otomatis, dan setiap isian yang diubah aplikasi (judul, pembayar, tenggat) punya teks bantu yang terlihat dan ikut dibacakan sebagai bagian label field (WCAG 3.3.2), jadi perubahan tidak terjadi diam-diam. Catatan peserta keluar berupa teks biasa, bukan warna saja.
 
 ## 9. Teks antarmuka
 
@@ -991,6 +1128,28 @@ Dibuat hanya oleh `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`. Mobile t
 - Kepala P6 selalu tanggal lengkap: "Jatuh tempo Rab, 25 Nov 2026".
 - Kata tetap: **Jatuh tempo** (bukan "deadline", "batas bayar", atau "due"), **Lewat tempo** (bukan "terlambat bayar"), **Telat** untuk orang. "Terlambat" tetap khusus tugas kuliah, supaya dua modul tidak tertukar saat dibaca cepat.
 
+### 9.5 Teks buat lagi tagihan (v3, PTG-07)
+
+| Tempat | Teks |
+|---|---|
+| Tombol P6 | Buat lagi |
+| Helper tombol P6 | Salin ke tagihan baru. Yang ini tidak berubah. |
+| Label pembaca layar tombol | Buat lagi tagihan {judul} |
+| `CopyRibbon` | Disalin dari {judul lama} |
+| Pengumuman awal form | Disalin dari {judul lama}. Cek isinya lalu buat tagihan. |
+| Helper judul (jika bulan dimajukan) | Bulan di judul sudah dimajukan |
+| Helper pembayar (jika diganti) | Yang bayar dulu sebelumnya sudah keluar grup, diganti kamu. |
+| Helper tenggat (saran) | Tanggal {D} bulan berikutnya, {n} hari lagi dari hari ini. |
+| Helper tenggat (dipotong) | Tanggal terakhir {Bulan}, karena {Bulan} tidak punya tanggal {D}. Contoh: "Tanggal terakhir Februari, karena Februari tidak punya tanggal 31." |
+| `NoteLine` peserta keluar | {N} peserta lama sudah keluar grup dan tidak diikutkan. |
+| Gagal salin, judul | Tagihan tidak bisa disalin |
+| Gagal salin, isi | Tagihan ini sudah dihapus atau kamu bukan anggota grupnya lagi. |
+| Gagal salin, tombol | Kembali |
+| Toast berhasil | Tagihan dibuat (sama dengan P5 biasa) |
+
+- Kata tetap: **Buat lagi** (bukan "Duplikat", "Salin tagihan", atau "Ulangi"). "Duplikat" terdengar seperti kesalahan data; "Buat lagi" menjelaskan niatnya: tagihan bulan depan.
+- `{n}` di helper tenggat memakai `today` yang sama dengan picker (arsitektur K32), sama seperti helper "N hari lagi" P5 v2.
+
 ## 10. Asumsi dan catatan untuk peran lain
 
 ### Asumsi desain
@@ -1042,3 +1201,38 @@ Ringkasan letak perubahan desain untuk PTG-06a/b/c dari [`01-produk.md`](01-prod
 - **Gilang (QA), skenario UI:** Beranda tanpa `dueShares` (bagian tidak muncul, tanpa garis sisa); tepat 3 baris dengan urutan lewat tempo paling atas; label untuk `daysLeft` 4/3/1/0/−1 (pakai contoh 25 Nov); lencana Telat hilang saat tagihan jadi `settled`; P5 tanpa tenggat tetap bisa simpan; tombol ✕ mengosongkan tenggat; skala huruf 200% di baris P4 yang punya lencana status + label tenggat; mode gelap.
 - **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak untuk desain ini. `DueShare` sudah memuat semua yang dibutuhkan baris Beranda.
 - **Hendra (Keamanan):** layar Beranda hanya menampilkan isi `dueShares` apa adanya; pembatasan ke bagian milik sendiri tetap tanggung jawab backend.
+
+## 12. Iterasi 2026-12-03: Buat lagi tagihan (PTG-07)
+
+Ringkasan letak perubahan desain untuk PTG-07a/b/c dari [`01-produk.md`](01-produk.md) bagian 13 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 11. Kontrak 1.2.0 tidak berubah.
+
+| Fitur | Layar | Bagian dokumen ini | Sumber data |
+|---|---|---|---|
+| PTG-07a Tombol Buat lagi | P6 | 3.6, P6 "Buat lagi", 9.5 | `Bill.createdBy`, `Bill.payer` → `canRepeatBill` |
+| PTG-07b Isian awal | P5 salinan | P5 mode salinan (isi awal, `NoteLine`, state) | `getBill` + `getGroup` → `prefillFromBill` |
+| PTG-07c Saran judul dan tenggat | P5 salinan | Helper judul dan tenggat, 9.5 | `nextMonthTitle`, `suggestNextDueDate` |
+
+### 12.1 Keputusan desain dan alasannya
+
+1. **Tidak ada layar baru.** Form salinan = P5 yang sama. Pengguna tidak perlu belajar form kedua, dan Dimas tidak perlu merawat dua jalur simpan (sejalan K29).
+2. **Tombol sekunder di bawah peserta, bukan di header atau menu ⋯.** Di header akan bersaing dengan aksi bayar; di menu ⋯ akan tersembunyi, padahal ini aksi bulanan. Di bawah daftar, tombol jadi "langkah berikutnya" setelah melihat siapa saja yang ikut.
+3. **Kertas karbon sebagai metafora.** `CopyRibbon` dengan garis putus-putus masih satu dunia dengan tema meja belajar (stabilo, tanda margin pulpen), tanpa warna atau token baru. Garis putus-putus sengaja dibedakan dari tanda margin padat, supaya "salinan" tidak terbaca sebagai "mendesak".
+4. **Perubahan otomatis selalu diberi tahu.** Judul, pembayar, dan tenggat yang diubah aplikasi punya teks bantu. Pengguna yang cuma cek sekilas lalu simpan tetap tahu kenapa "November" jadi "Desember" dan tanggal 31 jadi 28.
+5. **Catatan peserta keluar netral, bukan merah.** Itu fakta, bukan kesalahan. Warna bata tetap khusus untuk akibat yang harus dibetulkan (selisih manual, peserta < 2) lewat validasi yang sudah ada.
+6. **Gagal salin = tidak ada form.** Sesuai produk: tidak boleh ada form setengah terisi yang bisa disimpan dengan data campur.
+7. **Tanpa token baru.** Semua warna, huruf, spasi memakai bagian 2. Satu sapuan stabilo per layar tetap berlaku: P5 dan P6 tidak memakai stabilo.
+
+### 12.2 Asumsi
+
+1. Keyboard tidak terbuka otomatis di form salinan (beda dengan P5 biasa), karena kasus umumnya cek lalu simpan.
+2. Batal di form salinan tanpa dialog konfirmasi, sama dengan P5 biasa; tidak ada data yang tersimpan.
+3. Di mode rata, anggota aktif yang bukan peserta lama tetap tampil di daftar dalam keadaan tidak dicentang, supaya penghuni baru kos bisa langsung diikutkan dengan satu ketukan.
+4. Helper saran hilang begitu field terkait diubah pengguna; tidak ada tombol "kembalikan saran".
+5. P6 tagihan lama tidak diberi tanda "sudah dibuat lagi" (tidak ada datanya di kontrak dan tidak diminta).
+
+### 12.3 Catatan untuk peran lain
+
+- **Dimas (Mobile):** `CopyRibbon` dan `NoteLine` di `shared/ui`; prop `icon` di `Button`. Helper saran ditampilkan dari perbandingan isian awal dengan data tagihan lama (judul berubah, `payerId` ≠ `bill.payer.userId`, `dueDate` hasil saran), dan dimatikan saat field disentuh. Untuk helper "tanggal terakhir", cukup bandingkan hari ke-D tenggat lama dengan hari hasil saran. Fokus awal ke `CopyRibbon` lewat `AccessibilityInfo.setAccessibilityFocus`. Jangan buka keyboard otomatis di mode salinan.
+- **Gilang (QA), skenario UI:** tombol hanya untuk pembuat/pembayar (cek dengan akun Nadia); tombol tampil di tagihan `settled`; kerangka saat memuat; layar gagal salin untuk tagihan terhapus dan `dariTagihan` grup lain (tanpa form); NoteLine "1 peserta lama…" pada rata dan manual; helper pembayar saat pembayar lama keluar; helper "Tanggal terakhir Februari…"; tombol simpan tertahan saat sisa peserta < 2; Buat lagi → Buat tagihan = 2 ketukan; pembaca layar mendarat di pita salinan; skala huruf 200% (pita salinan membungkus, tidak terpotong selain judul satu baris).
+- **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak. Semua elemen layar bisa diisi dari `Bill` + `GroupDetail.members`.
+- **Hendra (Keamanan):** tombol disembunyikan per peran hanya untuk kerapian layar; `createBill` tetap terbuka untuk anggota mana pun sesuai kontrak, dan otorisasi tetap di backend.
