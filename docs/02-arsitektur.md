@@ -1,7 +1,8 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.2 · 26 November 2026 · Kontrak `info.version` 1.2.0
+> Pemilik dokumen: Bagus (Architect) · Versi 1.3 · 3 Desember 2026 · Kontrak `info.version` 1.2.0 (tidak berubah)
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
+> Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -389,3 +390,146 @@ Memformat `dueDate` jadi "25 Nov" itu format tampilan, bukan menghitung status, 
 2. Batas +366 hari dihitung inklusif dari hari ini WIB (26 Nov 2026 → paling lama 27 Nov 2027).
 3. Tagihan `settled` selalu `none` walau tanggalnya sudah lewat, sesuai PTG-06b.
 4. Bagian di `dueShares` boleh berasal dari tagihan yang dibuat siapa pun, asal bagiannya milik saya dan saya bukan pembayar (bagian pembayar selalu `lunas`, jadi otomatis tersaring).
+
+---
+
+## 11. Iterasi 2026-12-03: PTG-07 Buat lagi tagihan
+
+> Acuan produk: `docs/01-produk.md` bagian 13 (PTG-07a/b/c). **Kontrak tetap 1.2.0, tidak ada perubahan sama sekali.**
+
+**Tujuan:** pembuat atau pembayar tagihan bisa membuka form tagihan baru yang sudah terisi dari tagihan lama, dengan judul dan tenggat maju sebulan, lalu menyimpannya lewat endpoint yang sudah ada.
+
+**Arsitektur singkat:** fitur ini murni di `apps/mobile`, modul `split-bill`. Tidak ada modul, endpoint, field, kolom, atau migrasi baru. Aturan isian awal dan saran judul/tenggat ditaruh sebagai fungsi murni di `domain/split-bill/`; layar hanya merangkai data dari dua query yang sudah ada.
+
+### 11.1 Konfirmasi kontrak: cukup `getBill` + `getGroup` + `createBill`
+
+| Kebutuhan PTG-07 | Sumber di kontrak 1.2.0 | Cukup? |
+|---|---|---|
+| Siapa yang melihat tombol (07a) | `Bill.createdBy.userId`, `Bill.payer.userId` dibanding id saya | Ya |
+| Tombol untuk `open` dan `settled` (07a) | `Bill.status` (tidak dipakai untuk menyaring) | Ya |
+| Grup yang sama (07a) | `Bill.groupId` | Ya |
+| Total, cara bagi (07b) | `Bill.totalAmount`, `Bill.splitMethod` | Ya |
+| Pembayar (07b) | `Bill.payer.userId` | Ya |
+| Peserta dan nominal manual (07b) | `Bill.shares[].user.userId`, `Bill.shares[].amount` | Ya |
+| Anggota yang sudah keluar (07b) | `GroupDetail.members[]` dari `getGroup` (anggota aktif saja, urut `joinedAt`) | Ya |
+| Judul dan tenggat lama (07c) | `Bill.title`, `Bill.dueDate` | Ya |
+| Simpan tagihan baru | `POST /v1/groups/{groupId}/bills` (`createBill`), body `CreateBillRequest` | Ya, validasi server sama persis |
+| Tagihan sumber tidak bisa dibaca | `getBill` → `403 NOT_GROUP_MEMBER` / `404 NOT_FOUND` | Ya |
+
+Kesimpulan: `contracts/openapi.yaml`, `apps/backend`, dan `apps/backend/prisma` **tidak disentuh**. `info.version` tetap 1.2.0, jadi `schema.d.ts` di kedua app tidak perlu dibuat ulang.
+
+### 11.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K29 | Navigasi lewat param query di rute yang sudah ada: `/grup/[id]/tagihan-baru?dariTagihan=<billId>`. Tanpa param = form kosong seperti sekarang | Satu layar form, satu jalur simpan; tidak ada rute atau layar baru. Nama param bahasa Indonesia mengikuti nama file rute (bagian 2). |
+| K30 | Form salinan memuat tagihan sumber dengan `useBill(dariTagihan)` (query key `getBill` yang sudah ada, biasanya sudah ada di cache dari layar detail) dan anggota dengan `useGroup(id)` | Tanpa endpoint baru; data selalu dari kontrak. |
+| K31 | Pengecualian kecil dari K11: mobile **boleh** menghitung **saran** judul dan tenggat (PTG-07c) | Ini nilai awal isian form, bukan angka resmi. Server tetap memvalidasi `dueDate` dengan `checkDueDate` dan tetap menghitung bagi rata, `dueStatus`, `daysLeft`. Pengguna bisa mengubah sebelum simpan. |
+| K32 | "Hari ini" untuk saran tenggat memakai variabel `today = todayWib(clock.now())` yang **sama** dengan batas picker (`dueDateRange(today)`) di form | Menjawab catatan Joko no. 4 untuk form ini: satu sumber hari ini, jadi saran selalu di dalam rentang picker. |
+| K33 | Isian awal dihitung **sekali** saat kedua query pertama kali sukses (state awal form), bukan diturunkan ulang tiap render | Perubahan pengguna tidak tertimpa saat query di-refetch di latar belakang. |
+| K34 | `Bill.groupId` ≠ `id` di rute dianggap sama dengan gagal muat: "Tagihan tidak bisa disalin", form tidak dibuka | Menjamin "grup yang sama" (07a) walau URL diketik tangan. |
+| K35 | Body yang dikirim dibentuk oleh jalur simpan yang sudah ada (field `CreateBillRequest` saja: `title`, `totalAmount`, `payerId`, `splitMethod`, `participantIds` **atau** `shares`, `dueDate`). Id, status, `createdAt` tagihan lama tidak pernah masuk body | Catatan Hendra: server menolak field lain lewat `forbidNonWhitelisted`; tagihan baru mulai dari status awal PTG-02/03. |
+| K36 | Peserta yang sudah keluar disaring di fungsi domain **dan** tetap disaring lagi oleh form saat kirim (`participants = checked ∩ members`, perilaku yang sudah ada) | Kriteria "peserta yang sudah keluar tidak pernah ikut terkirim"; dua lapis karena anggota bisa berubah setelah muat ulang. |
+
+### 11.3 Alur data
+
+```mermaid
+flowchart LR
+  D["Detail tagihan<br/>/tagihan/[id]<br/>tombol Buat lagi<br/>(canRepeatBill)"] -->|"router.push<br/>/grup/[groupId]/tagihan-baru<br/>?dariTagihan=billId"| Q1
+  subgraph F["Form tagihan baru (create-bill-screen)"]
+    Q1["useBill(dariTagihan)<br/>GET /v1/bills/{billId}"]
+    Q2["useGroup(id)<br/>GET /v1/groups/{groupId}"]
+    P["domain: prefillFromBill(bill, members, myId, today)<br/>nextMonthTitle, suggestNextDueDate"]
+    Q1 --> P
+    Q2 --> P
+    P --> S["state awal form<br/>+ catatan N peserta keluar"]
+  end
+  S -->|"Simpan: createBill<br/>POST /v1/groups/{groupId}/bills"| API["/v1 (kontrak 1.2.0, tidak berubah)"]
+  API --> N["buka detail tagihan baru<br/>invalidasi bills grup + home today"]
+```
+
+### 11.4 Fungsi domain mobile (TS murni, tanpa import React/Expo)
+
+Tempat: berkas baru `apps/mobile/src/domain/split-bill/repeat-bill.ts` (atau digabung ke `split-bill.ts`, bebas, asal di `domain/`). Tes di `apps/mobile/test/`.
+
+```ts
+/** PTG-07a: tombol hanya untuk pembuat atau pembayar, status apa pun. */
+export function canRepeatBill(bill: Pick<Bill, 'createdBy' | 'payer'>, myId: string): boolean;
+
+/** PTG-07c: ganti nama bulan Indonesia pertama (kata utuh, tidak peka huruf) ke bulan berikutnya,
+ *  gaya huruf ikut (Maret/maret/MARET); Desember + spasi + tahun 4 digit → Januari + tahun+1;
+ *  hasil dipotong 60 karakter. Tanpa nama bulan → judul apa adanya. */
+export function nextMonthTitle(title: string): string;
+
+/** PTG-07c: null → null. Selain itu tanggal hari ke-D di bulan paling awal yang > bulan tenggat lama
+ *  dan tanggal hasilnya >= today; D dipotong ke hari terakhir bulan. Semua string 'YYYY-MM-DD' (WIB). */
+export function suggestNextDueDate(oldDueDate: string | null, today: string): string | null;
+
+export interface RepeatBillPrefill {
+  title: string;
+  totalAmount: number;
+  payerId: string;                        // payer lama jika masih anggota, kalau tidak myId
+  splitMethod: SplitMethod;
+  participantIds: string[];               // anggota aktif saja, urut members (joinedAt)
+  manualAmounts: Record<string, number>;  // hanya untuk manual, tanpa bagian Rp0, anggota aktif saja
+  dueDate: string | null;
+  droppedParticipants: number;            // N untuk "N peserta lama sudah keluar grup dan tidak diikutkan"
+}
+
+/** PTG-07b: gabungan semua aturan isian awal. */
+export function prefillFromBill(bill: Bill, members: GroupMember[], myId: string, today: string): RepeatBillPrefill;
+```
+
+Catatan aturan yang gampang terlewat:
+- Peserta bagi rata = semua `shares[].user.userId`, termasuk bagian pembayar jika pembayar ikut jadi peserta (bagian itu memang ada di `shares` dengan status `lunas`).
+- Bagian manual Rp0 dibuang **sebelum** menghitung `droppedParticipants`, supaya catatan hanya menghitung peserta yang benar-benar keluar grup.
+- Sisa peserta < 2 tidak dicegah di domain; form terbuka dan validasi "Peserta minimal 2 orang" yang sudah ada menahan simpan (PTG-07b).
+- Manual dengan peserta terbuang: nominal sisa tetap, selisih ditampilkan `manualSplitGap` yang sudah ada.
+
+### 11.5 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Tombol sekunder "Buat lagi" di detail tagihan (di bawah daftar peserta) dan satu baris catatan peserta keluar di form. Tidak ada layar baru.
+
+**Langkah B: Dimas (Mobile)** · `apps/mobile/`
+- [ ] Fungsi domain di 11.4 + tes untuk **semua** contoh PTG-07c (lima judul, lima tenggat) dan kasus tepi 11.6.
+- [ ] Detail tagihan: tombol "Buat lagi" jika `canRepeatBill(bill, myId)`; `router.push({ pathname: '/grup/[id]/tagihan-baru', params: { id: bill.groupId, dariTagihan: bill.id } })`.
+- [ ] `create-bill-screen.tsx`: baca `dariTagihan` dari `useLocalSearchParams`. Jika ada: tunggu `useBill` + `useGroup`; gagal (403/404) atau `groupId` beda → pesan "Tagihan tidak bisa disalin", form tidak dirender. Sukses → isi state awal dari `prefillFromBill(...)` sekali (K33), tampilkan catatan jika `droppedParticipants > 0`.
+- [ ] Satu `today` untuk picker dan saran (K32). Jalur simpan, invalidasi query, dan navigasi ke detail tagihan baru memakai yang sudah ada.
+- [ ] Rapikan format `home-screen.tsx:25` (catatan Joko no. 3).
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau.
+
+**Langkah C: Fitri, Eko, Indah**
+- [ ] Tidak ada pekerjaan wajib. Tes backend tetap 196 hijau tanpa diubah. Indah boleh menjalankan smoke test Beranda ke PostgreSQL asli (catatan Joko no. 2).
+
+**Langkah D: Gilang (QA), Hendra (Keamanan), Joko (Review)**
+- [ ] Kasus tepi 11.6. Joko cek `git diff --stat` tidak menyentuh `contracts/` dan `apps/backend/`.
+
+### 11.6 Titik rawan untuk direview
+
+1. **Kata utuh dan gaya huruf.** "Novembering" tidak berubah; "listrik maret" → "listrik april"; "WIFI NOVEMBER" → "WIFI DESEMBER"; hanya nama bulan **pertama** yang diganti ("Mei-Juni" → "Juni-Juni" adalah perilaku yang disepakati, bukan bug).
+2. **Desember dan tahun.** "Kos Desember 2026" → "Kos Januari 2027"; "Kos Desember" → "Kos Januari" (tanpa tahun, tidak ditambah); judul 60 karakter yang memanjang tetap dipotong 60.
+3. **Bulan pendek dan kabisat.** 31 Jan 2027 (hari ini 5 Feb 2027) → 28 Feb 2027; 31 Jan 2028 (hari ini 1 Feb 2028) → 29 Feb 2028. Salinan berikutnya memakai `dueDate` tagihan sumber yang baru (28), itu perilaku yang wajar karena sumbernya memang tanggal 28.
+4. **Tenggat lama jauh di belakang.** 25 Agu 2026 (hari ini 3 Des 2026) → 25 Des 2026, bukan 25 Sep 2026; 2 Nov 2026 (hari ini 3 Des) → 2 Jan 2027.
+5. **Batas hari WIB.** Saran tenggat memakai `todayWib`, jangan tanggal UTC perangkat (3 Des 00:30 WIB = 2 Des 17:30 UTC).
+6. **Anggota keluar.** Rata dan manual; pembayar lama keluar → pembayar = saya; sisa peserta < 2 → simpan tertahan; tidak ada `userId` mantan anggota di body request.
+7. **Akses.** Anggota bukan pembuat/pembayar tidak melihat tombol; `dariTagihan` milik grup lain → "Tagihan tidak bisa disalin" (server tetap mengembalikan 403 untuk grup yang bukan grup saya).
+
+### 11.7 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Tagihan rutin otomatis (DPT-05) | Butuh penjadwal backend; PTG-07 menguji polanya dulu (produk 13.4). |
+| Endpoint `POST /bills/{id}/duplicate` | Tidak perlu: data sudah lengkap di `getBill`, dan duplikasi di server melewatkan langkah "cek dulu" yang diminta produk. |
+| Field `sourceBillId` / tautan ke tagihan asal | Tidak diminta produk; menambah kolom dan field kontrak. |
+| Salin ke grup lain, salin banyak sekaligus, ubah tagihan lama | Di luar lingkup produk 13.5. |
+| Nama bulan singkatan ("Nov", "Des") atau bahasa Inggris | Produk hanya menyebut nama bulan Indonesia lengkap. |
+| Paket perbaikan QA-01 dan pengerasan S3–S7, D1 | Backlog produk 13.7; menyentuh kontrak/backend. |
+
+### 11.8 Asumsi iterasi
+
+1. Hanya nama bulan pertama yang diganti, sesuai teks produk "nama bulan pertama".
+2. Gaya huruf ditiru per tiga pola: semua kecil, semua besar, huruf awal besar. Campuran lain ("noVEMber") memakai huruf awal besar.
+3. Tahun ikut naik hanya bila "Desember" langsung diikuti satu spasi lalu 4 digit; tahun di tempat lain di judul tidak diubah.
+4. Tombol "Buat lagi" tetap tampil walau sebagian peserta lama sudah keluar; penyaringan terjadi di form (PTG-07b).
+5. Param bernama `dariTagihan` (saran Rina diterima).
