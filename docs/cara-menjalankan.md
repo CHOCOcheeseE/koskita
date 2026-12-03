@@ -111,6 +111,24 @@ Tidak ada variabel `.env` baru. Status tenggat (`dueStatus`, `daysLeft`) dihitun
 
 Lupa migrasi? Gejalanya backend error saat membuka daftar tagihan atau Beranda (Prisma mengeluh kolom `due_date` tidak ada). Jalankan `npm run db:migrate` lalu restart backend.
 
+### Update iterasi 2026-12-03 ("Buat lagi" tagihan)
+
+Iterasi ini (PTG-07) hanya mengubah aplikasi mobile: tombol **↻ Buat lagi** di detail tagihan membuka form tagihan baru yang sudah terisi dari tagihan lama. Tidak ada migrasi, dependensi, variabel `.env`, atau perubahan kontrak API dan backend. Jadi cukup:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Backend yang sudah jalan tidak perlu di-restart. Cara cepat mengecek fiturnya di HP:
+
+1. Masuk dengan akun yang membuat atau membayar sebuah tagihan, lalu buka detail tagihan itu.
+2. Ketuk **↻ Buat lagi** di bawah daftar peserta. Form tagihan baru terbuka dengan pita "Disalin dari …".
+3. Total, pembayar, peserta, dan cara bagi sudah terisi. Nama bulan di judul dan tenggat maju sebulan (misal "WiFi November" jadi "WiFi Desember").
+4. Simpan. Tagihan lama tidak berubah.
+
+Kalau tombolnya tidak muncul, pastikan akun yang dipakai adalah pembuat atau pembayar tagihan (anggota lain memang tidak melihat tombol ini).
+
 ## 4. Jalankan backend
 
 ```powershell
