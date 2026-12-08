@@ -129,6 +129,24 @@ Backend yang sudah jalan tidak perlu di-restart. Cara cepat mengecek fiturnya di
 
 Kalau tombolnya tidak muncul, pastikan akun yang dipakai adalah pembuat atau pembayar tagihan (anggota lain memang tidak melihat tombol ini).
 
+### Update iterasi 2026-12-08 (pesan tagih lewat menu bagikan)
+
+Iterasi ini (PTG-08) juga hanya mengubah aplikasi mobile: pembayar tagihan bisa membuka menu bagikan HP berisi pesan tagih yang sopan, untuk semua yang belum bayar atau untuk satu orang. Pesan dikirim lewat menu bagikan bawaan HP (WhatsApp, LINE, Telegram, dan lainnya), tanpa API baru. Tidak ada migrasi, dependensi, variabel `.env`, atau perubahan kontrak API dan backend. Jadi cukup:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Backend yang sudah jalan tidak perlu di-restart. Cara cepat mengecek fiturnya di HP:
+
+1. Masuk dengan akun yang **membayar** sebuah tagihan yang masih punya peserta belum bayar, lalu buka detail tagihan itu.
+2. Ketuk **Ingatkan yang belum bayar** di atas daftar peserta. Menu bagikan HP terbuka dengan pesan berisi judul tagihan, nama-nama yang belum bayar, nominal masing-masing, dan baris tenggat kalau tagihannya punya tenggat (misal "Jatuh tempo 25 Des 2026 (3 hari lagi).").
+3. Pilih aplikasi chat, cek pesannya, lalu kirim atau batalkan. Membatalkan menu bagikan tidak mengubah apa pun.
+4. Untuk satu orang: ketuk tombol kecil **Ingatkan** di baris peserta yang belum bayar. Pesannya hanya untuk orang itu.
+
+Kalau tombolnya tidak muncul: pastikan akun yang dipakai adalah pembayar tagihan, tagihannya masih terbuka, dan masih ada peserta yang belum bayar. Kalau semua sudah lunas, tombol memang disembunyikan. Di emulator tanpa aplikasi chat, menu bagikan bisa kosong; coba di HP sungguhan lewat Expo Go.
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -179,7 +197,7 @@ Opsi lain:
 | `npm run dev:mobile` | Expo (QR untuk Expo Go) |
 | `npm run start:backend` | Jalankan hasil build backend |
 | `npm run build` | Build backend ke `apps/backend/dist` + typecheck mobile |
-| `npm test` | Tes backend (unit + e2e, tanpa database) lalu tes mobile |
+| `npm test` | Tes backend (unit + e2e, tanpa database, dijalankan berurutan supaya tidak timeout di laptop yang lambat) lalu tes mobile |
 | `npm run test:backend` / `test:mobile` | Tes salah satu aplikasi saja |
 | `npm run lint` | Typecheck backend dan mobile + ESLint mobile |
 | `npm run audit:backend` / `audit:mobile` | `npm audit` dependensi produksi |
@@ -201,6 +219,8 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | QR tidak tersambung ke Metro (port 8081) | Sama seperti di atas untuk port 8081, atau jalankan `npm --prefix apps/mobile run start -- --tunnel` (gratis, tapi lebih lambat). |
 | Error `column "due_date" does not exist` / `P2022` | Migrasi tenggat belum diterapkan. Jalankan `npm run db:migrate`, lalu restart backend. |
 | `npm run doctor`: IP di `EXPO_PUBLIC_API_URL` tidak cocok | Laptop pindah Wi-Fi/hotspot. Ganti IP di `apps/mobile/.env` dengan IP yang ditampilkan doctor, lalu `npm --prefix apps/mobile run start -- -c`. |
+| Tes backend kena `Exceeded timeout` | Jangan jalankan `npx jest` paralel di laptop lambat. Pakai `npm run test:backend` (sudah `--runInBand`). |
+| Menu bagikan tidak muncul saat ketuk **Ingatkan** | Muncul toast "Menu bagikan tidak bisa dibuka". Coba di HP sungguhan lewat Expo Go, bukan emulator tanpa aplikasi chat. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
