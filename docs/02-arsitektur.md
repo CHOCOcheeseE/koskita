@@ -1,8 +1,9 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.3 · 3 Desember 2026 · Kontrak `info.version` 1.2.0 (tidak berubah)
+> Pemilik dokumen: Bagus (Architect) · Versi 1.4 · 8 Desember 2026 · Kontrak `info.version` 1.2.0 (tidak berubah)
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
+> Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -20,7 +21,7 @@ Satu modul = satu area fitur. Nama modul (bahasa Inggris, kebab-case) sama di mo
 | `profile` | AKN | AKN-03 | `getMyProfile`, `updateMyProfile` |
 | `home` | BRD | BRD-01, PTG-06c | `getHomeToday` |
 | `wallet` | DPT | DPT-01 s.d. DPT-04 | `listWalletCategories`, `listTransactions`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction`, `getMonthSummary`, `getBudgetStatus`, `setBudget` |
-| `split-bill` | PTG | PTG-01 s.d. PTG-04, PTG-06a/b | `listMyGroups`, `createGroup`, `joinGroup`, `getGroup`, `leaveGroup`, `getGroupBalances`, `listGroupBills`, `createBill`, `getBill`, `deleteBill`, `markSharePaid`, `confirmShare`, `rejectShare` |
+| `split-bill` | PTG | PTG-01 s.d. PTG-04, PTG-06a/b, PTG-07 dan PTG-08 (mobile saja, endpoint yang sama) | `listMyGroups`, `createGroup`, `joinGroup`, `getGroup`, `leaveGroup`, `getGroupBalances`, `listGroupBills`, `createBill`, `getBill`, `deleteBill`, `markSharePaid`, `confirmShare`, `rejectShare` |
 | `study` | KLH | KLH-01, KLH-02 | `listSchedules`, `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule`, `listTasks`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
 `home` tidak punya tabel sendiri. Use case-nya memanggil interface dari `wallet`, `split-bill`, dan `study`.
@@ -533,3 +534,180 @@ Catatan aturan yang gampang terlewat:
 3. Tahun ikut naik hanya bila "Desember" langsung diikuti satu spasi lalu 4 digit; tahun di tempat lain di judul tidak diubah.
 4. Tombol "Buat lagi" tetap tampil walau sebagian peserta lama sudah keluar; penyaringan terjadi di form (PTG-07b).
 5. Param bernama `dariTagihan` (saran Rina diterima).
+
+## 12. Iterasi 2026-12-08: PTG-08 Pesan tagih siap kirim
+
+> Acuan produk: `docs/01-produk.md` bagian 14 (PTG-08a/b/c). **Kontrak tetap 1.2.0, tidak ada perubahan sama sekali.**
+
+**Tujuan:** pembayar tagihan bisa membuka menu bagikan bawaan HP berisi pesan tagih yang rapi, untuk semua peserta yang belum bayar (08a) atau untuk satu orang (08b), dalam 2 ketukan.
+
+**Arsitektur singkat:** fitur ini murni di `apps/mobile`, modul `split-bill`. Tidak ada modul, rute, endpoint, field, kolom, migrasi, atau dependensi baru. Aturan "kapan tombol tampil" dan "isi pesan" ditaruh sebagai fungsi murni di `domain/split-bill/`; layar detail tagihan (P6) hanya memanggil fungsi itu lalu `Share.share` dari `react-native` (pola yang sama dengan kode undangan di `apps/mobile/src/shared/ui/misc.tsx`).
+
+### 12.1 Konfirmasi kontrak: cukup `getBill` + `getGroup`
+
+| Kebutuhan PTG-08 | Sumber di kontrak 1.2.0 | Cukup? |
+|---|---|---|
+| Pengguna = pembayar (08a/b) | `Bill.payer.userId` dibanding id saya (`useMyId`) | Ya |
+| Tagihan masih `open` (08a/b) | `Bill.status` | Ya |
+| Siapa belum bayar dan berapa (08c) | `Bill.shares[]` (`user.userId`, `user.name`, `amount`, `status`), sudah urut `joinedAt` | Ya |
+| Judul tagihan (08c) | `Bill.title` | Ya |
+| Nama penalang di "Transfer ke …" (08c) | `Bill.payer.name` | Ya |
+| Baris tenggat (08c) | `Bill.dueDate`, `Bill.dueStatus`, `Bill.daysLeft` (dari server, mobile tidak menghitung) | Ya |
+| Nama grup (08c) | `GroupDetail.name` dari `getGroup` (`Bill` tidak membawa nama grup) | Ya, opsional: tanpa nama grup pesan tetap jadi |
+| Kirim pesan | Tidak lewat API. `Share.share` bawaan React Native | Ya, tanpa dependensi baru |
+
+Kesimpulan: `contracts/openapi.yaml`, `apps/backend`, dan `apps/backend/prisma` **tidak disentuh**. `info.version` tetap 1.2.0, `schema.d.ts` di kedua app tidak perlu dibuat ulang. Tidak ada endpoint "kirim pengingat" karena aplikasi memang tidak mengirim apa pun sendiri.
+
+### 12.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K37 | Penentu tombol dan penyusun pesan adalah fungsi murni di berkas baru `apps/mobile/src/domain/split-bill/remind-bill.ts` | Bisa dites tanpa React; layar tetap tipis (aturan lapisan bagian 3). |
+| K38 | Format rupiah dan tanggal **disuntikkan** ke fungsi domain lewat parameter `fmt` (`{ rupiah, date }`), diisi layar dari `formatRupiah` (`shared/format.ts`) dan `formatDueMessageDate` (K39) | `domain/` mobile sekarang tidak mengimpor `shared/`; menyuntik formatter menjaga aturan itu dan tetap memakai helper yang sudah ada (permintaan produk 14.6). |
+| K39 | Tanggal di pesan selalu lengkap dengan tahun: `d Mmm yyyy` (contoh `25 Des 2026`). Helper baru kecil `formatDueMessageDate(dueDate)` di `apps/mobile/src/shared/due-text.ts`, memakai daftar singkatan bulan yang sudah ada di berkas itu | Pesan diteruskan dan dibaca di luar aplikasi, jadi tidak boleh bergantung pada "tahun ini" perangkat (beda dengan `dueLabelText`). |
+| K40 | Baris tenggat memakai `dueStatus` + `daysLeft` server apa adanya; `due_soon` dengan `daysLeft <= 0` dianggap "hari ini" | Sama dengan K11 dan `dueLabelText`; satu sumber kebenaran untuk tenggat. |
+| K41 | Nama grup diambil dari `useGroup(bill.groupId)` di layar; selama belum termuat atau gagal, `groupName = null` dan tombol **tetap** aktif | Produk 08c: tanpa nama grup bagian " di grup …" dihilangkan. Tagihan tidak perlu menunggu query kedua. |
+| K42 | `Share.share` dibungkus `try/catch`; hasil `dismissedAction` diabaikan diam-diam; error → toast "Menu bagikan tidak bisa dibuka" | Kriteria 08a. Tidak ada mutasi, tidak ada invalidasi query. |
+| K43 | Pesan **hanya** berisi judul, nama grup, nama peserta, nominal, tanggal, nama pembayar | Catatan Hendra 14.6: tanpa email, token, id, tautan, atau nomor rekening. |
+| K44 | Keputusan QA-03 (lihat 12.6): "60 karakter" judul = **60 code point Unicode**. Diterapkan di iterasi paket perbaikan berikutnya, bukan sekarang | Produk 14.6 minta keputusannya saja dulu; iterasi ini menjanjikan kontrak tidak berubah. |
+
+### 12.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph P6["Detail tagihan /tagihan/[id] (bill-detail-screen)"]
+    Q1["useBill(id)<br/>GET /v1/bills/{billId}"]
+    Q2["useGroup(bill.groupId)<br/>GET /v1/groups/{groupId}<br/>(opsional, untuk nama grup)"]
+    D["domain: canRemindBill, remindableShares,<br/>buildRemindAllMessage, buildRemindOneMessage"]
+    Q1 --> D
+    Q2 -.->|"name atau null"| D
+    D --> B1["Tombol 'Ingatkan yang belum bayar'"]
+    D --> B2["Tombol 'Ingatkan' per baris belum_bayar"]
+  end
+  B1 -->|"Share.share({ message })"| S["Menu bagikan bawaan HP<br/>(WhatsApp, LINE, salin, batal)"]
+  B2 -->|"Share.share({ message })"| S
+  S -.->|"tidak ada panggilan API,<br/>tidak ada yang tersimpan"| X["/v1 kontrak 1.2.0 tidak berubah"]
+```
+
+### 12.4 Fungsi domain mobile (TS murni, tanpa import React/Expo)
+
+Tempat: berkas baru `apps/mobile/src/domain/split-bill/remind-bill.ts`. Tes di berkas baru `apps/mobile/test/remind-bill.test.ts`.
+
+```ts
+import type { Bill, BillShare } from './split-bill';
+
+/** Formatter dari lapisan atas (K38). */
+export interface RemindFormat {
+  rupiah: (amount: number) => string;   // formatRupiah → "Rp33.334"
+  date: (dueDate: string) => string;    // formatDueMessageDate → "25 Des 2026"
+}
+
+/** Bagian yang boleh ditagih: status belum_bayar dan bukan milik pembayar, urutan shares dari server. */
+export function remindableShares(bill: Pick<Bill, 'payer' | 'shares'>): BillShare[];
+
+/** PTG-08a: tombol tampil hanya jika saya pembayar, tagihan open, dan remindableShares tidak kosong. */
+export function canRemindBill(bill: Pick<Bill, 'payer' | 'status' | 'shares'>, myId: string): boolean;
+
+/** PTG-08b: tombol per baris = canRemindBill && share ada di remindableShares. */
+export function canRemindShare(bill: Pick<Bill, 'payer' | 'status' | 'shares'>, share: BillShare, myId: string): boolean;
+
+/** Baris tenggat PTG-08c, atau null untuk dueStatus none (baris tidak ada). */
+export function dueLine(bill: Pick<Bill, 'dueDate' | 'dueStatus' | 'daysLeft'>, fmt: RemindFormat): string | null;
+
+/** PTG-08a: pesan untuk semua yang belum bayar. groupName null → tanpa " di grup …". */
+export function buildRemindAllMessage(bill: Bill, groupName: string | null, fmt: RemindFormat): string;
+
+/** PTG-08b: pesan untuk satu orang. */
+export function buildRemindOneMessage(bill: Bill, share: BillShare, groupName: string | null, fmt: RemindFormat): string;
+```
+
+Susunan teks (baris dipisah `\n`, tanpa spasi di ujung baris, tanpa baris kosong):
+
+| Bagian | Pesan semua (08a) | Pesan satu orang (08b) |
+|---|---|---|
+| Pembuka | `Halo! Pengingat patungan "<judul>"<grup>:` | `Halo <nama>! Pengingat patungan "<judul>"<grup>: bagianmu <rupiah>.` |
+| Rincian | satu baris `- <nama>: <rupiah>` per bagian `remindableShares` | (tidak ada) |
+| Tenggat | `dueLine(...)` jika tidak `null` | sama |
+| Penutup | `Transfer ke <payer.name> ya, lalu tandai "Sudah bayar" di KosKita. Makasih!` | sama |
+
+`<grup>` = ` di grup <nama grup>` atau string kosong. `dueLine`:
+
+| `dueStatus` | `daysLeft` | Teks |
+|---|---|---|
+| `none` | `null` | `null` (baris dihilangkan) |
+| `upcoming` | ≥ 4 | `Jatuh tempo 25 Des 2026.` |
+| `due_soon` | ≤ 0 | `Jatuh tempo 25 Des 2026 (hari ini).` |
+| `due_soon` | 1 | `Jatuh tempo 25 Des 2026 (besok).` |
+| `due_soon` | 2–3 | `Jatuh tempo 25 Des 2026 (N hari lagi).` |
+| `overdue` | < 0 | `Sudah lewat tempo N hari (jatuh tempo 25 Des 2026).` dengan N = `-daysLeft` |
+
+Catatan yang gampang terlewat:
+- Judul dan nama dipakai **apa adanya** (tidak dipotong, tidak di-escape). Judul berisi tanda kutip atau emoji tetap disalin utuh.
+- Bagian pembayar (status `lunas` otomatis) tidak pernah masuk rincian, karena disaring berdasarkan `userId` pembayar, bukan status saja.
+- Jika `dueStatus` bukan `none` tetapi `dueDate`/`daysLeft` `null` (seharusnya tidak terjadi menurut kontrak), `dueLine` mengembalikan `null` agar pesan tetap aman.
+- Pemanggilan dengan daftar kosong (seharusnya dicegah `canRemindBill`) tetap menghasilkan teks tanpa baris rincian, bukan error.
+
+### 12.5 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Tombol sekunder "Ingatkan yang belum bayar" di P6 dekat daftar peserta (tidak bersaing dengan Konfirmasi/Tolak), tombol kecil "Ingatkan" di baris `belum_bayar`, ukuran sentuh ≥ 44 pt, label pembaca layar (misal "Ingatkan Nadia, bagian 33 ribu 334 rupiah").
+
+**Langkah B: Dimas (Mobile)** · `apps/mobile/`
+- [ ] `domain/split-bill/remind-bill.ts` sesuai 12.4 + `test/remind-bill.test.ts` untuk **semua** 7 contoh uji PTG-08c dan kasus 12.7.
+- [ ] `shared/due-text.ts`: tambah `formatDueMessageDate` (K39).
+- [ ] `bill-detail-screen.tsx`: `useGroup(bill.groupId)` (K41), tombol 08a jika `canRemindBill`, tombol 08b jika `canRemindShare`, `Share.share({ message })` dengan `try/catch` (K42). Tanpa mutasi dan tanpa invalidasi query.
+- [ ] Kalau sempat: tes QA-02 pertama di `test/repeat-bill.test.ts` diganti 54 x (catatan Joko).
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau.
+
+**Langkah C: Fitri, Eko, Indah**
+- [ ] Tidak ada pekerjaan wajib. Tes backend tetap 196 hijau tanpa diubah.
+
+**Langkah D: Gilang (QA), Hendra (Keamanan), Joko (Review)**
+- [ ] Kasus 12.7. Joko cek `git diff --stat` tidak menyentuh `contracts/`, `apps/backend/`, dan `apps/mobile/package.json` (tidak ada dependensi baru).
+
+### 12.6 Keputusan QA-03: definisi "60 karakter" judul
+
+**Masalah:** kontrak menulis `maxLength: 60` untuk judul. Backend (`@MaxLength(60)` class-validator) menghitung per **code point** (emoji 🏠 = 1), sedangkan mobile (`TextField maxLength`, zod `.max(60)`, potong di `repeat-bill.ts`) menghitung per **unit UTF-16** (🏠 = 2). Judul 40 emoji sah di server tetapi terpotong di mobile.
+
+**Keputusan (K44): satu "karakter" judul = satu code point Unicode.** Batas tetap 3–60.
+
+| Alasan | |
+|---|---|
+| Sesuai standar | JSON Schema mendefinisikan `maxLength` sebagai jumlah karakter (code point), jadi kontrak dan server sudah benar; yang menyimpang mobile. |
+| Server tidak berubah | Perilaku API tetap sama, tidak ada data lama yang tiba-tiba jadi tidak sah. |
+| Aman untuk database | Kolom teks PostgreSQL menghitung karakter, bukan byte. |
+
+**Yang dikerjakan di iterasi paket perbaikan berikutnya (bukan sekarang):**
+1. Kontrak (Bagus): tambah `description` "dihitung per code point Unicode" di `CreateBillRequest.title` dan judul lain yang punya `maxLength`. Penambahan teks saja, `info.version` naik ke 1.2.1, tidak memecah klien.
+2. Mobile (Dimas): zod judul pakai `Array.from(s).length` untuk batas 3–60; `TextField` tidak lagi memakai `maxLength` bawaan (yang menghitung UTF-16), diganti validasi zod + penghitung karakter; `repeat-bill.ts` memotong per code point (`Array.from(s).slice(0, 60).join('')`), yang sekaligus menutup QA-02 secara alami.
+3. Backend (Eko): tidak berubah. Cukup tambah satu tes "judul 60 emoji diterima, 61 ditolak".
+4. QA (Gilang): ubah tes `BUG QA-03` dari `itBug` ke `it`.
+
+Grafem gabungan (emoji keluarga, bendera) dihitung lebih dari satu code point. Itu disengaja: aturan sama persis di server dan mobile, tanpa pustaka segmentasi.
+
+### 12.7 Titik rawan untuk direview
+
+1. **Penyaringan status.** Campuran `belum_bayar`, `menunggu_konfirmasi`, `lunas` → hanya `belum_bayar` yang masuk; semua non-pembayar sudah `menunggu_konfirmasi`/`lunas` → tombol 08a tidak tampil.
+2. **Akses.** Bukan pembayar (termasuk pembuat yang bukan pembayar) → tidak ada tombol sama sekali; tagihan `settled` → tidak ada tombol.
+3. **Tenggat.** `none` tanpa baris; `due_soon` 0/1/3; `overdue` −2 dan −40 ("Sudah lewat tempo 40 hari"); tahun selalu ditulis, termasuk tenggat di tahun berikutnya.
+4. **Nominal.** Rp5, Rp1.500.000, bagian sisa bagi rata (Rp33.334) sama dengan yang tampil di daftar.
+5. **Nama grup.** Belum termuat atau `getGroup` gagal → pesan tanpa " di grup …", tombol tidak hilang.
+6. **Isi pesan.** Tidak ada email, id, token, tautan; tidak ada `console.log` baru.
+7. **Menu bagikan.** Ditutup tanpa memilih → tidak ada toast; error → toast "Menu bagikan tidak bisa dibuka"; data tagihan tidak berubah.
+
+### 12.8 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Endpoint kirim pengingat / notifikasi push | Butuh layanan pihak ketiga atau penjadwal; bertentangan dengan aturan gratis dan lokal (produk 14.3 C). |
+| Field `lastRemindedAt` | Butuh kolom, endpoint, dan kontrak baru; produk 14.5 menaruhnya di luar lingkup. |
+| Tautan langsung ke WhatsApp per nomor | Aplikasi tidak menyimpan nomor HP; `Share.share` sudah membiarkan pengguna memilih tujuan. |
+| Template pesan yang bisa diubah pengguna | Belum diminta; pengguna tetap bisa menyunting teks di aplikasi tujuan sebelum kirim. |
+| Perbaikan QA-03 di kode | Keputusan saja (12.6); dikerjakan di paket perbaikan berikutnya bersama QA-01 dan urutan validasi `dueDate`. |
+
+### 12.9 Asumsi iterasi
+
+1. "Pembayar" = `Bill.payer`, bukan `createdBy`. Pembuat yang bukan pembayar tidak menagih karena uangnya bukan miliknya.
+2. Tanggal pesan selalu memakai tahun (`25 Des 2026`), sesuai contoh produk 08c.
+3. `due_soon` dengan `daysLeft` negatif tidak mungkin dari server; kalau terjadi, diperlakukan sebagai "hari ini" (sama dengan `dueLabelText`).
+4. Nama grup diambil dari query `getGroup` biasa; tidak ada field `groupName` baru di `Bill` supaya kontrak tidak berubah.
