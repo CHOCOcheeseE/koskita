@@ -37,6 +37,12 @@ export function formatDueFullDate(dueDate: string): string {
   return `${DAY_SHORT[isoDay - 1]}, ${d} ${MONTH_SHORT[m - 1]} ${y}`;
 }
 
+/** Tanggal untuk pesan tagih (PTG-08, arsitektur K39): selalu dengan tahun, tanpa nama hari, "25 Des 2026". */
+export function formatDueMessageDate(dueDate: string): string {
+  const { y, m, d } = parts(dueDate);
+  return `${d} ${MONTH_SHORT[m - 1]} ${y}`;
+}
+
 /** Tanggal untuk pembaca layar: "Rabu 25 November 2026". */
 export function dueDateSpeech(dueDate: string): string {
   const { y, m, d, isoDay } = parts(dueDate);

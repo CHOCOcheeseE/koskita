@@ -1,13 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Share, StyleSheet, View } from 'react-native';
 
 import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
 import { todayWib } from '@/domain/shared/wib';
+import {
+  buildRemindAllMessage,
+  buildRemindOneMessage,
+  canRemindBill,
+  canRemindShare,
+  remindableShares,
+  type RemindFormat,
+} from '@/domain/split-bill/remind-bill';
 import { canRepeatBill } from '@/domain/split-bill/repeat-bill';
 import { isShareLate, paidCount, shareActionsFor, type Bill, type BillShare, type ShareAction } from '@/domain/split-bill/split-bill';
-import { dueDateSpeech, dueSpeech, formatDueFullDate } from '@/shared/due-text';
+import { dueDateSpeech, dueSpeech, formatDueFullDate, formatDueMessageDate } from '@/shared/due-text';
 import { formatRupiah, rupiahSpeech } from '@/shared/format';
 import { motion, spacing } from '@/shared/theme/tokens';
 import { useReduceMotion } from '@/shared/theme/use-theme';
@@ -20,8 +28,14 @@ import { Txt } from '@/shared/ui/text';
 
 import { useMyId } from '../auth/hooks';
 import { errorMessage } from '../shared/error-messages';
-import { useBill, useChangeShare, useDeleteBill } from './hooks';
+import { useBill, useChangeShare, useDeleteBill, useGroup } from './hooks';
 import { SHARE_STATUS_LABEL } from './share-labels';
+
+/** Formatter yang disuntik ke fungsi pesan tagih (arsitektur K38). */
+const REMIND_FORMAT: RemindFormat = { rupiah: (amount) => formatRupiah(amount), date: formatDueMessageDate };
+
+/** Target menu bagikan yang sedang terbuka: "all", atau id bagian satu orang. */
+type SharingTarget = string | null;
 
 /** P6 · Detail tagihan */
 export function BillDetailScreen() {
@@ -116,6 +130,13 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
   const toast = useToast();
   const change = useChangeShare(bill.id);
   const remove = useDeleteBill();
+  // Nama grup hanya pelengkap pesan tagih; belum termuat atau gagal → pesan tanpa " di grup …" (K41).
+  const group = useGroup(bill.groupId);
+  const groupName = group.data?.name ?? null;
+  const [sharing, setSharing] = useState<SharingTarget>(null);
+  const sharingRef = useRef<SharingTarget>(null);
+  const showRemindAll = canRemindBill(bill, myId);
+  const remindCount = remindableShares(bill).length;
   const payerName = bill.payer.userId === myId ? 'kamu' : bill.payer.name;
   const creatorName = bill.createdBy.userId === myId ? 'kamu' : bill.createdBy.name;
 
@@ -142,6 +163,26 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
         },
       },
     );
+  };
+
+  /** PTG-08: buka menu bagikan HP. Ditutup tanpa memilih → diam; gagal → toast (K42). */
+  const remind = async (target: 'all' | BillShare) => {
+    if (sharingRef.current) return;
+    const key = target === 'all' ? 'all' : target.id;
+    const message =
+      target === 'all'
+        ? buildRemindAllMessage(bill, groupName, REMIND_FORMAT)
+        : buildRemindOneMessage(bill, target, groupName, REMIND_FORMAT);
+    sharingRef.current = key;
+    setSharing(key);
+    try {
+      await Share.share({ message });
+    } catch {
+      toast.show('Menu bagikan tidak bisa dibuka');
+    } finally {
+      sharingRef.current = null;
+      setSharing(null);
+    }
   };
 
   const onDelete = async () => {
@@ -183,6 +224,23 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
         <InfoBar message={errorMessage(change.error, { actorName: changeErrorActor })} tone="unpaid" />
       ) : null}
       <SectionDivider />
+      {showRemindAll ? (
+        <View style={styles.remindAll}>
+          <Txt variant="label" color="inkMuted" importantForAccessibility="no">
+            {remindCount} orang belum bayar
+          </Txt>
+          <Button
+            label="Ingatkan yang belum bayar"
+            icon="↗"
+            variant="secondary"
+            onPress={() => remind('all')}
+            disabled={sharing === 'all'}
+            accessibilityLabel={`Ingatkan yang belum bayar, ${remindCount} orang`}
+            accessibilityHint="Membuka menu bagikan HP berisi pesan tagih. Tidak ada yang terkirim otomatis."
+            testID="tombol-ingatkan-semua"
+          />
+        </View>
+      ) : null}
       {bill.shares.map((share) => {
         const isMe = share.user.userId === myId;
         const isPayer = share.user.userId === bill.payer.userId;
@@ -191,6 +249,7 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
         const name = `${isMe ? 'Kamu' : share.user.name}${isPayer ? ' (pembayar)' : ''}`;
         const late = isShareLate(bill, share);
         const statusText = SHARE_STATUS_LABEL[share.status];
+        const showRemindOne = canRemindShare(bill, share, myId);
         return (
           <View key={share.id} style={styles.share}>
             <View
@@ -214,8 +273,21 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
                 Menunggu {bill.payer.name} mengecek
               </Txt>
             ) : null}
-            {actions.length > 0 ? (
+            {actions.length > 0 || showRemindOne ? (
               <View style={styles.actions}>
+                {showRemindOne ? (
+                  <Button
+                    label="Ingatkan"
+                    icon="↗"
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => remind(share)}
+                    disabled={pending || sharing === share.id}
+                    accessibilityLabel={`Ingatkan ${share.user.name}, bagian ${rupiahSpeech(share.amount)}`}
+                    accessibilityHint={`Membuka menu bagikan HP berisi pesan untuk ${share.user.name}.`}
+                    testID={`tombol-ingatkan-${share.id}`}
+                  />
+                ) : null}
                 {actions.includes('mark-paid') ? (
                   <Button label="Aku sudah transfer" onPress={() => run(share, 'mark-paid')} loading={pending} style={styles.grow} />
                 ) : null}
@@ -277,6 +349,7 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   dueHead: { marginTop: spacing.sm, gap: spacing.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  remindAll: { gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.xs },
   repeat: { marginTop: spacing.xl, gap: spacing.xs },
   delete: { marginTop: spacing.xl },
 });

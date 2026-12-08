@@ -93,9 +93,10 @@ describe('nextMonthTitle (PTG-07c)', () => {
 
 describe('nextMonthTitle: pemotongan tidak membelah emoji (QA-02)', () => {
   it('emoji yang terbelah di batas 60 dibuang utuh, hasil ≤ 60 unit', () => {
-    const title = `Mei ${'x'.repeat(55)}🏠`; // 61 unit, emoji di unit 60-61
+    // 60 unit (sah); setelah "Mei" → "Juni" jadi 61 unit dan batas 60 jatuh di tengah emoji.
+    const title = `Mei ${'x'.repeat(54)}🏠`;
     const out = nextMonthTitle(title);
-    expect(out).toBe(`Juni ${'x'.repeat(55)}`);
+    expect(out).toBe(`Juni ${'x'.repeat(54)}`);
   });
 
   it('tanpa nama bulan: emoji di batas 60 juga tidak terbelah', () => {

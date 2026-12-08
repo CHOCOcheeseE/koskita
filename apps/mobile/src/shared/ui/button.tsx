@@ -15,6 +15,8 @@ type ButtonProps = {
   /** Teks kerja saat menyimpan, mis. "Menyimpan…". */
   loading?: boolean;
   loadingLabel?: string;
+  /** `full` (bawaan) atau `compact`: lebar mengikuti isi, padding horizontal 12, tinggi tetap 48 dp. */
+  size?: 'full' | 'compact';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
@@ -29,6 +31,7 @@ export function Button({
   icon,
   loading,
   loadingLabel = 'Menyimpan…',
+  size = 'full',
   disabled,
   style,
   accessibilityLabel,
@@ -57,6 +60,7 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         containerStyle,
+        size === 'compact' ? styles.compact : null,
         inactive ? styles.inactive : null,
         pressed ? styles.pressed : null,
         style,
@@ -98,6 +102,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compact: { paddingHorizontal: spacing.md, alignSelf: 'flex-start' },
   inactive: { opacity: 0.55 },
   pressed: { opacity: 0.8 },
   fab: {
