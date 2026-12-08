@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 3 · 3 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; perubahan Versi 3 ada di bagian 13, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 4 · 8 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; perubahan Versi 4 ada di bagian 14, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -91,6 +91,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PTG-05 | Riwayat tagihan grup per bulan | PTG | Should |
 | PTG-06 | Tenggat bayar patungan (lihat bagian 12) | PTG/BRD | Iterasi 2026-11-26 |
 | PTG-07 | Buat lagi tagihan dari tagihan lama (lihat bagian 13) | PTG | Iterasi 2026-12-03 |
+| PTG-08 | Pesan tagih siap kirim ke yang belum bayar (lihat bagian 14) | PTG | Iterasi 2026-12-08 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -521,3 +522,152 @@ Di luar lingkup iterasi ini: tagihan yang dibuat otomatis tiap bulan, menyalin k
 - Semua contoh judul dan tenggat di PTG-07c lolos tes mobile.
 - Peserta yang sudah keluar grup tidak pernah ikut terkirim ke server.
 - `contracts/openapi.yaml`, `apps/backend`, dan skema Prisma **tidak berubah**; tes backend (196) dan tes/typecheck/lint mobile tetap hijau.
+
+---
+
+## 14. Iterasi 2026-12-08: Pesan tagih siap kirim (PTG-08)
+
+> Ditulis Rina, Selasa 8 Desember 2026. Iterasi kecil ketiga, setelah PTG-07 lolos review akhir ulang Joko (3 Desember) dan build lokal.
+
+### 14.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| `docs/qa/2026-12-03-review.md` | LOLOS. QA-02 (emoji terbelah) dan QA-04 (isian form salinan hilang saat refetch gagal) **sudah diperbaiki** dan dikonfirmasi di review akhir ulang. Sisa: **QA-03** (server menghitung panjang judul per code point, mobile per unit UTF-16), hanya bisa terjadi lewat API langsung. |
+| `docs/security/audit-20261203.md` | LOLOS. D3 (`cross-spawn`) sudah beres lewat `audit fix`. Masih terbuka, semua rendah/info: D1 (rantai Prisma CLI), D2 (`minimatch` lewat Expo, tidak bisa tanpa `--force`), S3–S7, S9, N1, N2. |
+| Review akhir ulang Joko 3 Des, catatan non-blok | (1) Tes QA-02 pertama sebaiknya pakai 54 x supaya benar-benar menguji emoji terbelah setelah geser bulan. (2) QA-03 butuh keputusan Bagus di kontrak. (3) Tagihan sumber dihapus saat form salinan terbuka: perilaku sudah sesuai K33. (4) S3–S7 tetap terbuka. |
+| Backlog 13.7 | QA-01 (bagian Rp0 di "Patungan jatuh tempo", hanya lewat API), urutan validasi `dueDate`, tipe `DueShare.dueStatus`, smoke test Prisma ke PostgreSQL asli, paket pengerasan S3–S7/N1/D1, DPT-05, KLH-03. |
+
+Kesimpulan: **tidak ada bug yang bisa dipicu dari aplikasi.** Semua sisa (QA-01, QA-03, S3–S7) hanya muncul lewat API langsung atau berupa pengerasan tingkat rendah untuk pemakaian lokal.
+
+### 14.2 Riset tren singkat (8 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T18 | Saran keuangan anak kos 2026: patungan WiFi, galon, dan bahan masak dengan teman sekos; patungan yang **rapi dan tercatat** menjaga hubungan baik dengan teman kos. | [IDX Channel, Juli 2026](https://www.idxchannel.com/milenomic/5-tips-mengatur-keuangan-anak-kos-agar-tidak-kehabisan-uang-di-akhir-bulan) |
+| T19 | Cara menagih teman yang disarankan: **tanya dengan sopan, jangan menekan, sebut batas waktu bayar yang jelas**; banyak yang telat karena memang lupa walau sudah diingatkan. | [Viva (mengutip Cermati), 2017](https://www.viva.co.id/arsip/988887-teman-anda-punya-utang-begini-cara-jitu-menagihnya?page=all) |
+| T20 | Keluhan pengguna split bill: pesan WhatsApp dari aplikasi tidak memuat **rincian bagian tiap orang**, sehingga hitungan harus dikirim terpisah. Pengguna minta aplikasi menyusun rinciannya dulu sebelum dibagikan. | [Forum bunq](https://together.bunq.com/d/2984-splitting-a-bill-and-share-via-whatsapp) |
+| T21 | Aplikasi patungan sejenis menjadikan **pengingat untuk tagihan yang belum dibayar** sebagai fitur utama (melacak pembayaran + kirim pengingat). | [Bill Splitter+, App Store](https://apps.apple.com/ca/app/bill-splitter/id6757307378), [PayPal Money Hub](https://www.paypal.com/uk/money-hub/article/split-payments) |
+| T22 | Cekcok patungan memanas kalau pembagian terasa tidak adil; catatan pihak ketiga/aplikasi membantu meredam (memperkuat T6/T16). | [kumparan](https://kumparan.com/kumparantech/5-aplikasi-split-bill-buat-patungan-bayar-yang-lebih-adil-20vU25jk1Ok) |
+
+Catatan kejujuran data: pencarian kali ini **tipis**. Tidak ada survei baru khusus Desember 2026. T18 artikel tips, T19 artikel lama (2017), T20 satu utas forum, T21 halaman produk. Arahnya konsisten dengan persona Raka (bagian 3) dan T16, jadi cukup untuk memilih iterasi kecil, bukan untuk klaim angka.
+
+### 14.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. Paket perbaikan sisa (QA-01, QA-03, urutan validasi, tipe `DueShare`, nit tes Joko, S3–S7) | Tidak terasa dari aplikasi; semuanya hanya lewat API langsung atau pengerasan rendah | Sedang: backend + kontrak + mobile | Kecil, tapi QA-03 butuh keputusan aturan panjang judul | Ditunda, **dikunci jadi iterasi berikutnya** (14.7) |
+| B. **PTG-08 Pesan tagih siap kirim** | Langsung menjawab keluhan inti persona Raka ("nagih satu-satu di grup WhatsApp") dan T19–T21. Melengkapi PTG-06 (tenggat) dan PTG-07 (buat lagi): tagihan dibuat cepat, punya tenggat, lalu ditagih dalam 2 ketukan | Kecil, **mobile saja**, memakai `Share` bawaan React Native yang sudah dipakai untuk kode undangan grup | **Nol**: semua data sudah ada di `GET /v1/bills/{billId}` (`shares`, `status`, `payer`, `dueDate`, `dueStatus`, `daysLeft`) dan `GET /v1/groups/{groupId}` (nama grup) | **Dipilih** |
+| C. Pengingat otomatis/push ke peserta | Besar | Besar: butuh notifikasi push (layanan pihak ketiga) atau penjadwal backend | Endpoint baru | Won't untuk sekarang (bertentangan dengan aturan gratis dan lokal) |
+| D. KLH-03 Pengingat lokal deadline | Sedang | Sedang, `expo-notifications`, butuh uji di HP sungguhan | Nol | Belum; uji di HP sungguhan belum pernah dilakukan |
+| E. DPT-06 Target tabungan | Sedang (T5) | Sedang: tabel, endpoint, layar baru | Endpoint baru | Belum; terlalu besar untuk iterasi kecil |
+
+### 14.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu fitur: PTG-08 "Pesan tagih siap kirim".**
+
+1. **Menjawab masalah yang paling sering disebut sejak awal.** Raka (bagian 3) nalangin lalu nagih satu-satu. KosKita sudah tahu *siapa belum bayar*, *berapa*, dan *sampai kapan*, tapi Raka masih mengetik ulang semuanya di WhatsApp. T20 menunjukkan itu persis keluhan pengguna split bill: rincian per orang tidak ikut terkirim.
+2. **Tidak memindahkan uang dan tidak mengirim apa pun sendiri.** Aplikasi hanya menyusun teks lalu membuka menu bagikan bawaan HP. Pengguna memilih sendiri mau kirim ke grup WhatsApp, chat pribadi, atau batal. Sesuai prinsip 2 dan 3 dan cocok dengan saran T19 (sopan + tenggat jelas).
+3. **Paling kecil dan paling aman.** Tidak ada perubahan kontrak, backend, maupun database. Pola `Share.share` sudah dipakai di `apps/mobile/src/shared/ui/misc.tsx` untuk kode undangan grup, jadi tidak ada dependensi baru.
+4. **Nyambung dengan modul yang ada.** Hanya menambah tombol di detail tagihan Patungan (PTG-03). Tidak ada layar atau modul baru.
+5. **Kenapa bukan paket perbaikan dulu:** QA, Hendra, dan Joko menyatakan sisa temuan tidak memblokir dan tidak bisa dipicu dari aplikasi; QA-03 juga butuh keputusan aturan kontrak dari Bagus. **Tapi paket ini sudah tertunda tiga iterasi**, jadi aku kunci sebagai iterasi berikutnya (14.7), bukan sekadar backlog.
+
+### 14.5 Daftar fitur iterasi
+
+| ID | Fitur | Modul | Pemilik utama |
+|---|---|---|---|
+| PTG-08a | Tombol "Ingatkan yang belum bayar" di detail tagihan (satu pesan untuk semua yang belum bayar) | PTG | desain, mobile |
+| PTG-08b | Tombol "Ingatkan" per peserta yang belum bayar (pesan untuk satu orang) | PTG | desain, mobile |
+| PTG-08c | Aturan isi pesan tagih (fungsi murni di `domain/`) | PTG | mobile |
+
+Di luar lingkup iterasi ini: mengirim pesan otomatis, notifikasi push, menyimpan nomor HP, mencatat "terakhir diingatkan" (butuh backend), nomor rekening/e-wallet di pesan, tautan pembayaran, perubahan apa pun di backend/kontrak/database.
+
+#### PTG-08a · Ingatkan semua yang belum bayar
+
+**Sebagai** penalang tagihan (Raka), **saya ingin** mengirim satu pesan rapi berisi siapa saja yang belum bayar dan berapa **agar** tidak perlu mengetik ulang dan menagih satu-satu.
+
+- Detail tagihan menampilkan tombol sekunder **"Ingatkan yang belum bayar"** hanya jika **semua** syarat ini terpenuhi:
+  - pengguna adalah **pembayar** (`payer`) tagihan itu (yang uangnya ditalangi);
+  - tagihan berstatus `open`;
+  - ada minimal satu bagian milik peserta **selain pembayar** yang statusnya `belum_bayar`.
+- Bagian `menunggu_konfirmasi` **tidak** ikut ditagih (orangnya sudah mengaku transfer; pembayar cukup mengonfirmasi atau menolak lewat PTG-03). Bagian `lunas` juga tidak.
+- Mengetuk tombol membuka **menu bagikan bawaan HP** (`Share.share`) berisi teks dari PTG-08c. Tidak ada yang terkirim atau tersimpan oleh aplikasi.
+- Kalau pengguna menutup menu bagikan tanpa memilih apa pun, tidak muncul pesan apa pun di layar.
+- Kalau menu bagikan gagal dibuka, muncul pesan singkat "Menu bagikan tidak bisa dibuka".
+- Status tagihan dan bagian tidak berubah karena tombol ini.
+
+#### PTG-08b · Ingatkan satu orang
+
+**Sebagai** penalang, **saya ingin** mengingatkan satu teman lewat chat pribadi **agar** tidak membuatnya malu di grup.
+
+- Di daftar peserta detail tagihan, setiap bagian `belum_bayar` milik peserta selain pembayar mendapat tombol kecil **"Ingatkan"**, dengan syarat tampil yang sama dengan PTG-08a (pengguna = pembayar, tagihan `open`).
+- Mengetuk membuka menu bagikan berisi pesan satu orang (PTG-08c).
+- Tombol tidak tampil untuk bagian `menunggu_konfirmasi` (yang tampil tetap tombol Konfirmasi/Tolak PTG-03) dan `lunas`.
+
+#### PTG-08c · Isi pesan tagih
+
+Disusun oleh fungsi murni di mobile `domain/`, dari data `Bill` dan nama grup. **Tidak menghitung ulang status tenggat**: pakai `dueStatus` dan `daysLeft` dari server (sama seperti PTG-06b).
+
+**Pesan semua (08a):**
+
+```
+Halo! Pengingat patungan "Wifi Desember" di grup Kos Melati:
+- Nadia: Rp33.334
+- Budi: Rp33.333
+Jatuh tempo 25 Des 2026 (3 hari lagi).
+Transfer ke Raka ya, lalu tandai "Sudah bayar" di KosKita. Makasih!
+```
+
+**Pesan satu orang (08b):**
+
+```
+Halo Nadia! Pengingat patungan "Wifi Desember" di grup Kos Melati: bagianmu Rp33.334.
+Jatuh tempo 25 Des 2026 (3 hari lagi).
+Transfer ke Raka ya, lalu tandai "Sudah bayar" di KosKita. Makasih!
+```
+
+Aturan:
+- Daftar nama mengikuti urutan `shares` dari server (urut `joinedAt`), hanya bagian `belum_bayar` selain pembayar. Nama memakai `user.name` apa adanya.
+- Nominal format `Rp33.334` (titik ribuan, tanpa desimal), sama dengan format tampilan di aplikasi.
+- Baris tenggat menurut `dueStatus`:
+  - `none` → baris tenggat **tidak ada**.
+  - `upcoming` → `Jatuh tempo 25 Des 2026.`
+  - `due_soon` → `Jatuh tempo 25 Des 2026 (N hari lagi).` untuk `daysLeft` 2–3, `(besok).` untuk 1, `(hari ini).` untuk 0.
+  - `overdue` → `Sudah lewat tempo N hari (jatuh tempo 25 Des 2026).` dengan N = nilai mutlak `daysLeft`.
+- Nama di kalimat "Transfer ke …" memakai `payer.name`, supaya pesan tetap jelas kalau diteruskan.
+- Kalau nama grup belum termuat, bagian " di grup …" dihilangkan (pesan tetap bisa dikirim).
+- Judul tagihan disalin apa adanya di dalam tanda kutip (tidak dipotong).
+- Tidak ada emoji tambahan, tautan, nomor rekening, email, id internal, atau data lain di luar tagihan ini.
+- Contoh uji wajib:
+  1. Dua peserta `belum_bayar`, satu `menunggu_konfirmasi`, satu `lunas` → pesan semua hanya berisi dua nama.
+  2. `dueStatus` `none` → tanpa baris tenggat.
+  3. `due_soon` dengan `daysLeft` 0, 1, 3 → "(hari ini)", "(besok)", "(3 hari lagi)".
+  4. `overdue` dengan `daysLeft` −2 → "Sudah lewat tempo 2 hari (jatuh tempo …)".
+  5. Nominal Rp1.500.000 dan Rp5 diformat benar.
+  6. Nama grup tidak ada → tanpa " di grup …".
+  7. Penentu tombol: pengguna bukan pembayar → tidak tampil; tagihan `settled` → tidak tampil; semua bagian non-pembayar `menunggu_konfirmasi`/`lunas` → tidak tampil.
+
+### 14.6 Catatan untuk peran lain (kontrak tidak berubah)
+
+- **Bagus (Arsitek, kontrak):** **tidak ada perubahan kontrak.** Mohon konfirmasi di `docs/02-arsitektur.md` bahwa PTG-08 cukup memakai `getBill` + `getGroup` yang ada dan `Share` bawaan React Native (tanpa dependensi baru). Kalau sempat, tulis **keputusan** untuk QA-03 (definisi "60 karakter" judul) supaya paket perbaikan iterasi berikutnya tinggal dikerjakan; perubahan kontraknya boleh menunggu iterasi itu.
+- **Citra (Desain):** tombol sekunder "Ingatkan yang belum bayar" di detail tagihan (dekat daftar peserta, tidak bersaing dengan tombol Konfirmasi/Tolak), dan tombol kecil "Ingatkan" di baris peserta `belum_bayar`. Ukuran sentuh tetap ≥ 44 pt.
+- **Fitri (Database), Eko (Backend):** tidak ada pekerjaan wajib. Tidak boleh ada perubahan perilaku API.
+- **Dimas (Mobile):** fungsi murni pembuat pesan (semua dan satu orang) serta penentu tombol di `domain/split-bill/`, dengan tes untuk semua contoh PTG-08c. Layar hanya memanggil fungsi itu lalu `Share.share`. Format rupiah dan tanggal pakai helper yang sudah ada. Kalau sempat: ubah tes QA-02 pertama di `test/repeat-bill.test.ts` ke 54 x sesuai catatan Joko.
+- **Gilang (QA):** kasus tepi: pengguna bukan pembayar, tagihan `settled`, campuran status, nama grup belum termuat, judul berisi tanda kutip/emoji, `overdue` besar (misal −40 hari), menu bagikan ditutup tanpa memilih.
+- **Hendra (Keamanan):** tidak ada permukaan API baru. Pesan hanya berisi data yang sudah bisa dilihat semua anggota grup, dan pembayar sendiri yang memilih ke mana dikirim. Cukup pastikan tidak ada token, email, atau id internal di teks pesan, dan tidak ada `console.log` baru.
+- **Indah (DevOps):** tidak ada perubahan skrip.
+
+### 14.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Iterasi berikutnya (dikunci): paket perbaikan kecil.** QA-01 (bagian non-pembayar Rp0), QA-03 (samakan definisi 60 karakter judul, perlu keputusan Bagus), urutan validasi `dueDate`, tipe `DueShare.dueStatus` dipersempit, `slice` berlebih, smoke test Prisma ke PostgreSQL asli.
+2. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama.
+3. DPT-05 Tagihan rutin otomatis (setelah PTG-07 dipakai dan terlihat polanya).
+4. KLH-03 Pengingat lokal deadline dan tenggat, setelah aplikasi teruji di HP sungguhan.
+5. DPT-06 Target tabungan.
+
+### 14.8 Selesai jika
+
+- Pembayar bisa mengirim pesan tagih ke semua yang belum bayar dalam 2 ketukan (Ingatkan → pilih aplikasi), dan ke satu orang juga dalam 2 ketukan.
+- Tombol tidak pernah tampil untuk bukan pembayar, tagihan `settled`, atau tagihan tanpa bagian `belum_bayar` selain pembayar.
+- Semua contoh uji di PTG-08c lolos tes mobile.
+- `contracts/openapi.yaml`, `apps/backend`, dan skema Prisma **tidak berubah**; tes backend (196) dan tes/typecheck/lint mobile (94 tes) tetap hijau.
