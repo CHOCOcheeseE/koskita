@@ -1,12 +1,14 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.2 · 3 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.3 · 8 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.2.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
 
 **Perubahan versi 1.2 (Iterasi 3 Des 2026, PTG-07 "Buat lagi" tagihan):** **skema dan migrasi tidak berubah.** Tidak ada tabel, kolom, index, constraint, atau migrasi baru. Bagian 13 menjelaskan kenapa skema yang ada sudah cukup, query mana yang dipakai fitur ini dan index yang menutupnya, serta kenapa sengaja tidak ada kolom `source_bill_id` atau unique "anti tagihan kembar".
+
+**Perubahan versi 1.3 (Iterasi 8 Des 2026, PTG-08 pesan tagih siap kirim):** **skema dan migrasi tidak berubah lagi.** Pesan tagih disusun di mobile dari `getBill` + `getGroup` lalu dikirim lewat menu bagikan HP; tidak ada yang tersimpan. Bagian 14 menjelaskan kolom sumber tiap isi pesan, index yang menutup query-nya, kenapa sengaja tidak ada tabel log pengingat, dan konfirmasi dari sisi database untuk keputusan QA-03 (K44: panjang judul dihitung per code point).
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -297,7 +299,7 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 
 SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.
 
-Iterasi 3 Des 2026 (PTG-07) **tidak menambah migrasi**. Daftar migrasi tetap dua baris di atas.
+Iterasi 3 Des 2026 (PTG-07) dan 8 Des 2026 (PTG-08) **tidak menambah migrasi**. Daftar migrasi tetap dua baris di atas.
 
 ## 13. Iterasi 2026-12-03: "Buat lagi" tagihan (PTG-07), tanpa perubahan skema
 
@@ -352,3 +354,62 @@ Tidak ada pola query baru, jadi tidak ada index baru. Tiap baris di atas sudah m
 
 9. (1.2) PTG-07 tidak menyentuh database. Kalau di review ternyata produk ingin melacak "tagihan ini disalin dari mana", itu perubahan kontrak dulu (Bagus), baru kolom di sini.
 10. (1.2) Dobel karena ketuk dua kali dianggap urusan UI. Unique berbasis judul ditolak karena bertabrakan dengan data sah.
+
+## 14. Iterasi 2026-12-08: Pesan tagih siap kirim (PTG-08), tanpa perubahan skema
+
+Acuan: produk bagian 14 (PTG-08a/b/c), arsitektur bagian 12 (K37–K44), desain bagian 13. Pembayar membuka menu bagikan HP berisi pesan tagih untuk semua yang belum bayar atau untuk satu orang. Pesan disusun fungsi murni di `apps/mobile/src/domain/split-bill/remind-bill.ts` dari dua respons kontrak yang sudah ada, lalu dikirim lewat `Share.share`. Tidak ada endpoint baru, jadi database hanya melayani dua query lama.
+
+### 14.1 Isi pesan dan kolom sumbernya
+
+| Isi pesan / aturan tombol | Field kontrak | Kolom di database | Perlu kolom baru? |
+|---|---|---|---|
+| Tombol hanya untuk pembayar | `Bill.payer.userId` | `bills.payer_id` | Tidak |
+| Tombol hanya untuk tagihan `open` | `Bill.status` | `bills.status` (N6, dijaga satu transaksi dengan status bagian) | Tidak |
+| Siapa yang belum bayar | `Bill.shares[].status = belum_bayar` | `bill_shares.status` | Tidak |
+| Nama dan nominal tiap orang | `shares[].user.name`, `shares[].amount` | `users.name`, `bill_shares.amount` | Tidak |
+| Urutan nama di pesan | Urutan `Bill.shares` | `group_members.joined_at` (mapper bagian 9, peserta yang sudah keluar di akhir) | Tidak |
+| Judul tagihan | `Bill.title` | `bills.title` | Tidak |
+| "Transfer ke …" | `Bill.payer.name` | `users.name` lewat `bills.payer_id` | Tidak |
+| Baris tenggat | `Bill.dueDate`, `dueStatus`, `daysLeft` | `bills.due_date`; status dan sisa hari dihitung saat request (N10) | Tidak |
+| Nama grup | `GroupDetail.name` | `groups.name` | Tidak |
+
+Semua isi pesan adalah fakta yang **sudah disimpan sekali**. Pesannya sendiri adalah teks turunan, jadi kalau disimpan akan jadi salinan data yang bisa basi (misal setelah seseorang lunas). Karena itu pesan tidak disimpan di mana pun.
+
+### 14.2 Query yang dipakai dan index yang menutupnya
+
+| Langkah PTG-08 | Endpoint | Query utama | Index |
+|---|---|---|---|
+| Muat tagihan | `getBill` | `bills` by PK, cek anggota `group_members (group_id, user_id)`, `bill_shares WHERE bill_id = ?`, join `users` | `bills_pkey`, `group_members_group_id_user_id_key`, `bill_shares_bill_id_status_idx` |
+| Muat nama grup (opsional, K41) | `getGroup` | `groups` by PK + `group_members WHERE group_id = ? ORDER BY joined_at` | `groups_pkey`, `group_members_group_id_joined_at_idx` |
+| Kirim pesan | (tidak lewat API) | Tidak ada query | - |
+
+Tidak ada pola query baru, jadi tidak ada index baru. Ketuk tombol "Ingatkan" berkali-kali juga tidak menambah beban DB karena tidak memanggil server.
+
+### 14.3 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Tabel `bill_reminders` / kolom `bill_shares.last_reminded_at` | Aplikasi tidak tahu apakah pesan benar-benar terkirim (menu bagikan bisa dibatalkan, dan hasil `dismissedAction` sengaja diabaikan, K42). Mencatat "sudah diingatkan" berarti menyimpan fakta yang belum tentu benar. Tidak ada di kontrak dan tidak ada pembacanya. Kalau nanti produk ingin "terakhir diingatkan", itu perubahan kontrak dulu (Bagus), lalu kolom `last_reminded_at` di `bill_shares` cukup, tanpa tabel baru. |
+| Kolom template pesan | Teks pesan tetap di kode mobile (`remind-bill.ts`, arsitektur 12.4). Tidak ada fitur ubah template. |
+| Nomor HP atau nomor rekening di `users` | Catatan keamanan K43: pesan hanya berisi judul, grup, nama, nominal, tanggal, nama pembayar. Kolom data pribadi baru tanpa kebutuhan justru menambah risiko. |
+
+### 14.4 Konfirmasi database untuk keputusan QA-03 (K44)
+
+Arsitektur 12.6 memutuskan "60 karakter" judul = 60 **code point** Unicode. Dari sisi database ini sudah aman tanpa migrasi:
+
+- Kolom `bills.title` bertipe `varchar(60)`. Di PostgreSQL, `varchar(n)` membatasi jumlah **karakter**, bukan byte. Pada database ber-encoding UTF8, satu karakter = satu code point, jadi judul 60 emoji 🏠 muat dan judul 61 code point ditolak. Aturannya sama persis dengan `@MaxLength(60)` di backend.
+- Encoding database: `infra/docker-compose.yml` memakai image `postgres:17-alpine`, yang membuat cluster baru dengan encoding UTF8 bawaan. Kalau ada yang memakai PostgreSQL lokal non-Docker, database harus dibuat dengan `ENCODING 'UTF8'` (bawaan installer Windows/macOS juga UTF8).
+- Kolom lain yang punya batas panjang di kontrak (`users.name` 50, `groups.name` 40, `class_schedules.course_name` 60, `study_tasks.title` 80, dll.) mengikuti aturan yang sama, jadi kalau Bagus menambah keterangan "dihitung per code point" di kontrak 1.2.1, database tidak perlu diubah.
+- Batas minimal 3 karakter tidak dijaga CHECK (sejak 1.0 memang di DTO). Tidak ditambah sekarang karena butuh migrasi dan tidak ada jalur tulis selain `createBill`.
+
+### 14.5 Bukti pengecekan (8 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error. Jumlah `CREATE TABLE` + `CREATE [UNIQUE] INDEX` + `FOREIGN KEY` + `CREATE TYPE` di hasilnya = **56**, sama dengan jumlah di dua migrasi (`init` 55 + `bill_due_date` 1). Tidak ada drift.
+- `git status --short apps/backend/prisma` kosong: `schema.prisma` dan `migrations/` tidak disentuh.
+- `prisma validate` dan `migrate status` ke PostgreSQL asli belum dijalankan karena butuh `DATABASE_URL` aktif. Tidak ada migrasi baru, jadi tidak ada yang perlu diterapkan.
+
+### 14.6 Asumsi
+
+11. (1.3) PTG-08 tidak menyimpan apa pun. "Sudah diingatkan" tidak dicatat karena aplikasi tidak bisa memastikan pesan terkirim.
+12. (1.3) Database KosKita selalu ber-encoding UTF8 (bawaan image Docker yang dipakai Indah), sehingga `varchar(n)` = n code point sesuai K44.
