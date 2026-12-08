@@ -1,9 +1,20 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 3 · 3 Desember 2026 (iterasi PTG-07 buat lagi tagihan)
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–13 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.2.0, tidak berubah)
+> Pemilik dokumen: Citra (Designer) · Versi 4 · 8 Desember 2026 (iterasi PTG-08 pesan tagih siap kirim)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–14 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–12 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.2.0, tidak berubah)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06 dan PTG-07: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Satu pengecualian sejak v3: **saran** judul dan tenggat di form salinan (PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, dan PTG-08: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Satu pengecualian sejak v3: **saran** judul dan tenggat di form salinan (PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 4** (ringkas; detail di bagian 13):
+
+| Bagian | Perubahan | Fitur |
+|---|---|---|
+| 3.1, 3.7 | Alur baru: pembayar menagih lewat menu bagikan HP (semua / satu orang) | PTG-08a/b |
+| 4 Daftar layar | P6 mendapat PTG-08a/b; tidak ada layar, rute, atau endpoint baru | PTG-08 |
+| P6 Detail tagihan | Baris ringkas "N orang belum bayar" + tombol sekunder **Ingatkan yang belum bayar** di atas daftar peserta; tombol kecil **Ingatkan** di baris `belum_bayar` | PTG-08a/b |
+| 7 Komponen | Tidak ada komponen baru. `Button` mendapat prop `size="compact"` (lebar mengikuti isi, tinggi tetap 48 dp) | PTG-08b |
+| 8 Aksesibilitas | Butir 13: label dan hint tombol Ingatkan | PTG-08 |
+| 9 Teks | Teks PTG-08 (9.6), termasuk penyesuaian kalimat penutup pesan ke label tombol yang ada | PTG-08c |
 
 **Yang berubah di versi 3** (ringkas; detail di bagian 12):
 
@@ -184,6 +195,7 @@ flowchart TD
   Grup --> FormTagihan[P5 Buat tagihan]
   Grup --> Tagihan[P6 Detail tagihan]
   Tagihan -- "Buat lagi (v3)" --> FormTagihan
+  Tagihan -. "Ingatkan (v4)" .-> Bagikan(["Menu bagikan bawaan HP<br/>(di luar aplikasi)"])
 
   Kuliah --> FormJadwal[K2 Form jadwal]
   Kuliah --> FormTugas[K3 Form tugas]
@@ -278,6 +290,34 @@ Aturan yang dipegang:
 2. Tagihan lama tidak berubah; P6 lama tidak menampilkan jejak "sudah disalin" (tidak ada field-nya di kontrak, dan memang tidak diminta).
 3. Setelah simpan, form diganti P6 tagihan baru (perilaku P5 yang sudah ada). Tombol kembali dari sana membawa ke P6 tagihan lama, jadi pengguna masih bisa membandingkan.
 
+### 3.7 Alur menagih yang belum bayar (v4, PTG-08)
+
+Contoh dari 01-produk 14.5: hari ini Selasa 22 Des 2026, Raka (pembayar) membuka "Wifi Desember" di grup Kos Melati, tenggat 25 Des (`due_soon`, `daysLeft` 3). Nadia dan Budi belum bayar, Sari sudah mengaku transfer (`menunggu_konfirmasi`). Target: **2 ketukan** (Ingatkan → pilih aplikasi) untuk semua atau untuk satu orang.
+
+```mermaid
+flowchart TD
+  P6["P6 Detail tagihan<br/>Wifi Desember"] --> Siap{"Kerangka atau error?"}
+  Siap -- ya --> Tanpa0["Tidak ada tombol Ingatkan"]
+  Siap -- tidak --> Boleh{"canRemindBill:<br/>saya pembayar · tagihan open ·<br/>ada belum_bayar selain saya"}
+  Boleh -- tidak --> Tanpa["Tidak ada tombol Ingatkan<br/>(bukan pembayar, settled,<br/>atau sisanya nunggu konfirmasi/lunas)"]
+  Boleh -- ya --> Pilih{"Mau nagih siapa?"}
+  Pilih -->|"Ketuk 'Ingatkan yang belum bayar'<br/>(atas daftar)"| Semua["buildRemindAllMessage<br/>2 nama: Nadia, Budi (Sari tidak)"]
+  Pilih -->|"Ketuk 'Ingatkan' di baris Nadia"| Satu["buildRemindOneMessage<br/>khusus Nadia"]
+  Semua --> Sheet["Share.share({ message })<br/>tombol yang diketuk nonaktif sementara"]
+  Satu --> Sheet
+  Sheet -->|"pilih WhatsApp / LINE / salin"| Kirim["Raka kirim dari aplikasi tujuan<br/>(teks masih bisa disunting di sana)"]
+  Sheet -->|"ditutup tanpa memilih"| Diam["Kembali ke P6, tanpa pesan apa pun"]
+  Sheet -->|"gagal dibuka"| Toast["Toast 'Menu bagikan tidak bisa dibuka'"]
+  Kirim --> Balik["Kembali ke P6: tidak ada yang berubah<br/>(tanpa API, tanpa toast 'terkirim')"]
+  Balik -.->|"nanti Nadia ketuk 'Aku sudah transfer'"| Nunggu["Baris Nadia jadi Nunggu konfirmasi<br/>tombol Ingatkan Nadia hilang"]
+  Nunggu -.->|"semua non-pembayar ≠ belum_bayar"| Hilang["Tombol 'Ingatkan yang belum bayar' hilang"]
+```
+
+Aturan yang dipegang:
+1. **Aplikasi tidak mengirim apa pun.** Tombol hanya membuka menu bagikan HP; pengguna yang memilih tujuan. Karena itu tidak ada toast "Pesan terkirim": di Android, hasil `sharedAction` muncul walau pengguna tidak jadi kirim, jadi klaim "terkirim" bisa bohong.
+2. **Tidak ada state baru di layar.** Tidak ada "sudah diingatkan", hitungan, atau jejak waktu (tidak ada datanya di kontrak, dan di luar lingkup 14.5).
+3. **Tombol mengikuti data terbaru.** Saat layar kembali fokus dan `refetchOnFocus` membawa status baru, tombol ikut muncul/hilang dari `canRemindBill`/`canRemindShare`. Tidak ada aturan tampil yang dihitung di layar.
+
 ## 4. Daftar layar
 
 | Kode | Layar | Rute expo-router (saran) | Fitur | Endpoint |
@@ -295,12 +335,12 @@ Aturan yang dipegang:
 | P3 | Gabung grup | `grup/gabung` | PTG-01 | `joinGroup` |
 | P4 | Detail grup | `grup/[id]` | PTG-01, PTG-04, PTG-06b | `getGroup`, `getGroupBalances`, `listGroupBills`, `leaveGroup` |
 | P5 | Buat tagihan (biasa / salinan) | `grup/[id]/tagihan-baru`, salinan: `grup/[id]/tagihan-baru?dariTagihan=<billId>` | PTG-02, PTG-06a, PTG-07b/c | `getGroup`, `createBill`; salinan + `getBill` |
-| P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03, PTG-06b, PTG-07a | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill` |
+| P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03, PTG-06b, PTG-07a, PTG-08a/b | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill`; v4 + `getGroup` (nama grup untuk pesan, opsional) |
 | K1 | Kuliah (Jadwal / Tugas) | `(tabs)/kuliah` | KLH-01, KLH-02 | `listSchedules`, `listTasks`, `updateTask` (centang) |
 | K2 | Form jadwal (tambah/ubah) | `jadwal/baru`, `jadwal/[id]` | KLH-01 | `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule` |
 | K3 | Form tugas (tambah/ubah) | `tugas/baru`, `tugas/[id]` | KLH-02 | `listSchedules`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
-Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6. Iterasi PTG-07 juga **tidak menambah layar dan rute**: P5 mendapat mode salinan lewat param query (arsitektur K29), P6 mendapat satu tombol.
+Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6. Iterasi PTG-07 juga **tidak menambah layar dan rute**: P5 mendapat mode salinan lewat param query (arsitektur K29), P6 mendapat satu tombol. Iterasi PTG-08 juga **tidak menambah layar dan rute**: P6 mendapat satu baris ringkas + tombol di atas daftar peserta dan tombol kecil per baris; menu bagikan adalah layar sistem HP, bukan layar KosKita.
 
 ## 5. Pola state bersama
 
@@ -912,6 +952,97 @@ Aksi per peran (tombol hanya muncul jika boleh; aturan tetap diputuskan backend)
   - Ketuk: `router.push` ke P5 mode salinan (arsitektur K29). Tidak ada state loading di tombol, karena tidak memanggil API.
   - `accessibilityLabel` "Buat lagi tagihan Wifi November", `accessibilityHint` "Membuka form tagihan baru yang sudah terisi. Tagihan ini tidak berubah."
   - Saat layar P6 masih kerangka atau error, tombol tidak tampil.
+- **Ingatkan (v4, PTG-08a/b)**:
+
+  ```
+  Dilihat Raka (pembayar), tagihan open, 22 Des 2026
+  ┌────────────────────────────────┐
+  │ ‹ Kos Melati      Wifi Desember│
+  │                                │
+  │  Rp133.333                     │
+  │  bagi rata · Dibayar Raka ·    │
+  │  dibuat Raka                   │
+  │  1 dari 4 lunas  [Belum selesai] │
+  │┃ Jatuh tempo Jum, 25 Des 2026  │
+  │┃ [◔ Jatuh tempo 3 hari lagi]   │
+  │  ────────────────────────────  │
+  │  2 orang belum bayar           │  ← v4: label, inkMuted (dari remindableShares)
+  │  [ ↗ Ingatkan yang belum bayar ] │  ← 08a: secondary, lebar penuh, 48 dp
+  │                                │  ← jarak lg 16 ke peserta pertama
+  │  Nadia            Rp33.334     │
+  │  ○ Belum bayar                 │
+  │  [ ↗ Ingatkan ]   Tandai lunas │  ← 08b: secondary compact + aksi lama (text)
+  │  Kamu (pembayar)  Rp33.333     │
+  │  ✓ Lunas                       │  ← baris pembayar: tidak pernah ada Ingatkan
+  │  Budi             Rp33.333     │
+  │  ○ Belum bayar                 │
+  │  [ ↗ Ingatkan ]   Tandai lunas │
+  │  Sari             Rp33.333     │
+  │  ◷ Nunggu konfirmasi           │
+  │  [ Terima ]  [ Belum masuk ]   │  ← menunggu_konfirmasi: tanpa Ingatkan
+  │                                │
+  │  [ ↻ Buat lagi              ]  │  ← v3, tidak berubah
+  │  Salin ke tagihan baru. Yang   │
+  │  ini tidak berubah.            │
+  └────────────────────────────────┘
+
+  Menu bagikan bawaan HP (layar sistem, bukan KosKita)
+  ┌────────────────────────────────┐
+  │  Halo! Pengingat patungan      │
+  │  "Wifi Desember" di grup Kos   │
+  │  Melati:                       │
+  │  - Nadia: Rp33.334             │
+  │  - Budi: Rp33.333              │
+  │  Jatuh tempo 25 Des 2026 (3 hari lagi). │
+  │  Transfer ke Raka ya, lalu ketuk │
+  │  "Aku sudah transfer" di KosKita. │
+  │  Makasih!                      │
+  │  ──────────────────────────    │
+  │  (WhatsApp) (LINE) (Salin) …   │
+  └────────────────────────────────┘
+  ```
+
+  **Kapan tampil** (semuanya dari fungsi domain, layar tidak menghitung sendiri):
+
+  | Elemen | Tampil jika | Kalau tidak |
+  |---|---|---|
+  | Baris "N orang belum bayar" + tombol 08a | `canRemindBill(bill, myId)` | Baris dan tombol tidak ada, tanpa ruang kosong; daftar peserta langsung setelah garis pemisah (seperti v3) |
+  | Tombol 08b di satu baris | `canRemindShare(bill, share, myId)` | Baris tampil seperti v3 |
+  | Keduanya | Data P6 sudah termuat (bukan kerangka, bukan error 404/jaringan) | Tidak tampil |
+
+  Contoh siapa melihat apa:
+
+  | Saya | Tagihan | Yang terlihat |
+  |---|---|---|
+  | Raka (pembayar) | open, Nadia & Budi `belum_bayar` | Tombol 08a + tombol 08b di baris Nadia dan Budi |
+  | Raka (pembayar) | open, semua non-pembayar `menunggu_konfirmasi`/`lunas` | Tidak ada tombol Ingatkan; Terima/Belum masuk tetap |
+  | Raka (pembayar) | settled | Tidak ada tombol Ingatkan; Buat lagi tetap |
+  | Nadia (peserta) | apa pun | Tidak ada tombol Ingatkan (dia melihat "Aku sudah transfer" di barisnya) |
+  | Pembuat yang bukan pembayar (tagihan lain, misal dibuat Bima, dibayar Raka) | open | Bima tidak melihat tombol Ingatkan; Buat lagi tetap (pembuat) |
+
+  **Letak dan gaya:**
+  - Tombol 08a ada **di atas daftar peserta, di bawah garis pemisah**, didahului label pendek "N orang belum bayar" (`label`, `inkMuted`). Alasannya: tombol ini bertindak atas daftar di bawahnya, jadi letaknya seperti judul kolom; pembayar yang membuka tagihan open biasanya memang mau tahu siapa yang belum bayar lalu menagih. Tombol berada di luar baris peserta, jadi tidak bercampur dengan Terima/Belum masuk.
+  - `Button secondary` (garis `line`, teks `primary`), lebar penuh, tinggi 48 dp, ikon ↗ di kiri label. ↗ dipilih karena artinya "keluar ke aplikasi lain", beda dari ↻ Buat lagi. **Bukan primary**: tombol primary di P6 tetap milik aksi bagian (Aku sudah transfer, Terima).
+  - Tombol 08b: `Button secondary size="compact"`, label "Ingatkan" + ikon ↗, lebar mengikuti isi, tinggi 48 dp, padding horizontal `md 12`. Ditaruh di baris aksi yang sudah ada (`actions`), **sebelum** "Tandai lunas" (varian text). Jarak antar tombol `sm 8`, jadi dua target sentuh tidak menempel.
+  - Tidak ada stabilo, tanda margin, atau warna baru. Aturan satu sapuan stabilo per layar tetap: P6 tidak memakai stabilo.
+  - Skala huruf 200%: label 08a membungkus ke dua baris (tombol tumbuh tinggi, tidak terpotong); di baris peserta, "Tandai lunas" turun ke bawah "Ingatkan" lewat `flexWrap` yang sudah ada.
+
+  **State tombol:**
+
+  | State | Tampilan |
+  |---|---|
+  | Normal | Seperti di atas |
+  | Menu bagikan sedang terbuka | Tombol yang diketuk `disabled` sampai `Share.share` selesai (mencegah dua menu bertumpuk karena ketuk ganda). Tanpa teks kerja dan tanpa spinner, karena tidak ada yang dimuat |
+  | Nama grup belum termuat / `getGroup` gagal | Tombol tetap aktif seperti biasa, tanpa indikator; pesan dibuat tanpa " di grup …" (arsitektur K41) |
+  | Ditutup tanpa memilih (`dismissedAction`) | Tidak ada apa-apa |
+  | Gagal dibuka (`Share.share` melempar error) | Toast "Menu bagikan tidak bisa dibuka" (pola toast bagian 5, live region) |
+  | Mutasi bagian sedang berjalan di baris itu (Terima/Tandai lunas) | Tombol Ingatkan di baris itu ikut `disabled`, supaya tidak menagih bagian yang statusnya sedang berubah |
+  | Setelah kembali dari aplikasi tujuan | Tidak ada toast, tidak ada perubahan; data diperbarui oleh `refetchOnFocus` seperti biasa |
+
+  **Pembaca layar:**
+  - 08a: `accessibilityLabel` "Ingatkan yang belum bayar, 2 orang", `accessibilityHint` "Membuka menu bagikan HP berisi pesan tagih. Tidak ada yang terkirim otomatis." Label "2 orang belum bayar" di atasnya `importantForAccessibility="no"` karena sudah tercakup di label tombol.
+  - 08b: `accessibilityLabel` "Ingatkan Nadia, bagian 33 ribu 334 rupiah" (nominal dari `rupiahSpeech` yang sudah ada), `accessibilityHint` "Membuka menu bagikan HP berisi pesan untuk Nadia."
+  - Urutan fokus: kepala tagihan → baris tenggat → tombol 08a → tiap peserta (info lalu tombolnya) → Buat lagi → Hapus.
 
 ### K1 · Kuliah (Jadwal / Tugas)
 
@@ -1014,7 +1145,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `ScreenHeader` | Judul `title`, aksi kiri (Kembali/Batal) dan kanan | Semua |
 | `HighlightAmount` | Angka `amountXL` + sapuan stabilo; prop `animateFrom` | B1, D1, D3, D4, P4 |
 | `Amount` | Format `Rp1.500.000` dengan tanda opsional `+`/`−`, tabular; varian ukuran `L`/`body` | Banyak |
-| `Button` | `primary`, `secondary` (garis `line`), `text`, `danger-text`; state `loading` dengan teks kerja. v3: prop `icon` opsional di kiri label (dipakai ↻ Buat lagi), `accessibilityHint` | Semua |
+| `Button` | `primary`, `secondary` (garis `line`), `text`, `danger-text`; state `loading` dengan teks kerja. v3: prop `icon` opsional di kiri label (dipakai ↻ Buat lagi), `accessibilityHint`. v4: prop `size` `full` (bawaan) / `compact` (lebar mengikuti isi, padding horizontal 12, tinggi tetap 48 dp; dipakai ↗ Ingatkan per baris) | Semua |
 | `CopyRibbon` (v3) | Ikon ↻ + "Disalin dari {judul}", `caption` `inkMuted`, garis kiri putus-putus 2 dp `line`; varian `loading` (kerangka judul). Tidak bisa diketuk | P5 salinan |
 | `NoteLine` (v3) | Ikon ⓘ + satu kalimat `label` `inkMuted`, tanpa latar; untuk keterangan netral yang bukan error | P5 salinan |
 | `Fab` | Tombol mengambang berlabel teks ("+ Pengeluaran"), bukan ikon saja | B1, D1, P4, K1 |
@@ -1054,6 +1185,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 10. **Mode gelap** mengikuti sistem dengan token terpisah yang juga lolos kontras.
 11. **Tenggat (v2)**: status tenggat selalu berupa kata + ikon bentuk berbeda (▭ / ◔ / !), tanda margin hanya penegas (`importantForAccessibility="no"`). Label tenggat digabung ke `accessibilityLabel` baris, bukan elemen fokus terpisah. Picker tanggal opsional bisa dikosongkan lewat tombol berlabel, tidak hanya gestur.
 12. **Buat lagi (v3)**: tombol punya label berisi judul tagihan dan hint akibatnya. Di form salinan, fokus pembaca layar mulai di `CopyRibbon`, keyboard tidak terbuka otomatis, dan setiap isian yang diubah aplikasi (judul, pembayar, tenggat) punya teks bantu yang terlihat dan ikut dibacakan sebagai bagian label field (WCAG 3.3.2), jadi perubahan tidak terjadi diam-diam. Catatan peserta keluar berupa teks biasa, bukan warna saja.
+13. **Ingatkan (v4)**: tombol 08a menyebut jumlah orang di labelnya, tombol 08b menyebut nama dan nominal, jadi tombol "Ingatkan" yang berulang di beberapa baris tetap bisa dibedakan saat dibaca berurutan (WCAG 2.4.6, 2.5.3: label yang terlihat "Ingatkan" ada di awal label aksesibel). Hint menjelaskan bahwa aplikasi lain akan terbuka dan tidak ada yang terkirim otomatis (WCAG 3.2.2, tidak ada perubahan konteks tanpa diberi tahu). Target sentuh 48 dp, jarak ke tombol sebelahnya 8 dp.
 
 ## 9. Teks antarmuka
 
@@ -1150,6 +1282,48 @@ Dibuat hanya oleh `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`. Mobile t
 - Kata tetap: **Buat lagi** (bukan "Duplikat", "Salin tagihan", atau "Ulangi"). "Duplikat" terdengar seperti kesalahan data; "Buat lagi" menjelaskan niatnya: tagihan bulan depan.
 - `{n}` di helper tenggat memakai `today` yang sama dengan picker (arsitektur K32), sama seperti helper "N hari lagi" P5 v2.
 
+### 9.6 Teks pesan tagih (v4, PTG-08)
+
+**Teks di layar P6:**
+
+| Tempat | Teks |
+|---|---|
+| Label di atas tombol 08a | {N} orang belum bayar |
+| Tombol 08a | Ingatkan yang belum bayar |
+| Label pembaca layar 08a | Ingatkan yang belum bayar, {N} orang |
+| Hint 08a | Membuka menu bagikan HP berisi pesan tagih. Tidak ada yang terkirim otomatis. |
+| Tombol 08b | Ingatkan |
+| Label pembaca layar 08b | Ingatkan {nama}, bagian {nominal dibacakan} |
+| Hint 08b | Membuka menu bagikan HP berisi pesan untuk {nama}. |
+| Toast gagal | Menu bagikan tidak bisa dibuka |
+| Ditutup tanpa memilih / setelah kirim | (tidak ada teks) |
+
+`{N}` = jumlah `remindableShares`; `{N}` selalu ≥ 1 karena label hanya tampil jika `canRemindBill`. Bahasa Indonesia tidak butuh bentuk jamak, jadi "1 orang belum bayar" tetap benar.
+
+**Teks pesan (isi `Share.share`)** mengikuti 01-produk 14.5 PTG-08c dan arsitektur 12.4 kata per kata, **kecuali kalimat penutup**:
+
+| | Teks |
+|---|---|
+| Di 01-produk / arsitektur | `Transfer ke <payer.name> ya, lalu tandai "Sudah bayar" di KosKita. Makasih!` |
+| **Keputusan desain (dipakai)** | `Transfer ke <payer.name> ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!` |
+
+Alasan: di aplikasi tidak ada tombol atau label "Sudah bayar". Tombol yang dicari Nadia di barisnya bernama **Aku sudah transfer** (kosakata tetap 9.1, kode `bill-detail-screen.tsx`). Pesan yang menyebut label lain membuat penerima mencari tombol yang tidak ada. "Ketuk" juga lebih jelas daripada "tandai" untuk sebuah tombol. Yang lain (pembuka, rincian `- <nama>: <rupiah>`, baris tenggat, tanpa emoji/tautan/rekening) tidak berubah.
+
+Contoh lengkap untuk semua kasus tenggat (`dueDate` 2026-12-25, nominal dan nama dari wireframe P6 v4):
+
+| `dueStatus` / `daysLeft` | Baris tenggat di pesan |
+|---|---|
+| `none` | (baris tidak ada) |
+| `upcoming` / 10 | Jatuh tempo 25 Des 2026. |
+| `due_soon` / 3 | Jatuh tempo 25 Des 2026 (3 hari lagi). |
+| `due_soon` / 1 | Jatuh tempo 25 Des 2026 (besok). |
+| `due_soon` / 0 | Jatuh tempo 25 Des 2026 (hari ini). |
+| `overdue` / −2 | Sudah lewat tempo 2 hari (jatuh tempo 25 Des 2026). |
+
+- Tanggal di pesan **selalu dengan tahun** dan tanpa nama hari ("25 Des 2026"), beda dengan kepala P6 ("Jum, 25 Des 2026") dan lencana ("Jatuh tempo 3 hari lagi"). Pesan dibaca di luar aplikasi, kadang berhari-hari kemudian, jadi tanggal mutlak lebih aman daripada nama hari (arsitektur K39).
+- Kata "Sudah lewat tempo" di pesan sengaja lebih lengkap dari lencana "Lewat tempo" di aplikasi, karena pesan dibaca tanpa warna dan ikon. Kata dasarnya tetap sama (**tempo**, bukan "terlambat"), sesuai 9.4.
+- Pesan dua bentuk (semua / satu orang) memakai sapaan "Halo!" / "Halo {nama}!", nada santai dan sopan sesuai T19; tidak ada kata "segera" atau "wajib".
+
 ## 10. Asumsi dan catatan untuk peran lain
 
 ### Asumsi desain
@@ -1236,3 +1410,37 @@ Ringkasan letak perubahan desain untuk PTG-07a/b/c dari [`01-produk.md`](01-prod
 - **Gilang (QA), skenario UI:** tombol hanya untuk pembuat/pembayar (cek dengan akun Nadia); tombol tampil di tagihan `settled`; kerangka saat memuat; layar gagal salin untuk tagihan terhapus dan `dariTagihan` grup lain (tanpa form); NoteLine "1 peserta lama…" pada rata dan manual; helper pembayar saat pembayar lama keluar; helper "Tanggal terakhir Februari…"; tombol simpan tertahan saat sisa peserta < 2; Buat lagi → Buat tagihan = 2 ketukan; pembaca layar mendarat di pita salinan; skala huruf 200% (pita salinan membungkus, tidak terpotong selain judul satu baris).
 - **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak. Semua elemen layar bisa diisi dari `Bill` + `GroupDetail.members`.
 - **Hendra (Keamanan):** tombol disembunyikan per peran hanya untuk kerapian layar; `createBill` tetap terbuka untuk anggota mana pun sesuai kontrak, dan otorisasi tetap di backend.
+
+## 13. Iterasi 2026-12-08: Pesan tagih siap kirim (PTG-08)
+
+Ringkasan letak perubahan desain untuk PTG-08a/b/c dari [`01-produk.md`](01-produk.md) bagian 14 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 12. Kontrak 1.2.0 tidak berubah.
+
+| Fitur | Layar | Bagian dokumen ini | Sumber data |
+|---|---|---|---|
+| PTG-08a Ingatkan semua | P6 | 3.7, P6 "Ingatkan", 9.6 | `canRemindBill`, `remindableShares`, `buildRemindAllMessage` |
+| PTG-08b Ingatkan satu orang | P6 (baris peserta) | 3.7, P6 "Ingatkan", 9.6 | `canRemindShare`, `buildRemindOneMessage` |
+| PTG-08c Isi pesan | Menu bagikan HP | 9.6 | `Bill` + `GroupDetail.name` (opsional), formatter disuntik (K38) |
+
+### 13.1 Keputusan desain dan alasannya
+
+1. **Tombol 08a di atas daftar peserta, bukan di bawah atau di header.** Di header akan bersaing dengan judul dan baris tenggat; di bawah (dekat Buat lagi) akan tertimbun saat peserta banyak (sampai 20 orang). Di atas daftar, tombol berbicara tentang daftar di bawahnya, dan baris "N orang belum bayar" sekalian memberi jawaban cepat sebelum menggulir.
+2. **Secondary, bukan primary.** Tombol primary di P6 tetap untuk aksi yang mengubah status bagian. Menagih tidak mengubah apa pun, jadi bobot visualnya lebih ringan (catatan Rina 14.6: tidak bersaing dengan Konfirmasi/Tolak).
+3. **Ikon ↗, bukan ikon WhatsApp.** Aplikasi tidak tahu tujuan kirim, dan logo merek pihak ketiga tidak dipakai. ↗ jujur: "ini membuka sesuatu di luar KosKita".
+4. **Tidak ada toast "terkirim".** Aplikasi tidak bisa tahu pesan benar terkirim. Lebih baik diam daripada klaim yang salah (kejujuran sama seperti prinsip "aplikasi tidak memindahkan uang").
+5. **Kalimat penutup pesan memakai label tombol yang sebenarnya** ("Aku sudah transfer"), supaya penerima langsung menemukan tombolnya. Ini satu-satunya beda dari teks produk/arsitektur; lihat 9.6.
+6. **Tanpa token, warna, atau komponen baru.** Hanya prop `size="compact"` di `Button`. Tema meja belajar tetap: menagih sopan itu seperti menyelipkan catatan kecil, bukan alarm merah.
+
+### 13.2 Asumsi
+
+1. Label "N orang belum bayar" boleh dihitung di layar dari panjang `remindableShares` (fungsi domain), karena itu jumlah baris, bukan hitungan uang atau tenggat.
+2. Tombol Ingatkan di baris yang sedang dimutasi ikut nonaktif; ini kerapian, bukan aturan bisnis.
+3. Saat menu bagikan terbuka, tombol lain di P6 tidak dikunci (menu sistem sudah menutupi layar).
+4. Tidak ada tombol "lihat pratinjau pesan" di dalam aplikasi; pratinjau sudah ada di menu bagikan dan aplikasi tujuan, dan pengguna bisa menyunting di sana.
+5. Tanggal contoh 22 Des 2026 dan hari "Jum" untuk 25 Des 2026 sudah dicek ke kalender (8 Des 2026 = Selasa).
+
+### 13.3 Catatan untuk peran lain
+
+- **Dimas (Mobile):** pakai teks 9.6. Kalimat penutup pesan memakai `lalu ketuk "Aku sudah transfer" di KosKita` (bukan "tandai "Sudah bayar""); sesuaikan string di `remind-bill.ts` dan tesnya. Tombol 08a ditaruh setelah `SectionDivider` dan sebelum `bill.shares.map`; tombol 08b masuk ke `styles.actions` sebelum "Tandai lunas". Tambah `size="compact"` di `Button`. Bungkus `Share.share` dengan `try/catch` dan simpan flag lokal `sharing` untuk menonaktifkan tombol yang sedang dipakai. Jangan tambah toast sukses. Jangan invalidasi query.
+- **Rina (PM) dan Bagus (Arsitek), bukan pemblokir:** mohon samakan contoh pesan di 01-produk 14.5 dan arsitektur 12.4 ke kalimat penutup di 9.6 pada kesempatan berikutnya. Alasannya ada di 9.6: tombol "Sudah bayar" tidak ada di aplikasi. Tidak ada celah kontrak untuk desain ini.
+- **Gilang (QA), skenario UI:** akun Nadia (peserta) dan Bima (pembuat, bukan pembayar) tidak melihat tombol Ingatkan; tagihan settled tanpa tombol; campuran status → hanya baris `belum_bayar` yang punya Ingatkan dan label "2 orang belum bayar" benar; ketuk ganda cepat tidak membuka dua menu; tutup menu tanpa memilih → tidak ada toast; mode pesawat dengan `getGroup` gagal → pesan tanpa " di grup …"; setelah Nadia menandai transfer lalu P6 dibuka ulang → tombol di barisnya hilang; skala huruf 200% (label 08a membungkus, "Tandai lunas" turun ke baris berikut); pembaca layar membacakan nama dan nominal di tiap "Ingatkan"; mode gelap.
+- **Hendra (Keamanan):** pesan hanya berisi judul, nama grup, nama peserta, nominal, tanggal, dan nama pembayar (K43). Menyembunyikan tombol per peran hanya kerapian; tidak ada permukaan API baru.
