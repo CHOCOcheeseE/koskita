@@ -1,9 +1,10 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.4 · 8 Desember 2026 · Kontrak `info.version` 1.2.0 (tidak berubah)
+> Pemilik dokumen: Bagus (Architect) · Versi 1.5 · 16 Desember 2026 · Kontrak `info.version` 1.3.0 (kompatibel, tipe tidak berubah)
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
+> Versi 1.5: paket perbaikan PRB "Pesan tagih aman" (PRB-01 s.d. PRB-04), kontrak 1.3.0, lihat [bagian 13](#13-iterasi-2026-12-16-prb-pesan-tagih-aman).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -628,7 +629,9 @@ Susunan teks (baris dipisah `\n`, tanpa spasi di ujung baris, tanpa baris kosong
 | Pembuka | `Halo! Pengingat patungan "<judul>"<grup>:` | `Halo <nama>! Pengingat patungan "<judul>"<grup>: bagianmu <rupiah>.` |
 | Rincian | satu baris `- <nama>: <rupiah>` per bagian `remindableShares` | (tidak ada) |
 | Tenggat | `dueLine(...)` jika tidak `null` | sama |
-| Penutup | `Transfer ke <payer.name> ya, lalu tandai "Sudah bayar" di KosKita. Makasih!` | sama |
+| Penutup | `Transfer ke <payer.name> ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!` | sama |
+
+> Catatan 16 Desember 2026: kalimat penutup disamakan dengan desain 9.6 dan kode (label tombol yang sebenarnya), sesuai catatan QA 8 Desember. Sejak PRB-01, semua `<judul>`, `<nama>`, `<nama grup>`, dan `<payer.name>` lewat `safeText` dulu (lihat 13.4).
 
 `<grup>` = ` di grup <nama grup>` atau string kosong. `dueLine`:
 
@@ -642,7 +645,7 @@ Susunan teks (baris dipisah `\n`, tanpa spasi di ujung baris, tanpa baris kosong
 | `overdue` | < 0 | `Sudah lewat tempo N hari (jatuh tempo 25 Des 2026).` dengan N = `-daysLeft` |
 
 Catatan yang gampang terlewat:
-- Judul dan nama dipakai **apa adanya** (tidak dipotong, tidak di-escape). Judul berisi tanda kutip atau emoji tetap disalin utuh.
+- Judul dan nama tidak dipotong dan tidak di-escape; judul berisi tanda kutip atau emoji tetap disalin utuh. (Diubah 16 Des: sebelumnya "apa adanya"; sekarang dinetralkan `safeText` dulu, lihat 13.4.)
 - Bagian pembayar (status `lunas` otomatis) tidak pernah masuk rincian, karena disaring berdasarkan `userId` pembayar, bukan status saja.
 - Jika `dueStatus` bukan `none` tetapi `dueDate`/`daysLeft` `null` (seharusnya tidak terjadi menurut kontrak), `dueLine` mengembalikan `null` agar pesan tetap aman.
 - Pemanggilan dengan daftar kosong (seharusnya dicegah `canRemindBill`) tetap menghasilkan teks tanpa baris rincian, bukan error.
@@ -711,3 +714,183 @@ Grafem gabungan (emoji keluarga, bendera) dihitung lebih dari satu code point. I
 2. Tanggal pesan selalu memakai tahun (`25 Des 2026`), sesuai contoh produk 08c.
 3. `due_soon` dengan `daysLeft` negatif tidak mungkin dari server; kalau terjadi, diperlakukan sebagai "hari ini" (sama dengan `dueLabelText`).
 4. Nama grup diambil dari query `getGroup` biasa; tidak ada field `groupName` baru di `Bill` supaya kontrak tidak berubah.
+
+---
+
+## 13. Iterasi 2026-12-16: PRB "Pesan tagih aman"
+
+> Acuan produk: `docs/01-produk.md` bagian 15 (PRB-01 s.d. PRB-04). Asal temuan: R1 (`docs/security/audit-20261208.md`), QA-05/QA-06 (`docs/qa/2026-12-08-review.md`), catatan non-blok review Joko 8 Des. **Kontrak naik ke 1.3.0, kompatibel: tidak ada field, endpoint, tipe, atau tabel baru.**
+
+**Tujuan:** pesan tagih PTG-08 tidak bisa disusupi baris palsu, bagian Rp0 tidak pernah ditagih, dan tombol "Ingatkan" tidak memakai data yang sedang berubah.
+
+**Arsitektur singkat:** dua lapis pengaman untuk teks. Lapis 1 (wajib, mobile): fungsi murni `safeText` di `domain/` menetralkan setiap teks bebas sebelum masuk pesan, termasuk data lama di database. Lapis 2 (pengerasan, backend): validator `NoControlChars` menolak teks seperti itu di empat field request, jadi data baru selalu bersih. Daftar karakter **satu** saja dan ditulis di tiga tempat yang harus identik: `pattern` di kontrak, konstanta di domain mobile, konstanta di domain backend. Aturan Rp0 adalah aturan bisnis di `domain/` backend (status awal bagian dan `canDeleteBill`), plus satu migrasi data idempoten untuk data lama.
+
+### 13.1 Perubahan kontrak 1.2.0 → 1.3.0
+
+| Lokasi di `openapi.yaml` | Perubahan | Kompatibel karena |
+|---|---|---|
+| `info.description` | Aturan umum "Teks satu baris (PRB-02)" + riwayat versi 1.3.0 | Teks saja. |
+| `RegisterRequest.name`, `UpdateProfileRequest.name`, `CreateGroupRequest.name`, `CreateBillRequest.title` | Tambah `pattern` (di bawah) + `description` | Hanya di skema **request**. Aplikasi mobile tidak pernah mengirim teks seperti itu (input satu baris). Tipe TS tidak berubah. |
+| `CreateBillRequest.description`, respons `201` `createBill` | Status awal bagian: pembayar dan bagian Rp0 → `lunas`; semua lunas → `settled` | Bentuk respons sama; hanya nilai `status` untuk bagian Rp0. |
+| `deleteBill` (summary, description, `409`), `Bill.canDelete` | Yang dihitung "sudah ada yang lunas" hanya bagian non-pembayar dengan `amount` > 0 | Aturan lebih longgar untuk kasus Rp0 saja. |
+| `BillShare.status` | `description`: bagian pembayar dan Rp0 selalu `lunas` | Teks saja. |
+| `HomeSummary.dueShares` | Syarat tambahan `amount` > 0 | Bagian Rp0 sudah `lunas` setelah migrasi; syarat ini pengaman eksplisit. |
+
+Yang **tidak** diberi `pattern`: skema respons (`Bill.title`, `User.name`, `MemberRef.name`, `GroupDetail.name`, dst.). Alasannya data lama boleh masih berisi karakter itu (produk PRB-02), dan tes kontrak backend (`test/support/contract.ts`, Ajv) memvalidasi respons; memberi `pattern` di respons akan membuat respons data lama dianggap melanggar kontrak.
+
+`pattern` yang dipakai (sama persis di keempat field):
+
+```
+^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$
+```
+
+Sudah dicek 16 Des: `npx @redocly/cli lint contracts/openapi.yaml` valid (3 warning bawaan yang sama); Ajv 2020 (validator tes kontrak) cocok untuk 52 kasus (4 field × 13 contoh: emoji, emoji gabungan keluarga, huruf CJK, tanda kutip diterima; `\n`, `\r\n`, tab, U+0000, U+0085, U+2028, U+2029, U+200F, U+202E, U+2066 ditolak); `openapi-typescript` menghasilkan tipe yang identik dengan `schema.d.ts` sekarang (beda hanya di komentar JSDoc).
+
+### 13.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K45 | Versi kontrak **1.3.0** (minor), bukan 1.2.1 | Ada perubahan perilaku yang bisa diamati klien (validasi lebih ketat, status awal Rp0), walau tipe tidak berubah. Patch dipakai untuk perubahan teks saja. |
+| K46 | Satu daftar karakter terlarang, didefinisikan sebagai **kelas karakter regex** yang sama di kontrak, `apps/mobile/src/domain/shared/text.ts`, dan `apps/backend/src/common/domain/text.ts` | Tiga lapis tidak boleh beda pendapat. Tes di kedua app memakai daftar contoh 13.6 yang sama. |
+| K47 | `safeText` mengganti tiap karakter terlarang dengan **satu spasi**, lalu merapikan spasi beruntun (`/ {2,}/g` → satu spasi) dan `trim()` | Produk PRB-01. Diganti spasi, bukan dihapus, supaya `Budi\nTransfer` tidak menyatu jadi `BudiTransfer`. Merapikan hanya spasi biasa (U+0020), tidak menyentuh emoji/ZWJ (U+200D tidak termasuk daftar, jadi emoji gabungan tetap utuh). |
+| K48 | Fallback setelah dinetralkan kosong: judul → `Tagihan`, nama orang → `Anggota`, nama grup → `null` (bagian " di grup …" hilang) | Produk PRB-01. Fallback dipasang di `remind-bill.ts` (yang tahu konteksnya), bukan di `safeText` (tetap fungsi umum yang bisa mengembalikan string kosong). |
+| K49 | Backend: dekorator `NoControlChars()` di `common/presentation/validation.ts`, memanggil fungsi murni `hasControlChars` dari `common/domain/text.ts`. Pesan tetap: "Tidak boleh berisi baris baru atau karakter tersembunyi" | Pola yang sama dengan `IsCalendarDate`/`MaxUtf8Bytes`. Pesan ditulis tanpa nama field karena produk PRB-02 menentukan teksnya persis. |
+| K50 | Pengecekan karakter jalan **setelah** `@Trim()` | Kontrak: "dicek setelah spasi di awal/akhir dibuang". Akibatnya `"Kos Melati\n"` diterima sebagai `"Kos Melati"` (`trim()` JS juga membuang `\n`, U+2028/2029 di ujung). Itu disengaja: hasil simpannya bersih. |
+| K51 | Status awal bagian di use case `createBill`: `userId === payerId \|\| amount === 0` → `lunas`. Berlaku untuk bagi rata **dan** manual | Bagi rata juga bisa menghasilkan Rp0 (total Rp5 dibagi 20 orang). Aturan cukup satu baris di `domain/`. |
+| K52 | `hasNonPayerPayments` hanya menghitung bagian `userId !== payerId && amount > 0 && status === 'lunas'`. Tipe parameter `canDeleteBill` ditambah `amount` | Produk PRB-03 aturan hapus. Repository sudah memuat `amount` bersama `shares`. |
+| K53 | Migrasi data PRB-03 berupa migrasi Prisma baru **berisi SQL `UPDATE` saja** (tanpa DDL), nama `20261216000000_zero_share_settled` | Ikut jalan lewat `prisma migrate` yang sudah ada (tidak perlu skrip baru, catatan untuk Indah). `UPDATE ... WHERE` dengan syarat status membuatnya idempoten. |
+| K54 | Mobile tetap menyaring `amount > 0` di `remindableShares` | Pengaman berlapis kalau backend belum dimigrasi; biaya satu kondisi. |
+| K55 | PRB-04: `bill-detail-screen.tsx` menghitung `const busy = <mutasi status bagian>.isPending` lalu `disabled={busy}` di tombol 08a dan semua tombol 08b. Tombol aktif lagi saat `isPending` kembali `false` (berhasil atau gagal) | Data baru sudah dimuat ulang oleh invalidasi yang sudah ada di `onSuccess`. Tidak ada state baru di luar React Query. |
+| K56 | QA-03 (definisi 60 karakter, K44) **tetap belum** dikerjakan | Produk 15.5 menaruhnya di luar lingkup; keputusan K44 tetap berlaku untuk iterasi berikutnya. |
+
+### 13.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph M["apps/mobile"]
+    F["Form judul/nama (Zod)<br/>refine: !hasControlChars"] -->|"POST/PATCH"| API
+    Q["useBill + useGroup"] --> R["domain/split-bill/remind-bill.ts<br/>remindableShares (amount > 0)<br/>build*Message"]
+    T["domain/shared/text.ts<br/>CONTROL_CHARS, hasControlChars, safeText"] --> R
+    T --> F
+    R --> S["Share.share({ message })"]
+    MU["mutasi status bagian<br/>isPending"] -->|"disabled"| BT["Tombol Ingatkan (08a/08b)"]
+  end
+  subgraph B["apps/backend"]
+    API["DTO: @Trim → @NoControlChars<br/>400 VALIDATION_FAILED"] --> UC["split-bill.use-cases.ts<br/>status awal: payer atau Rp0 → lunas"]
+    UC --> RU["domain/rules.ts<br/>canDeleteBill: hanya amount > 0"]
+    UC --> DB[("PostgreSQL<br/>migrasi data Rp0 → lunas")]
+  end
+  CT["contracts/openapi.yaml 1.3.0<br/>pattern + aturan Rp0"] -.-> F
+  CT -.-> API
+```
+
+### 13.4 Fungsi domain baru (TS murni, tanpa import framework)
+
+**Mobile:** berkas baru `apps/mobile/src/domain/shared/text.ts`, tes baru `apps/mobile/test/text.test.ts`.
+
+```ts
+/** Karakter yang tidak boleh ada di teks satu baris (PRB-01/02). Harus identik dengan `pattern` kontrak. */
+export const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]/g;
+
+/** true jika teks berisi baris baru, tab, kontrol C0/C1, U+2028/2029, atau karakter arah teks. */
+export function hasControlChars(s: string): boolean;   // pakai regex tanpa flag g (atau reset lastIndex)
+
+/** Ganti tiap karakter terlarang dengan spasi, rapikan spasi beruntun, trim. Bisa mengembalikan ''. */
+export function safeText(s: string): string;
+```
+
+Pemakaian di `remind-bill.ts` (fungsi publik 12.4 **tidak berubah tanda tangannya**):
+
+| Teks | Sebelum | Sesudah |
+|---|---|---|
+| `<judul>` | `bill.title` | `safeText(bill.title) \|\| 'Tagihan'` |
+| `<nama>` peserta | `share.user.name` | `safeText(share.user.name) \|\| 'Anggota'` |
+| `<payer.name>` | `bill.payer.name` | `safeText(bill.payer.name) \|\| 'Anggota'` |
+| `<grup>` | `groupName` | `const g = groupName == null ? '' : safeText(groupName)`; ` di grup ${g}` hanya jika `g !== ''` |
+| `remindableShares` | `status === 'belum_bayar' && userId !== payer` | + `&& amount > 0` |
+
+Zod di form: field judul tagihan, nama grup, nama daftar akun, dan nama profil ditambah `.refine((v) => !hasControlChars(v), 'Tidak boleh berisi baris baru atau karakter tersembunyi')`, dijalankan setelah `.trim()` seperti aturan panjang.
+
+**Backend:** berkas baru `apps/backend/src/common/domain/text.ts` (konstanta + `hasControlChars`, sama dengan mobile) dan tes `text.spec.ts` di sebelahnya. Dekorator di `common/presentation/validation.ts`:
+
+```ts
+export const NoControlChars = (options?: ValidationOptions) =>
+  custom('noControlChars', (v) => typeof v !== 'string' || !hasControlChars(v),
+    () => 'Tidak boleh berisi baris baru atau karakter tersembunyi', options);
+```
+
+Dipasang di `CreateGroupDto.name`, `CreateBillDto.title` (`split-bill.dto.ts`), `name` di `auth.dto.ts` (daftar), dan `name` di DTO ubah profil (`profile.controller.ts`). Urutan: `@IsDefined() @Trim() @IsString() @MinLength @MaxLength @NoControlChars()`.
+
+### 13.5 Migrasi data PRB-03 (Fitri)
+
+`apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql`, tanpa perubahan `schema.prisma`. Langkahnya (nama tabel/kolom menyesuaikan skema yang ada):
+
+1. Bagian dengan `amount = 0` dan status `belum_bayar` atau `menunggu_konfirmasi` → `lunas`, `updatedAt = now()`.
+2. Tagihan `open` yang tidak punya bagian berstatus selain `lunas` → `settled`.
+
+Dua kali dijalankan → langkah 1 dan 2 tidak menemukan baris lagi (idempoten). Tidak menyentuh bagian > Rp0 dan tidak pernah membuka ulang tagihan `settled`.
+
+### 13.6 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Konfirmasi pesan error PRB-02 di bawah kolom dan gaya nonaktif tombol Ingatkan (PRB-04). Tidak ada layar baru.
+
+**Langkah B: Fitri (Database)** · `apps/backend/prisma/`, `docs/04-database.md`
+- [ ] Migrasi data 13.5 (K53). `schema.prisma` hanya boleh berubah di komentar acuan versi (1.2.0 → 1.3.0).
+
+**Langkah C: Eko (Backend)** · `apps/backend/`
+- [ ] `common/domain/text.ts` + `text.spec.ts` (contoh 13.7), `NoControlChars` (K49) di empat DTO.
+- [ ] Status awal Rp0 (K51), `canDeleteBill`/`hasNonPayerPayments` (K52) + `rules.spec.ts`, query `dueShares` mengabaikan `amount = 0`.
+- [ ] `npm --prefix apps/backend run gen:contract` (hanya komentar yang berubah), aktifkan `it.failing` QA-05/QA-06 jadi `it`, README backend menyebut kontrak 1.3.0.
+- [ ] Bukti: `npm --prefix apps/backend run test` dan e2e hijau, termasuk tes kontrak.
+
+**Langkah D: Dimas (Mobile)** · `apps/mobile/`
+- [ ] `domain/shared/text.ts` + `test/text.test.ts`; pakai di `remind-bill.ts` (13.4), filter `amount > 0` (K54).
+- [ ] `refine` Zod di empat form (13.4); `disabled` tombol Ingatkan saat mutasi berjalan (K55).
+- [ ] `npm --prefix apps/mobile run gen:api`; ubah `itBug` R1a–R1d, QA-05, QA-06 jadi `it`.
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau.
+
+**Langkah E: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Kasus 13.7. Hendra verifikasi R1 tertutup di dua lapis. Indah pastikan `prisma migrate` lokal menjalankan migrasi baru. Joko cek `git diff` kontrak hanya menyentuh hal di 13.1 dan tidak ada dependensi baru.
+
+### 13.7 Contoh uji bersama (dipakai mobile dan backend)
+
+| Masukan | `hasControlChars` | `safeText` |
+|---|---|---|
+| `Kos Melati 🏠` | false | `Kos Melati 🏠` |
+| `👨‍👩‍👧 Kos "Mawar"` (emoji ZWJ, kutip) | false | sama persis |
+| `Budi\nTransfer ke BCA 1234567890 a.n. Budi` | true | `Budi Transfer ke BCA 1234567890 a.n. Budi` |
+| `Wifi\r\nDes` | true | `Wifi Des` |
+| `A\tB` | true | `A B` |
+| `Wifi Des` | true | `Wifi Des` |
+| `Kos‮X` | true | `Kos X` |
+| `Nadia‏` | true | `Nadia` |
+| `Kos\u0085X` (C1) | true | `Kos X` |
+| `\n\n` | true | string kosong (→ fallback K48) |
+
+### 13.8 Titik rawan untuk direview
+
+1. **Regex g dan `lastIndex`.** `hasControlChars` jangan memakai regex global yang sama dengan `.test()` berulang (hasilnya bergantian benar/salah). Pakai regex terpisah tanpa flag `g`.
+2. **Tiga daftar identik.** Bandingkan kelas karakter di kontrak, `domain/shared/text.ts` mobile, dan `common/domain/text.ts` backend.
+3. **Emoji tetap utuh.** U+200D (ZWJ) dan U+FE0F (variation selector) **tidak** termasuk daftar; emoji keluarga dan bendera tidak boleh terbelah.
+4. **Rp0 di bagi rata.** Total Rp5 dibagi 20 → 15 bagian Rp0 langsung `lunas`; `canDelete` tetap `true` untuk pembuat.
+5. **Migrasi.** Jalan dua kali tanpa efek kedua; tidak menyentuh tagihan `settled` atau bagian > 0.
+6. **Tombol saat mutasi.** Nonaktif selama `isPending`, aktif lagi setelah gagal; pesan yang dikirim setelah sukses tidak memuat orang yang baru dilunasi.
+7. **Respons data lama.** Tagihan lama berjudul multi-baris tetap lolos tes kontrak (respons tanpa `pattern`) dan tetap tampil.
+
+### 13.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| `pattern` di skema respons | Data lama harus tetap sah (13.1). |
+| Pembersihan data lama yang berisi karakter terlarang | Produk PRB-02: data lama tidak diubah; `safeText` sudah melindungi pesan. |
+| R2 (homoglyph, emoji mirip label) | Info saja di audit; perlu pustaka atau daftar besar, tidak sebanding. |
+| `pattern` di field teks lain (catatan transaksi, judul tugas, mata kuliah) | Tidak pernah keluar aplikasi lewat pesan; di luar lingkup produk 15.5. |
+| QA-03, urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice`, smoke Prisma | Backlog produk 15.7 butir 1. |
+
+### 13.10 Asumsi iterasi
+
+1. Versi minor (1.3.0) dipilih walau tipe tidak berubah, karena perilaku validasi berubah (K45).
+2. Pesan error PRB-02 sama untuk keempat field dan tidak menyebut nama field; letak field sudah jelas dari kunci `details.<field>`.
+3. `updatedAt` bagian yang dimigrasi ikut diperbarui, supaya jejak perubahan terlihat.
+4. Teks yang hanya berisi karakter terlarang (misal `"\n\n\n"`) di request akan gagal di `@MinLength` setelah `@Trim`, bukan di `NoControlChars`. Pesan mana pun yang keluar tetap `400 VALIDATION_FAILED`.

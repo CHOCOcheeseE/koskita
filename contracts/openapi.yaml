@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: KosKita API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Kontrak API KosKita, satu-satunya acuan untuk apps/mobile dan apps/backend.
 
@@ -17,8 +17,20 @@ info:
     - Semua error memakai bentuk `{ "error": { "code": "...", "message": "..." } }`.
       `message` berbahasa Indonesia dan boleh langsung ditampilkan ke pengguna.
     - 400 = bentuk/isi request tidak valid (validasi field). 422 = request valid tapi melanggar aturan bisnis.
+    - Teks satu baris (PRB-02): `CreateBillRequest.title`, `CreateGroupRequest.name`, `RegisterRequest.name`,
+      dan `UpdateProfileRequest.name` tidak boleh berisi baris baru, tab, U+2028/U+2029, karakter kontrol
+      C0 (U+0000–U+001F) dan C1 (U+007F–U+009F), atau karakter arah teks (U+200E, U+200F, U+202A–U+202E,
+      U+2066–U+2069). Dicek setelah spasi di awal/akhir dibuang. Pelanggaran → `400 VALIDATION_FAILED`
+      dengan `details.<field>` = "Tidak boleh berisi baris baru atau karakter tersembunyi".
+      Emoji dan huruf non-Latin tetap boleh. Aturan ini hanya untuk request; data lama di respons
+      (`Bill.title`, `User.name`, `MemberRef.name`, nama grup) bisa saja masih berisi karakter itu,
+      jadi klien yang menyalin teks ke luar aplikasi tetap wajib menetralkannya.
 
-    Riwayat versi (semua perubahan sejak 1.0.0 hanya penambahan, klien lama tetap jalan):
+    Riwayat versi (semua perubahan sejak 1.0.0 kompatibel, bentuk request/respons klien lama tetap jalan):
+    - 1.3.0 (16 Des 2026, paket perbaikan PRB "Pesan tagih aman"): tidak ada field, endpoint, atau tipe
+      yang berubah. Validasi teks satu baris (PRB-02, `pattern` di empat field request). Bagian Rp0 milik
+      peserta selain pembayar otomatis `lunas` saat tagihan dibuat dan tidak dihitung "sudah ada yang lunas"
+      di aturan hapus (PRB-03).
     - 1.2.0 (26 Nov 2026, PTG-06 tenggat bayar patungan): `CreateBillRequest.dueDate` (opsional),
       `Bill.dueDate`, `Bill.dueStatus`, `Bill.daysLeft`, skema `DueStatus` dan `DueShare`,
       `HomeSummary.dueShares`, serta respons `429` di `joinGroup` (perilaku lama, baru didokumentasikan).
@@ -643,7 +655,9 @@ paths:
               $ref: '#/components/schemas/CreateBillRequest'
       responses:
         '201':
-          description: Tagihan dibuat. Bagian milik pembayar otomatis `lunas`.
+          description: |
+            Tagihan dibuat. Bagian milik pembayar dan bagian Rp0 otomatis `lunas` (PRB-03).
+            Tagihan yang semua bagiannya `lunas` (misal semua non-pembayar Rp0) langsung `settled`.
           content:
             application/json:
               schema:
@@ -691,12 +705,12 @@ paths:
     delete:
       tags: [split-bill]
       operationId: deleteBill
-      summary: Hapus tagihan. Hanya pembuat, dan hanya jika belum ada bagian non-pembayar yang lunas (PTG-02)
+      summary: Hapus tagihan. Hanya pembuat, dan hanya jika belum ada bagian non-pembayar > Rp0 yang lunas (PTG-02, PRB-03)
       description: |
-        Yang dicek hanya bagian milik peserta selain pembayar (`payer`). Bagian pembayar selalu `lunas` sejak dibuat
-        dan tidak dihitung, baik pembayar itu pembuat atau bukan. Jadi tagihan yang `payerId`-nya orang lain tetap
-        bisa dihapus pembuatnya selama bagian peserta lain belum ada yang `lunas`. Status `menunggu_konfirmasi`
-        tidak menghalangi penghapusan.
+        Yang dicek hanya bagian milik peserta selain pembayar (`payer`) dengan `amount` > 0. Bagian pembayar dan
+        bagian Rp0 selalu `lunas` sejak dibuat dan tidak dihitung, baik pembayar itu pembuat atau bukan. Jadi tagihan
+        yang `payerId`-nya orang lain tetap bisa dihapus pembuatnya selama bagian bernominal milik peserta lain
+        belum ada yang `lunas`. Status `menunggu_konfirmasi` tidak menghalangi penghapusan.
       responses:
         '204':
           description: Terhapus
@@ -711,7 +725,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Sudah ada bagian milik peserta selain pembayar yang `lunas` (`BILL_HAS_PAYMENTS`)'
+          description: 'Sudah ada bagian > Rp0 milik peserta selain pembayar yang `lunas` (`BILL_HAS_PAYMENTS`)'
           content:
             application/json:
               schema:
@@ -1213,7 +1227,10 @@ components:
           type: string
           minLength: 2
           maxLength: 50
-          description: Spasi di awal/akhir dibuang sebelum dicek panjangnya.
+          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          description: |
+            Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+            PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
     LoginRequest:
       type: object
       required: [email, password]
@@ -1279,6 +1296,10 @@ components:
           type: string
           minLength: 2
           maxLength: 50
+          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          description: |
+            Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+            PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
         campus:
           type: [string, 'null']
           maxLength: 80
@@ -1316,7 +1337,7 @@ components:
           maxItems: 3
           description: |
             PTG-06c "Patungan jatuh tempo". Maksimal 3 bagian tagihan **milik pengguna sendiri** dengan syarat:
-            bagian berstatus `belum_bayar` (bukan `menunggu_konfirmasi`, bukan `lunas`), tagihannya `open`
+            bagian berstatus `belum_bayar` (bukan `menunggu_konfirmasi`, bukan `lunas`) dengan `amount` > 0, tagihannya `open`
             dan punya `dueDate`, dari grup yang **masih** pengguna ikuti.
             Urut `dueDate` menaik (yang lewat tempo otomatis paling atas), lalu `Bill.createdAt` menaik, lalu `shareId`.
             Array kosong = sembunyikan bagian ini di Beranda (bukan ajakan).
@@ -1631,6 +1652,10 @@ components:
           type: string
           minLength: 3
           maxLength: 40
+          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          description: |
+            Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+            PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
     JoinGroupRequest:
       type: object
       required: [inviteCode]
@@ -1721,11 +1746,18 @@ components:
           ditambah Rp1 masing-masing ke peserta paling awal bergabung ke grup. Contoh 100.000 / 3 = 33.334, 33.333, 33.333.
         - Manual: `shares` wajib, peserta = daftar userId di `shares`, jumlah amount harus sama dengan `totalAmount`.
           `participantIds` diabaikan.
+        - Status awal bagian (PRB-03): milik pembayar → `lunas`; bagian ber-`amount` 0 (manual, atau bagi rata
+          dengan total lebih kecil dari jumlah peserta) → `lunas`; selainnya → `belum_bayar`.
+          Jika semua bagian `lunas`, tagihan langsung `settled`.
       properties:
         title:
           type: string
           minLength: 3
           maxLength: 60
+          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          description: |
+            Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+            PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
         totalAmount:
           $ref: '#/components/schemas/PositiveRupiah'
         payerId:
@@ -1764,6 +1796,7 @@ components:
           $ref: '#/components/schemas/Rupiah'
         status:
           $ref: '#/components/schemas/ShareStatus'
+          description: Bagian pembayar dan bagian dengan `amount` 0 selalu `lunas` (PRB-03), jadi tidak pernah ditagih.
         updatedAt:
           type: string
           format: date-time
@@ -1794,7 +1827,7 @@ components:
             $ref: '#/components/schemas/BillShare'
         canDelete:
           type: boolean
-          description: '`true` jika pengguna saat ini pembuat (`createdBy`) dan tidak ada bagian milik peserta selain `payer` yang berstatus `lunas`. Bagian milik pembayar tidak dihitung.'
+          description: '`true` jika pengguna saat ini pembuat (`createdBy`) dan tidak ada bagian milik peserta selain `payer` dengan `amount` > 0 yang berstatus `lunas`. Bagian milik pembayar dan bagian Rp0 tidak dihitung (PRB-03).'
         createdAt:
           type: string
           format: date-time
