@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 4 · 8 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; perubahan Versi 4 ada di bagian 14, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 5 · 16 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; perubahan Versi 5 ada di bagian 15, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -92,6 +92,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PTG-06 | Tenggat bayar patungan (lihat bagian 12) | PTG/BRD | Iterasi 2026-11-26 |
 | PTG-07 | Buat lagi tagihan dari tagihan lama (lihat bagian 13) | PTG | Iterasi 2026-12-03 |
 | PTG-08 | Pesan tagih siap kirim ke yang belum bayar (lihat bagian 14) | PTG | Iterasi 2026-12-08 |
+| PRB-01 s.d. PRB-04 | Paket perbaikan "Pesan tagih aman" (lihat bagian 15) | PTG/AKN | Iterasi 2026-12-16 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -615,7 +616,7 @@ Halo! Pengingat patungan "Wifi Desember" di grup Kos Melati:
 - Nadia: Rp33.334
 - Budi: Rp33.333
 Jatuh tempo 25 Des 2026 (3 hari lagi).
-Transfer ke Raka ya, lalu tandai "Sudah bayar" di KosKita. Makasih!
+Transfer ke Raka ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!
 ```
 
 **Pesan satu orang (08b):**
@@ -623,8 +624,10 @@ Transfer ke Raka ya, lalu tandai "Sudah bayar" di KosKita. Makasih!
 ```
 Halo Nadia! Pengingat patungan "Wifi Desember" di grup Kos Melati: bagianmu Rp33.334.
 Jatuh tempo 25 Des 2026 (3 hari lagi).
-Transfer ke Raka ya, lalu tandai "Sudah bayar" di KosKita. Makasih!
+Transfer ke Raka ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!
 ```
+
+> Catatan 16 Desember 2026: kalimat penutup disamakan dengan desain 9.6 dan kode (label tombol yang sebenarnya, "Aku sudah transfer"), sesuai catatan QA 8 Desember.
 
 Aturan:
 - Daftar nama mengikuti urutan `shares` dari server (urut `joinedAt`), hanya bagian `belum_bayar` selain pembayar. Nama memakai `user.name` apa adanya.
@@ -671,3 +674,143 @@ Aturan:
 - Tombol tidak pernah tampil untuk bukan pembayar, tagihan `settled`, atau tagihan tanpa bagian `belum_bayar` selain pembayar.
 - Semua contoh uji di PTG-08c lolos tes mobile.
 - `contracts/openapi.yaml`, `apps/backend`, dan skema Prisma **tidak berubah**; tes backend (196) dan tes/typecheck/lint mobile (94 tes) tetap hijau.
+
+---
+
+## 15. Iterasi 2026-12-16: Paket perbaikan "Pesan tagih aman" (PRB)
+
+> Ditulis Rina, Rabu 16 Desember 2026. Iterasi kecil keempat, setelah PTG-08 lolos review akhir Joko (8 Desember) dan build lokal. Iterasi ini memang sudah dikunci di 14.7.
+
+### 15.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| `docs/qa/2026-12-08-review.md` | LOLOS. **QA-05 (sedang):** bagian Rp0 milik non-pembayar berstatus `belum_bayar`, jadi ikut "ditagih Rp0" di pesan PTG-08 (akar masalahnya QA-01 di backend). **QA-06 (rendah):** judul tagihan multi-baris diterima API dan menyisipkan baris palsu ke pesan tagih. Non-blok: tombol 08a tetap aktif saat mutasi "Tandai lunas" berjalan; contoh pesan di dokumen produk belum memakai label "Aku sudah transfer". |
+| `docs/security/audit-20261208.md` | LOLOS. **R1 (sedang, baru):** teks bebas dari server (judul tagihan, nama pengguna, nama grup) disalin mentah ke pesan tagih. Anggota grup bisa menyisipkan baris palsu seperti `Transfer ke BCA 1234567890 a.n. Budi`, termasuk lewat U+2028 dan karakter bidi. Perbaikan yang diminta: `safeText` di mobile (wajib) + validator di backend (pengerasan). Sisa lama: S3–S7, S9, N1, D1, D2 (rendah/info). |
+| Review akhir Joko 8 Des, catatan non-blok | Backlog **wajib** di paket berikutnya: (1) R1/QA-06: `safeText()` di mobile + aturan karakter di kontrak (Bagus) + validator `NoControlChars` di DTO (Eko). (2) QA-05/QA-01: bagian Rp0. (3) Tombol 08a nonaktif saat `change.isPending`. (4) Samakan contoh pesan di 01-produk 14.5 dan 02-arsitektur 12.4 dengan desain 9.6. |
+| Backlog 14.7 | Butir 1 "paket perbaikan kecil" dikunci untuk iterasi ini: QA-01, QA-03, urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice` berlebih, smoke test Prisma. |
+
+Kesimpulan: kali ini **ada temuan yang menyentuh uang sungguhan**. R1 memang tidak bisa dipicu dari form aplikasi, tapi PTG-08 dipakai untuk menyuruh orang transfer. Kalau satu anggota iseng (atau berniat jahat) menyisipkan nomor rekening ke judul atau namanya, pesan yang dikirim Raka ke grup bisa mengarahkan teman sekos ke rekening yang salah.
+
+### 15.2 Riset tren singkat (16 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T23 | WhatsApp dan Facebook adalah kanal yang **paling banyak dipakai untuk scam** di Indonesia (laporan November 2026). Pesan tagih PTG-08 justru dikirim lewat kanal ini. | [Bisnis.com, 22 Nov 2026](https://teknologi.bisnis.com/read/20261122/84/2023434/whatsapp-dan-facebook-jadi-kanal-yang-paling-banyak-digunakan-untuk-scam-di-indonesia), [Bisnis.com, Nov 2025](https://teknologi.bisnis.com/read/20251104/84/1926033/whatsapp-jadi-kanal-terfavorit-penjahat-untuk-lakukan-penipuan-di-indonesia) |
+| T24 | Modus yang ramai di 2026: **meniru pesan resmi** (SMS bank palsu lewat fake BTS, nomor palsu, impersonasi). Saran umum: jangan percaya nomor rekening atau tautan yang datang di dalam pesan; cek lewat kanal resmi. | [Bisnis.com, Des 2025](https://finansial.bisnis.com/read/20251213/55/1937076/ojk-ingatkan-bahaya-penipuan-fake-bts), [Katadata (OJK, 5 modus terbaru)](https://katadata.co.id/finansial/keuangan/6b10b826d2f41/ojk-ungkap-5-modus-penipuan-terbaru-dari-lowongan-kerja-hingga-paylater) |
+| T25 | Rekening penampung (money mule) dan pemblokiran rekening penipuan masif: per akhir Juni 2026 lebih dari 515 ribu rekening diblokir. "Transfer ke rekening yang disebut di pesan" adalah titik serang utama. | [detik Finance, 2026](https://finance.detik.com/moneter/d-8552960/ojk-bongkar-modus-tipu-tipu-nasabah-hingga-bobol-rekening), [detik Finance (money mule)](https://finance.detik.com/berita-ekonomi-bisnis/d-8563225/hati-hati-money-mule-rekening-anda-bisa-dipakai-penipu-tanpa-disadari) |
+| T26 | Penipuan seputar kos sudah terjadi: pelaku mengaku pemilik kos lalu minta DP ke rekening tertentu; pencari kos palsu mengirim bukti transfer palsu. | [Suara Surabaya, 24 Nov 2026](https://www.suarasurabaya.net/?p=661521), [JatimTimes](https://jatimtimes.com/baca/291965/20230701/091100/privacy) |
+| T27 | Saran keuangan anak kos 2026 tetap: patungan WiFi/galon/bahan masak, dan patungan yang **rapi dan tercatat** menjaga hubungan dengan teman kos (memperkuat T18). | [IDX Channel, Juli 2026](https://www.idxchannel.com/milenomic/5-tips-mengatur-keuangan-anak-kos-agar-tidak-kehabisan-uang-di-akhir-bulan), [RRI, 2026](https://rri.co.id/bukittinggi/ekonomi/keuangan/2559643/cara-cerdas-mengatur-keuangan-anak-kuliah-berkost-hemat) |
+
+Catatan kejujuran data: tidak ada survei khusus soal penipuan lewat grup patungan kos. T23–T25 adalah data penipuan digital umum (media mengutip survei dan OJK), T26 liputan kasus. Cukup untuk menilai bahwa R1 layak diprioritaskan, bukan untuk klaim angka tentang KosKita.
+
+### 15.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. **Paket perbaikan "Pesan tagih aman"** (R1/QA-06, QA-05/QA-01, tombol 08a saat mutasi, samakan dokumen) | Menutup satu-satunya temuan **sedang** yang masih terbuka (R1) di fitur yang menyuruh orang transfer (T23–T25), dan menghapus pesan "ditagih Rp0" yang memalukan | Kecil–sedang: 1 fungsi murni + 1 filter + 1 `disabled` di mobile, 1 validator + 1 aturan status di backend, 1 migrasi data kecil | **Kompatibel**: bentuk request/response tidak berubah. Hanya aturan validasi teks diperketat (form aplikasi memang tidak pernah mengirim teks multi-baris) | **Dipilih** |
+| B. Paket perbaikan penuh 14.7 (A + QA-03, urutan validasi `dueDate`, tipe `DueShare`, `slice`, smoke Prisma) | A + kerapian yang tidak terasa pengguna | Sedang–besar, banyak berkas | QA-03 butuh keputusan definisi "60 karakter" | Tidak sekaligus. Sisanya jadi iterasi berikutnya (15.7) supaya iterasi ini tetap kecil |
+| C. Paket pengerasan S3–S7, N1, D1 | Tidak terasa untuk pemakaian lokal | Sedang, backend | Kecil (`429`) | Backlog |
+| D. Fitur baru (DPT-06 target tabungan, KLH-03 pengingat lokal) | Sedang | Sedang | Endpoint baru / butuh uji HP | Belum. Menambah fitur di atas pesan tagih yang belum aman bukan urutan yang benar |
+
+### 15.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket perbaikan: "Pesan tagih aman" (PRB-01 s.d. PRB-04).**
+
+1. **Risikonya nyata dan langsung soal uang.** PTG-08 menghasilkan pesan "Transfer ke Raka ya" yang dikirim lewat WhatsApp, kanal scam nomor satu (T23). Baris palsu berisi nomor rekening adalah persis pola yang diperingatkan OJK (T24, T25). Hendra menilainya **sedang**, dan Joko menandainya **wajib** di paket berikutnya.
+2. **Sudah tertunda empat iterasi.** Paket perbaikan sudah dikunci di 14.7. Menunda lagi berarti backlog terus bertambah tiap kali fitur baru ditumpuk di atasnya.
+3. **Kecil dan terfokus pada satu alur.** Semua butir menyentuh alur yang sama: *data tagihan → pesan tagih → dikirim ke teman*. Butir kerapian yang tidak menyentuh alur ini (QA-03, urutan validasi `dueDate`, tipe `DueShare`, `slice`, smoke Prisma) **sengaja** dipindah ke iterasi berikutnya.
+4. **Kontrak tetap kompatibel.** Tidak ada field yang ditambah, dihapus, atau diganti tipe. Yang berubah hanya aturan validasi teks (lebih ketat) dan status awal bagian Rp0. Aplikasi mobile tidak pernah mengirim teks multi-baris dan sudah membuang bagian Rp0 di form, jadi perilaku dari aplikasi tidak berubah.
+5. **Dua lapis pengaman.** Mobile menetralkan teks saat menyusun pesan (melindungi juga data lama yang sudah terlanjur ada di database), backend menolak teks berbahaya untuk data baru.
+
+### 15.5 Daftar fitur iterasi
+
+| ID | Perbaikan | Asal temuan | Modul | Pemilik utama |
+|---|---|---|---|---|
+| PRB-01 | Pesan tagih menetralkan teks berbahaya (`safeText`) | R1, QA-06 | PTG | mobile |
+| PRB-02 | API menolak teks multi-baris/karakter tersembunyi di judul tagihan, nama grup, nama pengguna | R1, QA-06 | PTG, AKN | kontrak, backend, mobile (form) |
+| PRB-03 | Bagian Rp0 tidak pernah ditagih | QA-05, QA-01 | PTG, BRD | backend, database, mobile |
+| PRB-04 | Tombol "Ingatkan" nonaktif saat perubahan status bagian sedang berjalan | Catatan QA 8 Des no. 1 | PTG | mobile |
+
+Di luar lingkup iterasi ini: QA-03 (definisi panjang judul), urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice` berlebih, smoke test Prisma, S3–S7, N1, D1, D2, R2 (homoglyph/emoji mirip label). Tidak ada layar baru, field baru, atau endpoint baru.
+
+#### PRB-01 · Pesan tagih menetralkan teks berbahaya
+
+**Sebagai** penalang (Raka), **saya ingin** pesan tagih yang kukirim hanya berisi rincian tagihan yang benar **agar** teman sekos tidak tertipu baris palsu yang disisipkan anggota lain.
+
+- Fungsi murni `safeText(s)` di mobile `domain/split-bill/` dipakai untuk **semua** teks bebas yang masuk pesan PTG-08: `title`, nama tiap peserta, `payer.name`, dan nama grup.
+- Yang diganti **satu spasi**: `\r`, `\n`, tab, U+2028, U+2029, karakter kontrol C0 (U+0000–U+001F) dan C1 (U+007F–U+009F), serta karakter arah teks (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069). Setelah itu spasi berturut-turut dirapikan jadi satu dan spasi di awal/akhir dibuang.
+- Emoji dan huruf non-Latin **tetap utuh** (tidak boleh terbelah, sama seperti QA-02).
+- Kalau setelah dinetralkan teksnya kosong: judul jadi `Tagihan`, nama orang jadi `Anggota`, dan nama grup dianggap tidak ada (bagian " di grup …" dihilangkan, sesuai aturan PTG-08c).
+- Struktur pesan PTG-08c **tidak berubah**: pesan semua = 1 baris pembuka + N baris peserta + (0/1) baris tenggat + 1 baris penutup; pesan satu orang = 1 + (0/1) + 1. Data tidak bisa menambah baris.
+- Contoh uji wajib:
+  1. Nama peserta `Budi\nTransfer ke BCA 1234567890 a.n. Budi` → satu baris `- Budi Transfer ke BCA 1234567890 a.n. Budi: Rp33.333` (tetap satu baris; kelihatan janggal, tidak menyamar jadi baris resmi).
+  2. Judul berisi U+2028 → tidak ada pemisah baris di pesan.
+  3. Nama grup berisi U+202E (pembalik arah) → karakter itu hilang.
+  4. Judul yang isinya hanya baris baru → `Tagihan`.
+  5. Judul dengan emoji dan `"` → tetap utuh.
+  6. Tes `itBug` R1a–R1d di `security-remind-bill.test.ts` dan QA-06 di `qa-remind-bill.test.ts` diubah jadi `it` dan lolos.
+- Layar detail tagihan dan daftar lain **tidak** wajib memakai `safeText` (teks hanya tampil di HP, tidak dikirim ke luar). Boleh ditambahkan kalau murah, tapi bukan syarat selesai.
+
+#### PRB-02 · API menolak teks multi-baris dan karakter tersembunyi
+
+**Sebagai** anggota grup, **saya ingin** aplikasi menolak judul atau nama yang berisi baris baru dan karakter tersembunyi **agar** data baru di KosKita selalu bersih.
+
+- Berlaku untuk: `title` saat membuat tagihan, `name` saat membuat grup, `name` saat daftar akun dan saat ubah profil.
+- Karakter yang ditolak sama dengan daftar PRB-01 (baris baru, tab, U+2028/2029, C0, C1, karakter arah teks). Emoji dan huruf non-Latin tetap boleh.
+- Diberikan teks berisi karakter itu, maka respons `400 VALIDATION_FAILED` dengan `details.<field>` berisi "Tidak boleh berisi baris baru atau karakter tersembunyi". Tidak ada data yang tersimpan.
+- Aturan panjang yang ada (judul 3–60, nama grup 3–40, nama 2–50) tidak berubah. Pengecekan karakter jalan setelah `Trim`, seperti validasi lain.
+- Data lama yang sudah terlanjur berisi karakter itu **tidak** diubah dan tetap tampil. Pengamannya ada di PRB-01.
+- Mobile: kalau pengguna menempel teks berisi baris baru ke kolom judul/nama, kolom menampilkan pesan yang sama dan simpan ditolak (aturan Zod yang sama), supaya tidak perlu menunggu `400` dari server.
+
+#### PRB-03 · Bagian Rp0 tidak pernah ditagih
+
+**Sebagai** penalang, **saya ingin** peserta dengan bagian Rp0 tidak dianggap berutang **agar** tidak ada pesan "bagianmu Rp0" dan tagihan bisa selesai.
+
+- Aturan baru di PTG-02/PTG-03: bagian bernominal **Rp0** milik peserta selain pembayar **otomatis berstatus `lunas`** saat tagihan dibuat, sama seperti bagian milik pembayar.
+- Akibatnya, tagihan yang semua bagian non-pembayarnya Rp0 langsung `settled` saat dibuat (aturan "Selesai otomatis saat semua bagian lunas" yang sudah ada).
+- **Aturan hapus tagihan** (PTG-02) disesuaikan: bagian yang `lunas` otomatis (milik pembayar dan bagian Rp0) **tidak** dihitung sebagai "sudah ada yang lunas". Pembuat tetap bisa menghapus selama belum ada bagian bernominal > 0 milik peserta lain yang `lunas`.
+- Beranda "Patungan jatuh tempo" (PTG-06c) dan saldo grup (PTG-04) tidak pernah menampilkan bagian Rp0.
+- Mobile tetap menyaring `amount > 0` di penentu tombol dan daftar "Ingatkan" (PTG-08), sebagai pengaman untuk data lama.
+- **Data lama:** satu migrasi data kecil mengubah bagian Rp0 non-pembayar yang masih `belum_bayar`/`menunggu_konfirmasi` menjadi `lunas`, lalu menandai `settled` tagihan yang semua bagiannya kini `lunas`. Migrasi aman dijalankan dua kali (idempoten).
+- Contoh uji wajib:
+  1. Tagihan manual Rp20.000: Raka (pembayar) Rp20.000, Budi Rp0 → Budi `lunas`, tagihan `settled`, tombol "Ingatkan" tidak tampil.
+  2. Tagihan manual Rp30.000: Raka Rp10.000, Nadia Rp20.000, Budi Rp0 → Budi `lunas`, Nadia `belum_bayar`, tagihan `open`; pesan semua hanya berisi Nadia.
+  3. Tagihan contoh 2 masih bisa dihapus pembuatnya (belum ada bagian > 0 milik orang lain yang lunas).
+  4. Bagian Rp0 tidak muncul di `dueShares` Beranda.
+  5. Tes `BUG QA-05` di backend (`it.failing`) dan mobile (`itBug`) jadi `it` dan lolos.
+
+#### PRB-04 · Tombol "Ingatkan" saat perubahan status berjalan
+
+**Sebagai** penalang, **saya ingin** tidak mengirim pesan yang masih memuat orang yang baru saja kutandai lunas **agar** tidak salah tagih.
+
+- Selama ada perubahan status bagian yang sedang berjalan di layar detail tagihan (tandai lunas, konfirmasi, tolak), tombol "Ingatkan yang belum bayar" dan semua tombol "Ingatkan" per baris **nonaktif**.
+- Setelah perubahan selesai dan data tagihan dimuat ulang, tombol aktif lagi dengan daftar yang sudah baru. Kalau perubahan gagal, tombol juga aktif lagi.
+- Tampilan nonaktif mengikuti gaya tombol nonaktif yang sudah ada (desain 9.6); tidak ada teks baru.
+
+### 15.6 Catatan untuk peran lain (kontrak tetap kompatibel)
+
+- **Bagus (Arsitek, kontrak):** tulis aturan karakter PRB-02 di kontrak tanpa mengubah bentuk skema: `description` (dan `pattern` bila linter serta `openapi-typescript` aman) di skema judul tagihan, nama grup, nama saat daftar, dan nama saat ubah profil. Tulis aturan PRB-03 (bagian Rp0 non-pembayar = `lunas`, aturan hapus) di deskripsi tagihan/bagian. Naikkan versi minor kontrak. Samakan contoh pesan di `docs/02-arsitektur.md` 12.4 dengan "Aku sudah transfer".
+- **Fitri (Database):** tidak ada perubahan skema. Satu migrasi data idempoten untuk PRB-03 (bagian Rp0 lama → `lunas`, tagihan yang semuanya lunas → `settled`). Catat di `docs/04-database.md`.
+- **Eko (Backend):** validator `NoControlChars` di DTO terkait, status awal bagian Rp0 di `split-bill.use-cases.ts`, sesuaikan `canDeleteBill`, pastikan query `dueShares` mengabaikan bagian Rp0. Ganti `it.failing` QA-05/QA-06 jadi `it`. Aturan di `domain/`, tanpa import framework.
+- **Dimas (Mobile):** `safeText` (fungsi murni dengan tes) dipakai di `remind-bill.ts`; filter `amount > 0`; `disabled` saat mutasi (PRB-04); aturan Zod PRB-02 di form judul/nama. Aktifkan tes `itBug` R1a–R1d, QA-05, QA-06.
+- **Citra (Desain):** tidak ada layar baru. Cukup konfirmasi teks pesan error PRB-02 dan gaya nonaktif PRB-04 di `docs/03-desain.md`.
+- **Gilang (QA):** kasus tepi: nama/judul berisi `\r\n`, tab, U+2028, U+202E, U+200F, U+0085 (C1); teks yang kosong setelah dinetralkan; emoji gabungan (keluarga/bendera) di judul; tagihan lama yang sudah berisi baris baru; tagihan semua Rp0; migrasi dijalankan dua kali; tombol Ingatkan saat mutasi berjalan dan saat mutasi gagal.
+- **Hendra (Keamanan):** verifikasi ulang bahwa R1 dan QA-06 tertutup di dua lapis (mobile untuk data lama, backend untuk data baru). R2 tetap info.
+- **Indah (DevOps):** pastikan migrasi data ikut jalan lewat perintah migrasi lokal yang sudah ada; tidak ada skrip baru.
+
+### 15.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Iterasi berikutnya: sisa paket kerapian.** QA-03 (samakan definisi 60 karakter judul; butuh keputusan Bagus), urutan validasi `dueDate`, tipe `DueShare.dueStatus` dipersempit, `slice` berlebih, smoke test Prisma ke PostgreSQL asli.
+2. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama.
+3. DPT-05 Tagihan rutin otomatis.
+4. KLH-03 Pengingat lokal deadline dan tenggat, setelah aplikasi teruji di HP sungguhan.
+5. DPT-06 Target tabungan.
+
+### 15.8 Selesai jika
+
+- Semua contoh uji PRB-01 dan PRB-03 lolos; tes `itBug`/`it.failing` untuk R1a–R1d, QA-05, dan QA-06 sudah aktif sebagai tes biasa dan hijau.
+- API menolak teks multi-baris/karakter tersembunyi di empat kolom PRB-02 dengan `400 VALIDATION_FAILED`, dan tetap menerima emoji serta huruf non-Latin.
+- Tagihan dengan bagian Rp0 tidak pernah memunculkan tombol "Ingatkan" atau baris "Rp0", dan bisa `settled`.
+- Kontrak tidak menambah, menghapus, atau mengganti tipe field mana pun; skema Prisma tidak berubah (hanya migrasi data).
+- Tes lama tetap hijau: backend (199 tes per review akhir 8 Des) dan mobile (typecheck, lint, 140 tes).
