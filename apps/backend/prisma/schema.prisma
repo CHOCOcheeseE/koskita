@@ -1,6 +1,6 @@
 // Skema database KosKita (PostgreSQL lokal).
 // Pemilik: Fitri (Database). Penjelasan lengkap: docs/04-database.md
-// Acuan: contracts/openapi.yaml v1.2.0 dan docs/02-arsitektur.md.
+// Acuan: contracts/openapi.yaml v1.3.0 dan docs/02-arsitektur.md.
 //
 // Aturan umum:
 // - Semua nominal uang = Int rupiah utuh.
@@ -8,6 +8,7 @@
 // - Aturan yang tidak bisa ditulis di Prisma (CHECK constraint) ada di SQL migrasi
 //   prisma/migrations/20261124000000_init/migration.sql.
 // - Migrasi 20261126000000_bill_due_date: kolom bills.due_date + index (PTG-06).
+// - Migrasi 20261216000000_zero_share_settled: migrasi data saja, bagian Rp0 -> lunas (PRB-03).
 
 generator client {
   provider = "prisma-client-js"

@@ -1,14 +1,16 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.3 · 8 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026)
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.2.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
-> Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql)
+> Pemilik dokumen: Fitri (Database) · Versi 1.4 · 16 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026)
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.3.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
 
 **Perubahan versi 1.2 (Iterasi 3 Des 2026, PTG-07 "Buat lagi" tagihan):** **skema dan migrasi tidak berubah.** Tidak ada tabel, kolom, index, constraint, atau migrasi baru. Bagian 13 menjelaskan kenapa skema yang ada sudah cukup, query mana yang dipakai fitur ini dan index yang menutupnya, serta kenapa sengaja tidak ada kolom `source_bill_id` atau unique "anti tagihan kembar".
 
 **Perubahan versi 1.3 (Iterasi 8 Des 2026, PTG-08 pesan tagih siap kirim):** **skema dan migrasi tidak berubah lagi.** Pesan tagih disusun di mobile dari `getBill` + `getGroup` lalu dikirim lewat menu bagikan HP; tidak ada yang tersimpan. Bagian 14 menjelaskan kolom sumber tiap isi pesan, index yang menutup query-nya, kenapa sengaja tidak ada tabel log pengingat, dan konfirmasi dari sisi database untuk keputusan QA-03 (K44: panjang judul dihitung per code point).
+
+**Perubahan versi 1.4 (Iterasi 16 Des 2026, paket perbaikan "Pesan tagih aman" PRB-01 s.d. PRB-04):** **struktur tabel tidak berubah** (tidak ada tabel, kolom, index, enum, atau constraint baru). Ada **satu migrasi data** `20261216000000_zero_share_settled` untuk PRB-03: bagian Rp0 lama yang masih `belum_bayar`/`menunggu_konfirmasi` jadi `lunas`, lalu tagihan `open` yang semua bagiannya `lunas` jadi `settled`. Isinya hanya `UPDATE`, idempoten. Di `schema.prisma` yang berubah hanya komentar acuan kontrak (1.2.0 → 1.3.0) dan daftar migrasi. Detail di bagian 15.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -251,7 +253,7 @@ Prisma belum bisa menulis CHECK di `schema.prisma`, jadi ditulis tangan di akhir
 | `SplitTotals` | Sama, untuk semua grup yang saya ikuti | `hasGroups` = ada baris `group_members` untuk saya. |
 | `Bill`, `BillShare`, `MemberRef` | `bills` + `bill_shares` + `users` (payer, createdBy, pemilik bagian) | Bagian urut `joined_at` peserta di grup (join `group_members`); peserta yang sudah keluar ditaruh di akhir, urut `bill_shares.created_at`. `canDelete` dari `canDeleteBill`. |
 | `Bill.dueDate`, `dueStatus`, `daysLeft` (1.2.0) | `bills.due_date` | `dueDate`: `NULL` → `null`; selain itu `utcMidnightToDate(due_date)` → `YYYY-MM-DD` (sama seperti `transactions.date`, jangan `toISOString()` zona lokal). Simpan dengan `dateToUtcMidnight`. `dueStatus` + `daysLeft` dari `computeDueStatus({ dueDate, billStatus: bills.status, today: todayWib(now) })`, tidak dibaca dari DB. `CreateBillRequest.dueDate` `null`/tidak dikirim → kolom `NULL`. |
-| `DueShare` (1.2.0) | `bill_shares` join `bills` join `groups` join `group_members` | Query `HomeSources.dueShares(userId)`: `bill_shares.user_id = :me AND bill_shares.status = 'belum_bayar' AND bills.status = 'open' AND bills.due_date IS NOT NULL` dan ada baris `group_members (group_id = bills.group_id, user_id = :me)` (grup yang **masih** diikuti; unik `group_id+user_id` membuat cek ini satu lookup index). `ORDER BY bills.due_date, bills.created_at, bill_shares.id LIMIT 3` (K28). Bagian milik pembayar otomatis tidak ikut karena statusnya sudah `lunas` sejak dibuat. `shareId` = `bill_shares.id`, `groupName` = `groups.name`, `billTitle` = `bills.title`, `amount` = `bill_shares.amount`. Contoh Prisma: `billShare.findMany({ where: { userId, status: 'belum_bayar', bill: { status: 'open', dueDate: { not: null }, group: { members: { some: { userId } } } } }, include: { bill: { include: { group: true } } }, orderBy: [{ bill: { dueDate: 'asc' } }, { bill: { createdAt: 'asc' } }, { id: 'asc' }], take: 3 })`. |
+| `DueShare` (1.2.0) | `bill_shares` join `bills` join `groups` join `group_members` | Query `HomeSources.dueShares(userId)`: `bill_shares.user_id = :me AND bill_shares.status = 'belum_bayar' AND bills.status = 'open' AND bills.due_date IS NOT NULL` dan ada baris `group_members (group_id = bills.group_id, user_id = :me)` (grup yang **masih** diikuti; unik `group_id+user_id` membuat cek ini satu lookup index). `ORDER BY bills.due_date, bills.created_at, bill_shares.id LIMIT 3` (K28). Bagian milik pembayar otomatis tidak ikut karena statusnya sudah `lunas` sejak dibuat. (1.4, kontrak 1.3.0) Bagian Rp0 juga `lunas` sejak dibuat (K51) dan data lamanya dibereskan migrasi `zero_share_settled`; backend tetap menambah syarat `bill_shares.amount > 0` sebagai pengaman eksplisit (arsitektur 13.1). `shareId` = `bill_shares.id`, `groupName` = `groups.name`, `billTitle` = `bills.title`, `amount` = `bill_shares.amount`. Contoh Prisma: `billShare.findMany({ where: { userId, status: 'belum_bayar', bill: { status: 'open', dueDate: { not: null }, group: { members: { some: { userId } } } } }, include: { bill: { include: { group: true } } }, orderBy: [{ bill: { dueDate: 'asc' } }, { bill: { createdAt: 'asc' } }, { id: 'asc' }], take: 3 })`. |
 | `ClassSchedule`, `ScheduleConflict` | `class_schedules` | `startTime`/`endTime` = menit → `HH:mm` (`480` → `08:00`). Input `HH:mm` → menit. `conflictsWith` dari `findConflicts`. |
 | `StudyTask` | `study_tasks` + `class_schedules` | `courseName` = `schedule?.courseName ?? null`. `deadlineLabel` dihitung saat request. Status `selesai` → isi `completed_at = now()`; kembali `belum` → `completed_at = NULL`. |
 | `HomeSummary` | Gabungan query di atas, termasuk `dueShares` | Tidak ada tabel sendiri (arsitektur bagian 1). |
@@ -296,10 +298,11 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 |---|---|---|
 | `20261124000000_init` | Semua tabel MVP, enum, index, CHECK, isi `wallet_categories` | - |
 | `20261126000000_bill_due_date` | `ALTER TABLE bills ADD COLUMN due_date DATE` + `CREATE INDEX bills_status_due_date_created_at_idx` | Ya. Kolom nullable tanpa default, PostgreSQL menambahkannya tanpa menulis ulang tabel; semua tagihan lama jadi `NULL` (= `dueStatus: none`). |
+| `20261216000000_zero_share_settled` (1.4) | Migrasi data saja: `UPDATE bill_shares` (Rp0 → `lunas`) lalu `UPDATE bills` (`open` yang semua bagiannya `lunas` → `settled`). Tanpa DDL. | Ya. Hanya mengubah baris yang memang salah status menurut aturan PRB-03; idempoten (bagian 15.2). |
 
 SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.
 
-Iterasi 3 Des 2026 (PTG-07) dan 8 Des 2026 (PTG-08) **tidak menambah migrasi**. Daftar migrasi tetap dua baris di atas.
+Iterasi 3 Des 2026 (PTG-07) dan 8 Des 2026 (PTG-08) **tidak menambah migrasi**. Iterasi 16 Des 2026 (PRB) menambah satu migrasi data tanpa DDL, jadi hasil `migrate diff --from-empty` tetap sama dengan dua migrasi pertama.
 
 ## 13. Iterasi 2026-12-03: "Buat lagi" tagihan (PTG-07), tanpa perubahan skema
 
@@ -413,3 +416,103 @@ Arsitektur 12.6 memutuskan "60 karakter" judul = 60 **code point** Unicode. Dari
 
 11. (1.3) PTG-08 tidak menyimpan apa pun. "Sudah diingatkan" tidak dicatat karena aplikasi tidak bisa memastikan pesan terkirim.
 12. (1.3) Database KosKita selalu ber-encoding UTF8 (bawaan image Docker yang dipakai Indah), sehingga `varchar(n)` = n code point sesuai K44.
+
+## 15. Iterasi 2026-12-16: Paket perbaikan "Pesan tagih aman" (PRB), migrasi data tanpa perubahan skema
+
+Acuan: produk bagian 15 (PRB-01 s.d. PRB-04), arsitektur bagian 13 (K45–K55, migrasi 13.5), kontrak 1.3.0. Dari empat butir, hanya **PRB-03** yang menyentuh database. PRB-01 (`safeText`) dan PRB-04 (tombol nonaktif) murni di mobile. PRB-02 (tolak baris baru/karakter tersembunyi) dijaga DTO backend.
+
+### 15.1 Dampak tiap butir ke database
+
+| Butir | Perlu perubahan DB? | Keterangan |
+|---|---|---|
+| PRB-01 `safeText` | Tidak | Pesan tagih tetap tidak disimpan (bagian 14.3). Data lama berisi baris baru tetap tersimpan apa adanya, dinetralkan saat menyusun pesan. |
+| PRB-02 tolak karakter kontrol | Tidak | Lihat 15.4: sengaja tidak ada CHECK baru. |
+| PRB-03 bagian Rp0 → `lunas` | **Migrasi data saja** | Data baru dijaga use case `createBill` (K51). Data lama dibereskan migrasi `20261216000000_zero_share_settled`. |
+| PRB-04 tombol Ingatkan | Tidak | Murni status UI di mobile. |
+
+### 15.2 Migrasi `20261216000000_zero_share_settled` (PRB-03, K53)
+
+Berkas: [`apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql). Isinya dua `UPDATE` dan tidak ada DDL, jadi `prisma migrate diff` tidak melihat perbedaan skema dan `migrate dev` berikutnya tidak menganggapnya drift.
+
+```sql
+-- Langkah 1: bagian Rp0 yang belum lunas → lunas
+UPDATE "bill_shares"
+SET "status" = 'lunas', "updated_at" = CURRENT_TIMESTAMP
+WHERE "amount" = 0
+  AND "status" IN ('belum_bayar', 'menunggu_konfirmasi');
+
+-- Langkah 2: tagihan open yang semua bagiannya lunas → settled (aturan N6)
+UPDATE "bills" AS b
+SET "status" = 'settled', "updated_at" = CURRENT_TIMESTAMP
+WHERE b."status" = 'open'
+  AND EXISTS (SELECT 1 FROM "bill_shares" s WHERE s."bill_id" = b."id")
+  AND NOT EXISTS (SELECT 1 FROM "bill_shares" s WHERE s."bill_id" = b."id" AND s."status" <> 'lunas');
+```
+
+| Sifat | Bagaimana dijamin |
+|---|---|
+| **Idempoten** | Langkah 1 hanya memilih bagian yang statusnya *belum* `lunas`; setelah jalan sekali, tidak ada lagi. Langkah 2 hanya memilih tagihan `open`; yang sudah `settled` tidak terpilih. Jalan kedua = 0 baris berubah. (`prisma migrate` sendiri juga hanya menjalankan migrasi sekali, dicatat di `_prisma_migrations`; idempoten di sini untuk jaga-jaga kalau SQL dijalankan manual.) |
+| **Tidak menyentuh bagian > Rp0** | Syarat `amount = 0` di langkah 1. |
+| **Tidak membuka ulang tagihan** | Tidak ada `UPDATE` yang menulis `open`. |
+| **Urutan** | Langkah 1 harus sebelum langkah 2 (urutan di berkas). Kalau migrasi berhenti di tengah jalan (misal koneksi putus), menjalankannya lagi tetap aman karena kedua langkah idempoten: langkah 1 melanjutkan sisa bagian, langkah 2 menutup tagihan yang belum tertutup. |
+| **`updated_at` ikut berubah** | Diisi manual (`CURRENT_TIMESTAMP`) karena `@updatedAt` diisi Prisma Client, bukan default database (arsitektur 13.10 no. 3). |
+| **Bagian pembayar** | Tidak perlu syarat `user_id <> payer_id`: bagian pembayar sudah `lunas` sejak dibuat, jadi tidak ikut terpilih langkah 1 walau nominalnya Rp0. |
+| **Tagihan tanpa bagian** | Seharusnya tidak ada (setiap `createBill` menulis bagian). Syarat `EXISTS` menjaga agar tagihan seperti itu tidak ikut ditutup diam-diam. |
+| **Langkah 2 lebih luas dari Rp0** | Langkah 2 menutup *semua* tagihan `open` yang bagiannya sudah `lunas`, bukan hanya yang baru disentuh langkah 1. Menurut N6 kondisi itu memang tidak boleh ada, jadi kalau ditemukan berarti datanya sudah tidak konsisten dan memang perlu dibetulkan. |
+| **Kecepatan** | Langkah 1 memindai `bill_shares` (data per kos kecil; tidak ada index di `amount` dan memang tidak perlu untuk migrasi sekali jalan). Subquery langkah 2 memakai `bill_shares_bill_id_status_idx`. Tagihan `open` dipilih lewat `bills_status_due_date_created_at_idx` (kolom pertama `status`). |
+
+Contoh hasil (sama dengan contoh uji produk PRB-03):
+
+| Data lama | Sesudah migrasi |
+|---|---|
+| Rp20.000: Raka (pembayar) Rp20.000 `lunas`, Budi Rp0 `belum_bayar`, tagihan `open` | Budi `lunas`, tagihan `settled` |
+| Rp30.000: Raka Rp10.000 `lunas`, Nadia Rp20.000 `belum_bayar`, Budi Rp0 `menunggu_konfirmasi`, tagihan `open` | Budi `lunas`, Nadia tetap `belum_bayar`, tagihan tetap `open` |
+| Tagihan `settled` | Tidak berubah |
+| Jalankan migrasi lagi | 0 baris berubah |
+
+### 15.3 Aturan baru yang dijaga kode (bukan DB)
+
+| Aturan | Tempat | Kenapa tidak di DB |
+|---|---|---|
+| Bagian Rp0 dibuat langsung `lunas` (K51) | `split-bill.use-cases.ts` / `domain/` | Default kolom `bill_shares.status` tetap `belum_bayar`. Status awal tergantung `amount` dan `payer_id`, dan default PostgreSQL tidak bisa bergantung pada kolom lain. |
+| `canDelete` hanya menghitung bagian non-pembayar `amount > 0` yang `lunas` (K52) | `canDeleteBill` | Aturan baca, tidak mengubah data. Query sudah memuat `amount` bersama `shares` lewat `bill_shares_bill_id_status_idx`. |
+| `dueShares` dengan `amount > 0` | `HomeSources.dueShares` | Filter tambahan pada baris yang sudah dibaca lewat `bill_shares_user_id_status_idx`; tidak butuh index baru. |
+
+### 15.4 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| CHECK `amount = 0 → status = 'lunas'` di `bill_shares` | Menarik sebagai lapis terakhir, tapi butuh DDL (melanggar "skema Prisma tidak berubah, hanya migrasi data", produk 15.8 dan arsitektur 13.6) dan bisa menggagalkan tes backend lama yang menyisipkan bagian Rp0 berstatus `belum_bayar` lewat fixture. Kandidat backlog setelah Eko memastikan semua jalur tulis sudah mengikuti K51. |
+| CHECK karakter kontrol di `bills.title`, `groups.name`, `users.name` (PRB-02) | Produk PRB-02: data lama yang sudah berisi karakter itu **tidak** diubah dan tetap sah. CHECK baru akan gagal dipasang (atau memaksa membersihkan data lama). Penjaga data baru cukup di DTO (`NoControlChars`), penjaga pesan di `safeText`. |
+| Index di `bill_shares.amount` | Hanya migrasi sekali jalan dan filter kecil di baris yang sudah dibatasi index lain yang membaca `amount`. |
+| Pembersihan data lama berisi baris baru | Di luar lingkup (arsitektur 13.9). |
+
+### 15.5 Bukti pengecekan (16 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error. Jumlah `CREATE TABLE` + `CREATE [UNIQUE] INDEX` + `FOREIGN KEY` + `CREATE TYPE` = **56**, sama seperti versi 1.3. Migrasi baru tanpa DDL, jadi tidak ada drift.
+- Perubahan `schema.prisma` hanya di komentar kepala (acuan kontrak 1.3.0 dan baris daftar migrasi).
+- **Belum dijalankan ke PostgreSQL asli**: di sesi ini Docker Desktop tidak menyala dan tidak ada PostgreSQL lokal, jadi `prisma migrate deploy`/`migrate status` dan uji "jalan dua kali" perlu dilakukan saat DB tersedia (langkah di 15.6).
+
+### 15.6 Cara mengecek migrasi di PostgreSQL lokal
+
+```bash
+# 1. terapkan semua migrasi (termasuk zero_share_settled)
+npx prisma@6.19.0 migrate deploy --schema apps/backend/prisma/schema.prisma
+npx prisma@6.19.0 migrate status --schema apps/backend/prisma/schema.prisma   # "Database schema is up to date!"
+
+# 2. tidak boleh ada bagian Rp0 yang belum lunas, dan tidak ada tagihan open yang semua bagiannya lunas
+#    (keduanya harus 0)
+#    SELECT count(*) FROM bill_shares WHERE amount = 0 AND status <> 'lunas';
+#    SELECT count(*) FROM bills b WHERE status = 'open'
+#      AND NOT EXISTS (SELECT 1 FROM bill_shares s WHERE s.bill_id = b.id AND s.status <> 'lunas');
+
+# 3. idempoten: jalankan SQL migrasi sekali lagi secara manual → "UPDATE 0" dua kali
+#    psql "$DATABASE_URL" -f apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql
+```
+
+### 15.7 Asumsi
+
+13. (1.4) Keamanan saat gagal di tengah jalan bersandar pada sifat idempoten, bukan pada transaksi: berkas migrasi tidak memakai `BEGIN`/`COMMIT` sendiri, sama seperti dua migrasi sebelumnya.
+14. (1.4) Langkah 2 sengaja juga menutup tagihan `open` yang sudah semua `lunas` karena sebab lain (kalau ada), karena kondisi itu melanggar N6.
+15. (1.4) CHECK "Rp0 harus lunas" ditunda ke backlog supaya iterasi ini tetap "tanpa perubahan skema" sesuai produk 15.8.
