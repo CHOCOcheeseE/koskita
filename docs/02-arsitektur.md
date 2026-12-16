@@ -741,7 +741,7 @@ Yang **tidak** diberi `pattern`: skema respons (`Bill.title`, `User.name`, `Memb
 `pattern` yang dipakai (sama persis di keempat field):
 
 ```
-^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$
+^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$
 ```
 
 Sudah dicek 16 Des: `npx @redocly/cli lint contracts/openapi.yaml` valid (3 warning bawaan yang sama); Ajv 2020 (validator tes kontrak) cocok untuk 52 kasus (4 field × 13 contoh: emoji, emoji gabungan keluarga, huruf CJK, tanda kutip diterima; `\n`, `\r\n`, tab, U+0000, U+0085, U+2028, U+2029, U+200F, U+202E, U+2066 ditolak); `openapi-typescript` menghasilkan tipe yang identik dengan `schema.d.ts` sekarang (beda hanya di komentar JSDoc).
@@ -751,7 +751,7 @@ Sudah dicek 16 Des: `npx @redocly/cli lint contracts/openapi.yaml` valid (3 warn
 | # | Keputusan | Alasan singkat |
 |---|---|---|
 | K45 | Versi kontrak **1.3.0** (minor), bukan 1.2.1 | Ada perubahan perilaku yang bisa diamati klien (validasi lebih ketat, status awal Rp0), walau tipe tidak berubah. Patch dipakai untuk perubahan teks saja. |
-| K46 | Satu daftar karakter terlarang, didefinisikan sebagai **kelas karakter regex** yang sama di kontrak, `apps/mobile/src/domain/shared/text.ts`, dan `apps/backend/src/common/domain/text.ts` | Tiga lapis tidak boleh beda pendapat. Tes di kedua app memakai daftar contoh 13.6 yang sama. |
+| K46 | Satu daftar karakter terlarang, didefinisikan sebagai **kelas karakter regex** yang sama di kontrak, `apps/mobile/src/domain/shared/text.ts`, dan `apps/backend/src/common/domain/text.ts` | Tiga lapis tidak boleh beda pendapat. Tes di kedua app memakai daftar contoh 13.7 yang sama. |
 | K47 | `safeText` mengganti tiap karakter terlarang dengan **satu spasi**, lalu merapikan spasi beruntun (`/ {2,}/g` → satu spasi) dan `trim()` | Produk PRB-01. Diganti spasi, bukan dihapus, supaya `Budi\nTransfer` tidak menyatu jadi `BudiTransfer`. Merapikan hanya spasi biasa (U+0020), tidak menyentuh emoji/ZWJ (U+200D tidak termasuk daftar, jadi emoji gabungan tetap utuh). |
 | K48 | Fallback setelah dinetralkan kosong: judul → `Tagihan`, nama orang → `Anggota`, nama grup → `null` (bagian " di grup …" hilang) | Produk PRB-01. Fallback dipasang di `remind-bill.ts` (yang tahu konteksnya), bukan di `safeText` (tetap fungsi umum yang bisa mengembalikan string kosong). |
 | K49 | Backend: dekorator `NoControlChars()` di `common/presentation/validation.ts`, memanggil fungsi murni `hasControlChars` dari `common/domain/text.ts`. Pesan tetap: "Tidak boleh berisi baris baru atau karakter tersembunyi" | Pola yang sama dengan `IsCalendarDate`/`MaxUtf8Bytes`. Pesan ditulis tanpa nama field karena produk PRB-02 menentukan teksnya persis. |
@@ -790,7 +790,7 @@ flowchart LR
 
 ```ts
 /** Karakter yang tidak boleh ada di teks satu baris (PRB-01/02). Harus identik dengan `pattern` kontrak. */
-export const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]/g;
+export const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]/g;
 
 /** true jika teks berisi baris baru, tab, kontrol C0/C1, U+2028/2029, atau karakter arah teks. */
 export function hasControlChars(s: string): boolean;   // pakai regex tanpa flag g (atau reset lastIndex)
@@ -862,10 +862,12 @@ Dua kali dijalankan → langkah 1 dan 2 tidak menemukan baris lagi (idempoten). 
 | `Budi\nTransfer ke BCA 1234567890 a.n. Budi` | true | `Budi Transfer ke BCA 1234567890 a.n. Budi` |
 | `Wifi\r\nDes` | true | `Wifi Des` |
 | `A\tB` | true | `A B` |
-| `Wifi Des` | true | `Wifi Des` |
-| `Kos‮X` | true | `Kos X` |
-| `Nadia‏` | true | `Nadia` |
+| `Wifi\u2028Des` | true | `Wifi Des` |
+| `Kos\u202EX` | true | `Kos X` |
+| `Nadia\u200F` | true | `Nadia` |
 | `Kos\u0085X` (C1) | true | `Kos X` |
+| `Kos\u2066X` (isolasi arah teks) | true | `Kos X` |
+| `Kos\u0000X` (NUL) | true | `Kos X` |
 | `\n\n` | true | string kosong (→ fallback K48) |
 
 ### 13.8 Titik rawan untuk direview

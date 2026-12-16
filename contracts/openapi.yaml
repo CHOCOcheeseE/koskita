@@ -1227,7 +1227,7 @@ components:
           type: string
           minLength: 2
           maxLength: 50
-          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
@@ -1296,7 +1296,7 @@ components:
           type: string
           minLength: 2
           maxLength: 50
-          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
@@ -1652,7 +1652,7 @@ components:
           type: string
           minLength: 3
           maxLength: 40
-          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
@@ -1754,7 +1754,7 @@ components:
           type: string
           minLength: 3
           maxLength: 60
-          pattern: '^[^\u0000-\u001F\u007F-\u009F‎‏  ‪-‮⁦-⁩]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
