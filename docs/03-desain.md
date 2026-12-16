@@ -1,9 +1,21 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 4 · 8 Desember 2026 (iterasi PTG-08 pesan tagih siap kirim)
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–14 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–12 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.2.0, tidak berubah)
+> Pemilik dokumen: Citra (Designer) · Versi 5 · 16 Desember 2026 (iterasi PRB "Pesan tagih aman")
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–15 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–13 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.3.0, kompatibel)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, dan PTG-08: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Satu pengecualian sejak v3: **saran** judul dan tenggat di form salinan (PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, dan paket perbaikan PRB: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Satu pengecualian sejak v3: **saran** judul dan tenggat di form salinan (PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 5** (ringkas; detail di bagian 14). Tidak ada layar, rute, token, atau komponen baru.
+
+| Bagian | Perubahan | Butir |
+|---|---|---|
+| 3.7 | Alur menagih: tombol Ingatkan menunggu perubahan status selesai | PRB-04 |
+| 5 Pola state | Baris baru "Layar sibuk sebagian" | PRB-04 |
+| A2, A3, P2, P5 | State error "teks satu baris" di kolom nama/judul; A3 dan P5 salinan merapikan isian lama | PRB-02 |
+| P6 Detail tagihan | Baris peserta Rp0 (selalu Lunas, tanpa aksi); semua tombol Ingatkan nonaktif selama ada perubahan status | PRB-03, PRB-04 |
+| 7 Komponen | Gaya nonaktif `Button` ditulis resmi (sudah ada di kode) | PRB-04 |
+| 8 Aksesibilitas | Butir 14: error teks tersembunyi dan tombol nonaktif | PRB-02, PRB-04 |
+| 9 Teks | 9.2 pesan error baru; 9.6 teks pengganti di pesan tagih; 9.7 teks PRB | PRB-01, PRB-02 |
 
 **Yang berubah di versi 4** (ringkas; detail di bagian 13):
 
@@ -303,6 +315,8 @@ flowchart TD
   Boleh -- ya --> Pilih{"Mau nagih siapa?"}
   Pilih -->|"Ketuk 'Ingatkan yang belum bayar'<br/>(atas daftar)"| Semua["buildRemindAllMessage<br/>2 nama: Nadia, Budi (Sari tidak)"]
   Pilih -->|"Ketuk 'Ingatkan' di baris Nadia"| Satu["buildRemindOneMessage<br/>khusus Nadia"]
+  Pilih -.->|"v5: ada perubahan status berjalan<br/>(Terima / Tandai lunas / Belum masuk)"| Sibuk["Semua tombol Ingatkan nonaktif<br/>sampai respons datang (PRB-04)"]
+  Sibuk -.->|"berhasil: data baru, daftar ikut berubah<br/>gagal: daftar lama, tombol aktif lagi"| Boleh
   Semua --> Sheet["Share.share({ message })<br/>tombol yang diketuk nonaktif sementara"]
   Satu --> Sheet
   Sheet -->|"pilih WhatsApp / LINE / salin"| Kirim["Raka kirim dari aplikasi tujuan<br/>(teks masih bisa disunting di sana)"]
@@ -317,6 +331,8 @@ Aturan yang dipegang:
 1. **Aplikasi tidak mengirim apa pun.** Tombol hanya membuka menu bagikan HP; pengguna yang memilih tujuan. Karena itu tidak ada toast "Pesan terkirim": di Android, hasil `sharedAction` muncul walau pengguna tidak jadi kirim, jadi klaim "terkirim" bisa bohong.
 2. **Tidak ada state baru di layar.** Tidak ada "sudah diingatkan", hitungan, atau jejak waktu (tidak ada datanya di kontrak, dan di luar lingkup 14.5).
 3. **Tombol mengikuti data terbaru.** Saat layar kembali fokus dan `refetchOnFocus` membawa status baru, tombol ikut muncul/hilang dari `canRemindBill`/`canRemindShare`. Tidak ada aturan tampil yang dihitung di layar.
+4. **(v5, PRB-04) Tidak menagih dari data yang sedang berubah.** Contoh: Raka mengetuk "Tandai lunas" di baris Budi (dibayar tunai), lalu langsung mengetuk "Ingatkan yang belum bayar". Tanpa aturan ini, pesan masih memuat Budi. Karena itu, selama perubahan status bagian mana pun berjalan, **semua** tombol Ingatkan di P6 nonaktif. Setelah respons datang, tombol aktif lagi dengan daftar baru (Budi sudah hilang) atau, kalau gagal, dengan daftar lama.
+5. **(v5, PRB-01) Pesan hanya berisi baris resmi.** Judul, nama grup, dan nama orang dinetralkan `safeText` sebelum masuk pesan, jadi isi data tidak bisa menambah baris. Teks janggal tetap terlihat janggal di satu baris (lihat 9.6), tidak menyamar jadi baris "Transfer ke …".
 
 ## 4. Daftar layar
 
@@ -357,6 +373,7 @@ Semua layar data memakai pola yang sama supaya Dimas cukup membuat satu set komp
 | **Error aturan bisnis (403/404/409/422)** | Pesan di atas tombol aksi atau sebagai bilah info di layar, memakai teks dari tabel bagian 9. | |
 | **Sesi berakhir** | Kembali ke A1 dengan bilah info "Sesi berakhir, silakan masuk lagi". | K7. |
 | **Sedang menyimpan** | Tombol aksi menampilkan teks kerja ("Menyimpan…") dan nonaktif; form tidak dikunci visual. | Mencegah kirim ganda. |
+| **Layar sibuk sebagian (v5)** | Tombol yang hasilnya bergantung pada data yang sedang berubah ikut nonaktif (gaya nonaktif `Button`, bagian 7), **tanpa** teks kerja, spinner, atau pesan baru. Tombol yang memicu perubahan tetap satu-satunya yang menampilkan "Menyimpan…". | Dipakai di P6 untuk tombol Ingatkan (PRB-04). Tidak ada state baru di luar `isPending` React Query (arsitektur K55). |
 | **Berhasil** | Toast bawah 3 detik dengan kata kerja sama dengan tombol: "Pengeluaran disimpan", "Tagihan dibuat". MVP tanpa tombol urungkan; aksi hapus selalu didahului dialog konfirmasi. | `accessibilityLiveRegion="polite"`. |
 
 ## 6. Spesifikasi tiap layar
@@ -407,8 +424,8 @@ Notasi wireframe: `[ Tombol ]` tombol, `( chip )` pilihan, `▓▓` sapuan stabi
 └────────────────────────────────┘
 ```
 
-- Validasi di field (Zod, sebelum kirim): nama 2–50, email valid, sandi 8–72.
-- State: **409 `EMAIL_TAKEN`** pesan di bawah field email "Email sudah dipakai"; **429** sama seperti A1.
+- Validasi di field (Zod, sebelum kirim): nama 2–50, email valid, sandi 8–72. **v5 (PRB-02):** nama juga harus satu baris tanpa karakter tersembunyi; pola error di bagian 14.2.
+- State: **409 `EMAIL_TAKEN`** pesan di bawah field email "Email sudah dipakai"; **429** sama seperti A1; **400 `details.name`** (v5) pesan dari server di bawah kolom nama.
 - Berhasil: langsung masuk ke Beranda (AKN-01). Beranda pengguna baru tampil dengan semua ajakan.
 
 ### A3 · Profil
@@ -435,6 +452,7 @@ Notasi wireframe: `[ Tombol ]` tombol, `( chip )` pilihan, `▓▓` sapuan stabi
 
 - Data: `User.name`, `User.email`, `User.campus`.
 - State: **memuat** kerangka 3 baris; **error** panel coba lagi; **simpan** toast "Profil disimpan"; kampus dikosongkan dikirim `null`.
+- **v5 (PRB-02):** kolom nama memakai aturan satu baris (bagian 14.2). Nama lama dari server yang terlanjur berisi baris baru/karakter tersembunyi **dirapikan saat form diisi** (`safeText`), diberi helper "Nama lamamu berisi baris baru atau karakter tersembunyi. Sudah dirapikan, simpan untuk memperbaikinya.", dan tombol Simpan profil aktif. Alasannya: form ini selalu mengirim `name`, jadi tanpa perapian pengguna tidak bisa mengubah kampus sekalipun, karena tertahan error di kolom yang tidak ia sentuh. Kepala profil (nama besar di samping avatar) tetap menampilkan nama dari server sampai disimpan.
 - Keluar: dialog "Keluar dari KosKita di HP ini?" [Batal] [Keluar]. Lalu `logout`, hapus secure store, bersihkan cache query, ke A1.
 
 ### B1 · Beranda
@@ -669,6 +687,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 ```
 
 - Nama 3–40 karakter. Kode dibacakan pembaca layar per karakter ("K, 7, Q, X, 2, M").
+- **v5 (PRB-02):** nama grup harus satu baris tanpa karakter tersembunyi; error di bawah kolom (bagian 14.2), `400 details.name` dari server tampil di tempat yang sama.
 - Bagikan memakai `Share.share` bawaan React Native (gratis, tanpa layanan luar) dengan teks "Gabung grup Kos Pak Darto di KosKita pakai kode K7QX2M".
 
 ### P3 · Gabung grup
@@ -763,6 +782,8 @@ Mode manual:
 - Mode rata: centang peserta (bawaan semua, minimal 2). Pratinjau nominal per orang **hanya teks bantu berlabel "kira-kira"**; angka resmi datang dari respons `createBill` (arsitektur K11, mobile tidak menghitung ulang). Tampilkan "± Rp70.000 per orang" bukan per baris, supaya tidak terlihat sebagai angka final saat ada sisa Rp1.
 - Mode manual: tiap baris input nominal ≥ 0. Baris ringkasan "Terbagi … dari … · kurang/lebih Rp…" diperbarui saat mengetik; tombol Buat aktif hanya jika pas. Server tetap memvalidasi (`SHARES_SUM_MISMATCH` "Jumlah bagian belum sama dengan total, selisih Rp…").
 - Error lain: `MIN_PARTICIPANTS` "Minimal 2 orang ikut patungan"; `PARTICIPANT_NOT_MEMBER` "Ada peserta yang sudah keluar grup. Muat ulang daftar anggota."
+- **v5 (PRB-02):** judul harus satu baris tanpa karakter tersembunyi; error di bawah kolom Judul (bagian 14.2), `400 details.title` dari server tampil di tempat yang sama.
+- **v5 (PRB-03):** bagi rata yang menghasilkan bagian Rp0 (contoh total Rp5 untuk 20 orang) tetap boleh. Form tidak menambah peringatan; di P6 bagian itu langsung tampil Lunas. Mode manual tetap tidak mengirim peserta bernominal 0 (perilaku lama).
 - **Jatuh tempo (v2, PTG-06a)**, letaknya setelah "Yang bayar dulu" dan sebelum "Cara bagi" karena masih bagian "tentang tagihan", sedangkan bagian bawah form adalah "tentang orang":
 
   ```
@@ -830,7 +851,7 @@ Bima sudah keluar grup, hari ini Kam 3 Des 2026.
 
 | Field | Isi awal | Catatan tampilan |
 |---|---|---|
-| Judul | `nextMonthTitle(bill.title)` | Helper "Bulan di judul sudah dimajukan" hanya jika hasil ≠ judul lama. Hilang begitu pengguna mengetik di kolom. |
+| Judul | `nextMonthTitle(bill.title)`; **v5:** `nextMonthTitle(safeText(bill.title))` | Helper "Bulan di judul sudah dimajukan" hanya jika hasil ≠ judul lama. Hilang begitu pengguna mengetik di kolom. **v5 (PRB-02):** judul lama yang berisi baris baru/karakter tersembunyi dirapikan dulu, supaya form salinan tidak langsung tertahan error di kolom yang tidak disentuh pengguna. Jika perapian mengubah judul, helper menjadi "Baris baru dan karakter tersembunyi dari judul lama sudah dibuang." (menggantikan helper bulan; cukup satu helper). Jika hasil rapi kosong, kolom dikosongkan dan aturan panjang P5 biasa yang menahan simpan. `CopyRibbon` juga menampilkan judul lama yang sudah dirapikan. |
 | Total | `bill.totalAmount` | Tanpa helper. |
 | Yang bayar dulu | `prefill.payerId` | Jika pembayar lama keluar dan diganti saya, helper `inkMuted`: "Yang bayar dulu sebelumnya sudah keluar grup, diganti kamu." |
 | Jatuh tempo | `suggestNextDueDate(bill.dueDate, today)` | Ada saran → helper "Tanggal {D} bulan berikutnya, {n} hari lagi dari hari ini." Jika D dipotong ke akhir bulan (31 → 28): "Tanggal terakhir {bulan}, karena {bulan} tidak punya tanggal {D}." (lihat 9.5) Tagihan lama tanpa tenggat → "Tanpa tenggat" (seperti P5 biasa). Setelah diubah/dikosongkan, helper kembali ke helper P5 biasa. |
@@ -1036,13 +1057,40 @@ Aksi per peran (tombol hanya muncul jika boleh; aturan tetap diputuskan backend)
   | Nama grup belum termuat / `getGroup` gagal | Tombol tetap aktif seperti biasa, tanpa indikator; pesan dibuat tanpa " di grup …" (arsitektur K41) |
   | Ditutup tanpa memilih (`dismissedAction`) | Tidak ada apa-apa |
   | Gagal dibuka (`Share.share` melempar error) | Toast "Menu bagikan tidak bisa dibuka" (pola toast bagian 5, live region) |
-  | Mutasi bagian sedang berjalan di baris itu (Terima/Tandai lunas) | Tombol Ingatkan di baris itu ikut `disabled`, supaya tidak menagih bagian yang statusnya sedang berubah |
+  | ~~Mutasi bagian sedang berjalan di baris itu~~ (v4, diganti v5) | ~~Hanya tombol Ingatkan di baris itu yang `disabled`~~ |
+  | **v5 (PRB-04):** perubahan status bagian **mana pun** sedang berjalan (Terima, Tandai lunas, Belum masuk; `change.isPending`) | Tombol 08a **dan semua** tombol 08b `disabled`, gaya nonaktif `Button` (bagian 7). Label "N orang belum bayar" tetap tampil dengan angka lama. Tanpa teks kerja, spinner, atau pesan baru; tombol yang diketuk (misal "Tandai lunas") tetap satu-satunya yang menampilkan "Menyimpan…" |
+  | v5: perubahan selesai, berhasil | Data dimuat ulang oleh invalidasi yang sudah ada; tombol aktif lagi dengan daftar baru (orang yang baru dilunasi hilang dari label, tombol, dan pesan). Jika tidak ada lagi yang `belum_bayar`, baris label + 08a hilang (aturan v4) |
+  | v5: perubahan selesai, gagal | Tombol aktif lagi dengan daftar lama; pesan error bagian 9.2 seperti biasa (misal `INVALID_SHARE_TRANSITION` lalu refetch) |
   | Setelah kembali dari aplikasi tujuan | Tidak ada toast, tidak ada perubahan; data diperbarui oleh `refetchOnFocus` seperti biasa |
 
   **Pembaca layar:**
   - 08a: `accessibilityLabel` "Ingatkan yang belum bayar, 2 orang", `accessibilityHint` "Membuka menu bagikan HP berisi pesan tagih. Tidak ada yang terkirim otomatis." Label "2 orang belum bayar" di atasnya `importantForAccessibility="no"` karena sudah tercakup di label tombol.
   - 08b: `accessibilityLabel` "Ingatkan Nadia, bagian 33 ribu 334 rupiah" (nominal dari `rupiahSpeech` yang sudah ada), `accessibilityHint` "Membuka menu bagikan HP berisi pesan untuk Nadia."
   - Urutan fokus: kepala tagihan → baris tenggat → tombol 08a → tiap peserta (info lalu tombolnya) → Buat lagi → Hapus.
+  - v5: tombol nonaktif tetap bisa difokus dan dibacakan "nonaktif"/"dimmed" dari `accessibilityState.disabled` (tidak dihapus dari urutan fokus, supaya posisi fokus tidak melompat saat perubahan berjalan).
+
+- **Bagian Rp0 (v5, PRB-03)**:
+
+  ```
+  Contoh uji 2 PRB-03 (manual Rp30.000, dibuat lewat API atau data lama;
+  form manual aplikasi sendiri tidak mengirim peserta Rp0). Dilihat Raka:
+  │  ────────────────────────────  │
+  │  1 orang belum bayar           │
+  │  [ ↗ Ingatkan yang belum bayar ] │
+  │                                │
+  │  Kamu (pembayar)  Rp10.000     │
+  │  ✓ Lunas                       │
+  │  Nadia            Rp20.000     │
+  │  ○ Belum bayar                 │
+  │  [ ↗ Ingatkan ]   Tandai lunas │
+  │  Budi             Rp0          │
+  │  ✓ Lunas                       │  ← Rp0: lunas dari server, tanpa aksi apa pun
+  ```
+
+  - Baris Rp0 tampil seperti bagian lunas biasa: nominal "Rp0", lencana ✓ Lunas, **tanpa** Ingatkan, Tandai lunas, atau Aku sudah transfer. Tidak ada teks tambahan seperti "Tidak ikut bayar": statusnya sudah dari server dan kata "Lunas" sudah benar artinya (tidak ada utang).
+  - Baris tetap ditampilkan (tidak disembunyikan), supaya daftar peserta sama dengan yang dicentang saat membuat tagihan dan "N dari M lunas" tetap cocok dengan jumlah baris.
+  - Tagihan yang semua bagian non-pembayarnya Rp0 langsung tampil **Selesai** (tanpa tombol Ingatkan, Buat lagi tetap). Tombol Hapus tetap tampil selama `canDelete` dari server `true` (aturan hapus PRB-03 di backend; layar tidak menghitung sendiri).
+  - Data lama yang belum dimigrasi (Rp0 masih `belum_bayar`): baris tetap tampil dengan status dari server, tetapi tombol Ingatkan **tidak** muncul dan nama itu tidak masuk pesan karena `remindableShares` menyaring `amount > 0` (arsitektur K54).
 
 ### K1 · Kuliah (Jadwal / Tugas)
 
@@ -1145,7 +1193,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `ScreenHeader` | Judul `title`, aksi kiri (Kembali/Batal) dan kanan | Semua |
 | `HighlightAmount` | Angka `amountXL` + sapuan stabilo; prop `animateFrom` | B1, D1, D3, D4, P4 |
 | `Amount` | Format `Rp1.500.000` dengan tanda opsional `+`/`−`, tabular; varian ukuran `L`/`body` | Banyak |
-| `Button` | `primary`, `secondary` (garis `line`), `text`, `danger-text`; state `loading` dengan teks kerja. v3: prop `icon` opsional di kiri label (dipakai ↻ Buat lagi), `accessibilityHint`. v4: prop `size` `full` (bawaan) / `compact` (lebar mengikuti isi, padding horizontal 12, tinggi tetap 48 dp; dipakai ↗ Ingatkan per baris) | Semua |
+| `Button` | `primary`, `secondary` (garis `line`), `text`, `danger-text`; state `loading` dengan teks kerja. v5: **gaya nonaktif** (`disabled` atau `loading`) untuk semua varian = seluruh tombol `opacity 0.55`, tanpa warna abu baru, tanpa umpan balik tekan, `accessibilityState={{ disabled: true }}`; tinggi dan lebar tidak berubah (tidak ada lompatan tata letak). Sudah sama dengan `shared/ui/Button.tsx` (`styles.inactive`). v3: prop `icon` opsional di kiri label (dipakai ↻ Buat lagi), `accessibilityHint`. v4: prop `size` `full` (bawaan) / `compact` (lebar mengikuti isi, padding horizontal 12, tinggi tetap 48 dp; dipakai ↗ Ingatkan per baris) | Semua |
 | `CopyRibbon` (v3) | Ikon ↻ + "Disalin dari {judul}", `caption` `inkMuted`, garis kiri putus-putus 2 dp `line`; varian `loading` (kerangka judul). Tidak bisa diketuk | P5 salinan |
 | `NoteLine` (v3) | Ikon ⓘ + satu kalimat `label` `inkMuted`, tanpa latar; untuk keterangan netral yang bukan error | P5 salinan |
 | `Fab` | Tombol mengambang berlabel teks ("+ Pengeluaran"), bukan ikon saja | B1, D1, P4, K1 |
@@ -1186,6 +1234,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 11. **Tenggat (v2)**: status tenggat selalu berupa kata + ikon bentuk berbeda (▭ / ◔ / !), tanda margin hanya penegas (`importantForAccessibility="no"`). Label tenggat digabung ke `accessibilityLabel` baris, bukan elemen fokus terpisah. Picker tanggal opsional bisa dikosongkan lewat tombol berlabel, tidak hanya gestur.
 12. **Buat lagi (v3)**: tombol punya label berisi judul tagihan dan hint akibatnya. Di form salinan, fokus pembaca layar mulai di `CopyRibbon`, keyboard tidak terbuka otomatis, dan setiap isian yang diubah aplikasi (judul, pembayar, tenggat) punya teks bantu yang terlihat dan ikut dibacakan sebagai bagian label field (WCAG 3.3.2), jadi perubahan tidak terjadi diam-diam. Catatan peserta keluar berupa teks biasa, bukan warna saja.
 13. **Ingatkan (v4)**: tombol 08a menyebut jumlah orang di labelnya, tombol 08b menyebut nama dan nominal, jadi tombol "Ingatkan" yang berulang di beberapa baris tetap bisa dibedakan saat dibaca berurutan (WCAG 2.4.6, 2.5.3: label yang terlihat "Ingatkan" ada di awal label aksesibel). Hint menjelaskan bahwa aplikasi lain akan terbuka dan tidak ada yang terkirim otomatis (WCAG 3.2.2, tidak ada perubahan konteks tanpa diberi tahu). Target sentuh 48 dp, jarak ke tombol sebelahnya 8 dp.
+14. **Pesan tagih aman (v5)**: (a) Error PRB-02 memakai pola error validasi bagian 5: teks di bawah kolom dengan ikon !, garis `statusUnpaid`, fokus pindah ke kolom, isi kolom **tidak** dihapus otomatis (pengguna yang memutuskan), dan pesan ikut dibacakan lewat `accessibilityHint` field yang sudah ada. Pesannya menyebut apa yang salah dan secara tersirat cara memperbaikinya (buang baris baru), sesuai WCAG 3.3.1 dan 3.3.3. (b) Isian lama yang dirapikan aplikasi (A3, P5 salinan) selalu disertai helper yang terlihat, jadi tidak ada perubahan diam-diam (WCAG 3.3.2, sama dengan prinsip v3). (c) Tombol Ingatkan yang nonaktif sementara tetap di urutan fokus dan diumumkan nonaktif; kontras teks tombol nonaktif dikecualikan WCAG 1.4.3 (komponen tidak aktif), tetapi `opacity 0.55` tetap menjaga label terbaca. Tidak ada pengumuman tambahan saat tombol aktif lagi, karena toast/aksi yang memicunya sudah diumumkan.
 
 ## 9. Teks antarmuka
 
@@ -1231,6 +1280,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `NOT_SHARE_OWNER` / `NOT_BILL_PAYER` | Hanya {nama} yang bisa melakukan ini |
 | `INVALID_SHARE_TRANSITION` | Status bagian ini sudah berubah. Data dimuat ulang. |
 | `VALIDATION_FAILED` + `details.dueDate` (v2) | Tampilkan pesan dari `details.dueDate` di bawah kolom Jatuh tempo. Cadangan jika kosong: "Jatuh tempo tidak boleh sebelum hari ini" (tanggal lampau) atau "Jatuh tempo paling lambat 1 tahun dari hari ini" (lewat +366 hari) |
+| `VALIDATION_FAILED` + `details.title` / `details.name` (v5, PRB-02) | Tampilkan pesan dari server di bawah kolom Judul / Nama panggilan / Nama grup. Cadangan jika kosong dan juga teks Zod di HP: "Tidak boleh berisi baris baru atau karakter tersembunyi" |
 | `TIME_RANGE_INVALID` | Jam selesai harus setelah jam mulai |
 | `SCHEDULE_NOT_FOUND` | Jadwal yang dipilih sudah dihapus. Pilih lagi. |
 | Jaringan/timeout | Tidak bisa tersambung ke server KosKita. Cek koneksi atau pastikan server lokal menyala. |
@@ -1304,7 +1354,7 @@ Dibuat hanya oleh `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`. Mobile t
 
 | | Teks |
 |---|---|
-| Di 01-produk / arsitektur | `Transfer ke <payer.name> ya, lalu tandai "Sudah bayar" di KosKita. Makasih!` |
+| Di 01-produk / arsitektur (v4, sudah disamakan per 16 Des) | `Transfer ke <payer.name> ya, lalu tandai "Sudah bayar" di KosKita. Makasih!` |
 | **Keputusan desain (dipakai)** | `Transfer ke <payer.name> ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!` |
 
 Alasan: di aplikasi tidak ada tombol atau label "Sudah bayar". Tombol yang dicari Nadia di barisnya bernama **Aku sudah transfer** (kosakata tetap 9.1, kode `bill-detail-screen.tsx`). Pesan yang menyebut label lain membuat penerima mencari tombol yang tidak ada. "Ketuk" juga lebih jelas daripada "tandai" untuk sebuah tombol. Yang lain (pembuka, rincian `- <nama>: <rupiah>`, baris tenggat, tanpa emoji/tautan/rekening) tidak berubah.
@@ -1323,6 +1373,33 @@ Contoh lengkap untuk semua kasus tenggat (`dueDate` 2026-12-25, nominal dan nama
 - Tanggal di pesan **selalu dengan tahun** dan tanpa nama hari ("25 Des 2026"), beda dengan kepala P6 ("Jum, 25 Des 2026") dan lencana ("Jatuh tempo 3 hari lagi"). Pesan dibaca di luar aplikasi, kadang berhari-hari kemudian, jadi tanggal mutlak lebih aman daripada nama hari (arsitektur K39).
 - Kata "Sudah lewat tempo" di pesan sengaja lebih lengkap dari lencana "Lewat tempo" di aplikasi, karena pesan dibaca tanpa warna dan ikon. Kata dasarnya tetap sama (**tempo**, bukan "terlambat"), sesuai 9.4.
 - Pesan dua bentuk (semua / satu orang) memakai sapaan "Halo!" / "Halo {nama}!", nada santai dan sopan sesuai T19; tidak ada kata "segera" atau "wajib".
+- **v5 (PRB-01):** setiap `{judul}`, `{nama}`, `{payer.name}`, dan `{grup}` di pesan sudah melewati `safeText`. Kalimat dan susunan baris di atas **tidak berubah**. Teks pengganti saat hasilnya kosong ada di 9.7.
+
+### 9.7 Teks paket "Pesan tagih aman" (v5, PRB)
+
+| Tempat | Teks | Asal |
+|---|---|---|
+| Error kolom Judul (P5), Nama panggilan (A2, A3), Nama grup (P2) | Tidak boleh berisi baris baru atau karakter tersembunyi | Produk PRB-02, arsitektur K49 (sama persis di Zod dan server) |
+| Helper A3 jika nama lama dirapikan | Nama lamamu berisi baris baru atau karakter tersembunyi. Sudah dirapikan, simpan untuk memperbaikinya. | Desain v5 |
+| Helper P5 salinan jika judul lama dirapikan | Baris baru dan karakter tersembunyi dari judul lama sudah dibuang. | Desain v5 |
+| Pengganti judul kosong di pesan tagih | Tagihan | Produk PRB-01, K48 |
+| Pengganti nama kosong di pesan tagih | Anggota | Produk PRB-01, K48 |
+| Nama grup kosong di pesan tagih | (bagian " di grup …" dihilangkan) | Produk PRB-01, K48 |
+| Tombol Ingatkan nonaktif (PRB-04) | (tidak ada teks baru; label tetap, pembaca layar menambah "nonaktif" dari sistem) | Produk PRB-04 |
+
+Contoh pesan setelah dinetralkan (contoh uji 1 PRB-01; nama Budi berisi baris baru dan nomor rekening palsu):
+
+```
+Halo! Pengingat patungan "Wifi Desember" di grup Kos Melati:
+- Nadia: Rp33.334
+- Budi Transfer ke BCA 1234567890 a.n. Budi: Rp33.333
+Jatuh tempo 25 Des 2026 (3 hari lagi).
+Transfer ke Raka ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!
+```
+
+Baris palsu tidak hilang, tetapi terjepit di antara "- " dan ": Rp…", jadi terbaca sebagai nama yang aneh, bukan instruksi transfer resmi. Desain sengaja **tidak** menyembunyikannya: penerima justru perlu melihat ada yang janggal di nama itu.
+
+- Kata tetap: **baris baru** dan **karakter tersembunyi** (bukan "karakter kontrol", "Unicode", atau "enter"). Pengguna tidak tahu istilah teknis; "tersembunyi" menjelaskan kenapa kolom bisa kelihatan normal padahal ditolak.
 
 ## 10. Asumsi dan catatan untuk peran lain
 
@@ -1433,7 +1510,7 @@ Ringkasan letak perubahan desain untuk PTG-08a/b/c dari [`01-produk.md`](01-prod
 ### 13.2 Asumsi
 
 1. Label "N orang belum bayar" boleh dihitung di layar dari panjang `remindableShares` (fungsi domain), karena itu jumlah baris, bukan hitungan uang atau tenggat.
-2. Tombol Ingatkan di baris yang sedang dimutasi ikut nonaktif; ini kerapian, bukan aturan bisnis.
+2. Tombol Ingatkan di baris yang sedang dimutasi ikut nonaktif; ini kerapian, bukan aturan bisnis. *(Diperluas di v5/PRB-04: semua tombol Ingatkan nonaktif selama perubahan mana pun berjalan; lihat bagian 14.)*
 3. Saat menu bagikan terbuka, tombol lain di P6 tidak dikunci (menu sistem sudah menutupi layar).
 4. Tidak ada tombol "lihat pratinjau pesan" di dalam aplikasi; pratinjau sudah ada di menu bagikan dan aplikasi tujuan, dan pengguna bisa menyunting di sana.
 5. Tanggal contoh 22 Des 2026 dan hari "Jum" untuk 25 Des 2026 sudah dicek ke kalender (8 Des 2026 = Selasa).
@@ -1444,3 +1521,87 @@ Ringkasan letak perubahan desain untuk PTG-08a/b/c dari [`01-produk.md`](01-prod
 - **Rina (PM) dan Bagus (Arsitek), bukan pemblokir:** mohon samakan contoh pesan di 01-produk 14.5 dan arsitektur 12.4 ke kalimat penutup di 9.6 pada kesempatan berikutnya. Alasannya ada di 9.6: tombol "Sudah bayar" tidak ada di aplikasi. Tidak ada celah kontrak untuk desain ini.
 - **Gilang (QA), skenario UI:** akun Nadia (peserta) dan Bima (pembuat, bukan pembayar) tidak melihat tombol Ingatkan; tagihan settled tanpa tombol; campuran status → hanya baris `belum_bayar` yang punya Ingatkan dan label "2 orang belum bayar" benar; ketuk ganda cepat tidak membuka dua menu; tutup menu tanpa memilih → tidak ada toast; mode pesawat dengan `getGroup` gagal → pesan tanpa " di grup …"; setelah Nadia menandai transfer lalu P6 dibuka ulang → tombol di barisnya hilang; skala huruf 200% (label 08a membungkus, "Tandai lunas" turun ke baris berikut); pembaca layar membacakan nama dan nominal di tiap "Ingatkan"; mode gelap.
 - **Hendra (Keamanan):** pesan hanya berisi judul, nama grup, nama peserta, nominal, tanggal, dan nama pembayar (K43). Menyembunyikan tombol per peran hanya kerapian; tidak ada permukaan API baru.
+
+## 14. Iterasi 2026-12-16: Paket perbaikan "Pesan tagih aman" (PRB)
+
+Ringkasan letak perubahan desain untuk PRB-01 s.d. PRB-04 dari [`01-produk.md`](01-produk.md) bagian 15 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 13. Kontrak naik ke 1.3.0 tetapi kompatibel: tidak ada field, endpoint, atau layar baru.
+
+| Butir | Layar | Bagian dokumen ini | Sumber |
+|---|---|---|---|
+| PRB-01 Pesan menetralkan teks | Menu bagikan (dari P6) | 3.7 aturan 5, 9.6, 9.7 | `safeText` di `remind-bill.ts` (K47, K48) |
+| PRB-02 Teks satu baris | A2, A3, P2, P5 (biasa & salinan) | 14.2, A2, A3, P2, P5, 8 butir 14, 9.2, 9.7 | `hasControlChars` di Zod (13.4), `400 details.<field>` |
+| PRB-03 Bagian Rp0 | P6, P4, B1 | P6 "Bagian Rp0", P5 catatan v5 | Status dari server (K51), `remindableShares` `amount > 0` (K54) |
+| PRB-04 Ingatkan saat perubahan berjalan | P6 | 3.7 aturan 4, 5 "Layar sibuk sebagian", P6 state tombol, 7 `Button` | `change.isPending` (K55) |
+
+### 14.1 Alur yang tersentuh
+
+```mermaid
+flowchart LR
+  subgraph Form["Form teks (A2, A3, P2, P5)"]
+    K["Ketik / tempel teks"] --> Z{"Zod: trim → panjang →<br/>!hasControlChars"}
+    Z -- gagal --> E["Error di bawah kolom<br/>fokus ke kolom, isi tidak dihapus"]
+    E --> K
+    Z -- lolos --> S["Kirim ke API"]
+    S -- "400 details.field" --> E
+    S -- "201/200" --> OK["Toast seperti biasa"]
+  end
+  subgraph Lama["Isian dari data lama (A3, P5 salinan)"]
+    D["Nama/judul dari server"] --> R{"Berisi karakter terlarang?"}
+    R -- ya --> H["Isi kolom = safeText(...)<br/>+ helper 'sudah dirapikan'"]
+    R -- tidak --> N["Isi kolom apa adanya"]
+  end
+  subgraph Tagih["P6 → pesan tagih"]
+    T["Ketuk Terima / Tandai lunas / Belum masuk"] --> B["Semua tombol Ingatkan nonaktif"]
+    B --> F["Respons datang<br/>(berhasil: data baru · gagal: data lama)"]
+    F --> I["Tombol Ingatkan aktif lagi"]
+    I --> M["Pesan: semua teks lewat safeText<br/>Rp0 tidak ikut"]
+  end
+```
+
+### 14.2 Pola error teks satu baris (PRB-02)
+
+```
+Normal                               Error (Zod di HP atau 400 dari server)
+│  Judul                         │   │  Judul                         │
+│  Wifi Desember_______ 14/60    │   │  Wifi Desember Transfer… 46/60 │  ← garis statusUnpaid, isi tidak dihapus
+│                                │   │  ! Tidak boleh berisi baris    │
+│                                │   │    baru atau karakter          │
+│                                │   │    tersembunyi                 │  ← label 14 sp, statusUnpaid, membungkus
+│  Total                         │   │  Total                         │
+```
+
+- Berlaku sama untuk Nama panggilan (A2, A3), Nama grup (P2), dan Judul (P5 biasa dan salinan). Penghitung karakter tetap tampil di kanan baris kolom.
+- **Kapan dicek:** saat tombol simpan diketuk, bersama aturan panjang (pola Zod yang ada), bukan tiap ketikan. Begitu pengguna mengubah isi kolom yang error, pesan error hilang (perilaku form yang sudah ada).
+- **Urutan pesan:** dicek setelah `trim`, jadi baris baru di ujung (umum saat menempel dari chat) sudah terbuang dan **tidak** memicu error (arsitektur K50). Kalau setelah trim masih kurang dari batas minimum, yang tampil pesan panjang yang sudah ada, bukan pesan ini.
+- **Tempel teks multi-baris:** kolom satu baris bisa menerima baris baru dari tempel tetapi menampilkannya seperti spasi, jadi pengguna tidak melihat masalahnya. Karena itu pesannya menyebut "tersembunyi". Isi kolom **tidak** dirapikan otomatis di form baru: pengguna sedang mengetik sendiri, dan mengubah isian di bawah jarinya membingungkan. Perapian otomatis hanya untuk data lama (14.1 "Isian dari data lama").
+- Fokus pindah ke kolom error pertama (aturan bagian 5); keyboard terbuka di kolom itu.
+
+### 14.3 Keputusan desain dan alasannya
+
+1. **Tidak ada layar, token, atau komponen baru.** Semua perubahan memakai pola yang sudah dikenal pengguna: error di bawah kolom, helper `inkMuted`, gaya nonaktif `Button`. Sesuai catatan Rina 15.6.
+2. **Semua tombol Ingatkan nonaktif, bukan hanya di baris yang berubah.** Tombol 08a memuat semua orang, jadi perubahan di baris Budi tetap membuat pesan 08a basi. Menonaktifkan semuanya juga lebih mudah dipahami daripada sebagian tombol mati tanpa alasan yang terlihat. Waktunya singkat (satu permintaan ke server lokal).
+3. **Nonaktif tanpa teks atau spinner.** Yang sedang bekerja adalah tombol yang diketuk ("Menyimpan…"); indikator kedua akan terlihat seperti dua proses. Gaya nonaktif yang sudah ada (`opacity 0.55`) cukup memberi tanda "tunggu sebentar".
+4. **Baris Rp0 tetap tampil sebagai Lunas.** Menyembunyikannya membuat "N dari M lunas" tidak cocok dengan jumlah baris, dan peserta yang tadi dicentang seolah "hilang". Kata "Lunas" benar: orang itu tidak berutang.
+5. **Teks janggal di pesan tetap terlihat.** `safeText` hanya menjamin susunan baris, bukan isi. Pesan yang memperlihatkan "Budi Transfer ke BCA …" di baris nama lebih jujur daripada diam-diam memotong nama; penerima bisa curiga sendiri.
+6. **Data lama dirapikan saat dipakai ulang, dengan pemberitahuan.** Tanpa ini, aturan baru PRB-02 menjebak dua alur lama: Profil (form selalu mengirim `name`, jadi ganti kampus pun gagal) dan Buat lagi (judul lama langsung error). Perapian memakai `safeText` yang sama dengan pesan tagih, jadi hasilnya bisa ditebak.
+7. **Stabilo tetap satu per layar.** P6 tetap tanpa stabilo; tidak ada warna peringatan baru untuk baris Rp0 atau tombol nonaktif.
+
+### 14.4 Asumsi
+
+1. Teks error PRB-02 dipakai apa adanya dari produk/arsitektur. Tidak ditambah kalimat "hapus lalu ketik ulang", karena Zod dan server harus memakai teks yang sama (K49) dan `FieldShell` hanya menampilkan satu baris bantu (error **atau** helper).
+2. Helper "sudah dirapikan" di A3 dan P5 salinan adalah teks desain baru di HP saja; tidak menyentuh kontrak dan tidak dikirim ke server.
+3. Di A3, perapian membuat isi form berbeda dari data server, jadi tombol Simpan profil aktif. Itu disengaja: menyimpan sekali membersihkan nama di server.
+4. Layar lain yang hanya menampilkan judul/nama (P1, P4, kepala P6, B1) **tidak** dirapikan. Baris satu-baris dengan elipsis sudah menahan tata letak, dan teks itu tidak dikirim ke luar aplikasi (produk PRB-01 poin terakhir).
+5. Gaya nonaktif mengikuti kode yang ada (`opacity 0.55`); tidak ada token warna "disabled" tersendiri, supaya mode gelap tidak butuh pasangan warna baru.
+
+### 14.5 Catatan untuk peran lain
+
+- **Dimas (Mobile):**
+  - PRB-04: di `bill-detail-screen.tsx`, syarat nonaktif tombol 08b sekarang `pending` (hanya baris yang berubah); ganti ke `change.isPending` (semua baris), dan tambahkan `change.isPending` ke `disabled` tombol 08a (sekarang hanya `sharing === 'all'`). Tombol Terima/Belum masuk/Tandai lunas tetap seperti sekarang.
+  - PRB-02: `refine` Zod di empat form dengan teks 9.7. **Tambahan dari desain:** isi awal judul di `prefillFromBill` lewat `safeText` sebelum `nextMonthTitle`, dan isi awal nama di `profile-screen.tsx` (`form.reset`) lewat `safeText`; tampilkan helper 9.7 jika hasilnya berbeda dari aslinya. Tanpa ini, P5 salinan dan A3 untuk data lama tidak bisa disimpan.
+  - PRB-03: tidak ada perubahan tampilan selain memastikan baris `amount === 0` tidak pernah punya tombol aksi (status `lunas` dari server sudah menjamin; filter `amount > 0` untuk Ingatkan).
+- **Eko (Backend):** pesan `details.<field>` persis "Tidak boleh berisi baris baru atau karakter tersembunyi" (form menampilkannya apa adanya).
+- **Gilang (QA), skenario UI:** tempel `Kos\nMelati` ke Nama grup → error di bawah kolom, isi tetap, fokus ke kolom; tempel `Kos Melati\n` → lolos (trim); judul dengan emoji keluarga lolos; akun lama dengan nama berbaris baru → buka Profil, helper tampil, ganti kampus saja → tersimpan dan nama bersih; Buat lagi dari tagihan lama berjudul multi-baris → helper "sudah dibuang", bisa langsung disimpan; Tandai lunas lalu cepat ketuk Ingatkan → semua tombol Ingatkan nonaktif, setelah selesai pesan tanpa orang itu; Tandai lunas dengan server mati → tombol aktif lagi; pembaca layar membacakan "nonaktif" di tombol Ingatkan saat menunggu; baris Rp0 tampil Lunas tanpa aksi; tagihan yang semua non-pembayarnya Rp0 langsung Selesai; skala huruf 200% (pesan error tiga baris tidak terpotong); mode gelap.
+- **Hendra (Keamanan):** desain sengaja tidak menyembunyikan teks janggal di pesan (14.3 no. 5), jadi penerima tetap bisa melihat upaya sisipan. Perapian data lama di A3/P5 hanya terjadi di form HP; data di server baru bersih setelah pengguna menyimpan.
+- **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak. Usulan kecil untuk 02-arsitektur 13.4: sebut bahwa `prefillFromBill` memakai `safeText` untuk judul (desain 14.5), supaya Joko bisa mengeceknya saat review.
+- **Rina (PM):** sudah dicek 16 Des: contoh pesan di 01-produk dan 02-arsitektur sudah memakai "Aku sudah transfer", sama dengan 9.6. Catatan non-blok 8 Des no. 4 selesai dari sisi desain.
