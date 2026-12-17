@@ -2,7 +2,7 @@
  * PTG-07 "Buat lagi" tagihan dari tagihan lama (docs/01-produk.md bagian 13, docs/02-arsitektur.md bagian 11).
  * Fungsi murni: tanpa React/Expo, "hari ini" (WIB, `YYYY-MM-DD`) selalu dikirim pemanggil.
  */
-import { safeText } from '../shared/text';
+import { hasControlChars, safeText } from '../shared/text';
 import { dueDateRange, type Bill, type GroupMember, type SplitMethod } from './split-bill';
 
 const MONTHS = [
@@ -102,7 +102,7 @@ export function suggestNextDueDate(oldDueDate: string | null, today: string): st
 }
 
 export interface RepeatBillPrefill {
-  /** Judul lama setelah `safeText` (PRB-02) lalu `nextMonthTitle`. */
+  /** Judul lama (lewat `safeText` hanya jika berisi karakter terlarang, PRB-02) lalu `nextMonthTitle`. */
   title: string;
   /** Judul lama berisi baris baru/karakter tersembunyi dan sudah dirapikan (desain 14.1). */
   titleCleaned: boolean;
@@ -134,12 +134,15 @@ export function prefillFromBill(bill: Bill, members: GroupMember[], myId: string
   const manualAmounts: Record<string, number> = {};
   if (isManual) for (const id of participantIds) manualAmounts[id] = active.get(id) as number;
   const payerStays = memberIds.has(bill.payer.userId);
-  const cleanTitle = safeText(bill.title);
-  const title = nextMonthTitle(cleanTitle);
+  // Desain 14.1: hanya judul yang berisi karakter terlarang yang dirapikan; selain itu dipakai apa adanya
+  // (termasuk spasi ganda yang sah di server dan Zod, QA-07).
+  const titleCleaned = hasControlChars(bill.title);
+  const baseTitle = titleCleaned ? safeText(bill.title) : bill.title;
+  const title = nextMonthTitle(baseTitle);
   return {
     title,
-    titleCleaned: cleanTitle !== bill.title,
-    titleMonthMoved: title !== clampTitle(cleanTitle),
+    titleCleaned,
+    titleMonthMoved: title !== clampTitle(baseTitle),
     totalAmount: bill.totalAmount,
     payerId: payerStays ? bill.payer.userId : myId,
     splitMethod: bill.splitMethod,

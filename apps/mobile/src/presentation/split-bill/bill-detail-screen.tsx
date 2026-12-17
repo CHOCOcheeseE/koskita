@@ -4,6 +4,7 @@ import { Animated, Share, StyleSheet, View } from 'react-native';
 
 import { clock } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
+import { safeText } from '@/domain/shared/text';
 import { todayWib } from '@/domain/shared/wib';
 import {
   buildRemindAllMessage,
@@ -286,8 +287,8 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
                     size="compact"
                     onPress={() => remind(share)}
                     disabled={busy || sharing === share.id}
-                    accessibilityLabel={`Ingatkan ${share.user.name}, bagian ${rupiahSpeech(share.amount)}`}
-                    accessibilityHint={`Membuka menu bagikan HP berisi pesan untuk ${share.user.name}.`}
+                    accessibilityLabel={`Ingatkan ${safeText(share.user.name) || 'Anggota'}, bagian ${rupiahSpeech(share.amount)}`}
+                    accessibilityHint={`Membuka menu bagikan HP berisi pesan untuk ${safeText(share.user.name) || 'Anggota'}.`}
                     testID={`tombol-ingatkan-${share.id}`}
                   />
                 ) : null}

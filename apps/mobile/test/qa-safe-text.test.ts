@@ -146,8 +146,8 @@ describe('QA PRB-02: perapian data lama di P5 salinan (desain 14.1)', () => {
   // BUG QA-07: desain 14.1 "Berisi karakter terlarang? tidak → isi kolom apa adanya".
   // Judul sah dengan dua spasi berturut-turut (lolos backend & Zod) ikut diubah dan diberi helper
   // "Baris baru dan karakter tersembunyi dari judul lama sudah dibuang", padahal tidak ada karakter itu.
-  // `it.failing`: hijau selama bug masih ada; setelah diperbaiki Jest menandainya merah → ganti jadi `it`.
-  it.failing('BUG QA-07: judul tanpa karakter terlarang tapi berspasi ganda tidak dianggap "dirapikan"', () => {
+  // Sudah diperbaiki: prefillFromBill memakai hasControlChars sebagai penentu, bukan safeText(x) !== x.
+  it('QA-07: judul tanpa karakter terlarang tapi berspasi ganda tidak dianggap "dirapikan"', () => {
     const title = 'Wifi  Kos Melati';
     expect(hasControlChars(title)).toBe(false);
     const p = prefillFromBill(bill({ title }), MEMBERS, 'raka', '2026-12-17');

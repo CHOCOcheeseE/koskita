@@ -237,6 +237,21 @@ describe('prefillFromBill: judul lama dirapikan (PRB-02, desain 14.1)', () => {
     expect(p.titleMonthMoved).toBe(false);
   });
 
+  it('judul berspasi ganda + nama bulan: spasi dipakai apa adanya, hanya bulan yang dimajukan (QA-07)', () => {
+    const p = prefillFromBill(bill({ title: 'Wifi  Kos  November' }), ALL_MEMBERS, 'kamu', today);
+    expect(p.title).toBe('Wifi  Kos  Desember');
+    expect(p.titleCleaned).toBe(false);
+    // Helper P5 yang tampil: "Bulan di judul sudah dimajukan".
+    expect(p.titleMonthMoved).toBe(true);
+  });
+
+  it('judul berspasi ganda tanpa nama bulan: tidak dirapikan dan tidak dimajukan', () => {
+    const p = prefillFromBill(bill({ title: 'Galon  Bersama' }), ALL_MEMBERS, 'kamu', today);
+    expect(p.title).toBe('Galon  Bersama');
+    expect(p.titleCleaned).toBe(false);
+    expect(p.titleMonthMoved).toBe(false);
+  });
+
   it('judul bersih tanpa nama bulan: tidak dirapikan dan tidak dimajukan', () => {
     const p = prefillFromBill(bill({ title: 'Galon' }), ALL_MEMBERS, 'kamu', today);
     expect(p.titleCleaned).toBe(false);

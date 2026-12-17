@@ -5,7 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { initialsOf } from '@/domain/auth/auth';
-import { safeText } from '@/domain/shared/text';
+import { hasControlChars, safeText } from '@/domain/shared/text';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
 import { confirmAction, ErrorPanel, InfoBar, ScreenSkeleton, useToast } from '@/shared/ui/feedback';
@@ -32,12 +32,12 @@ export function ProfileScreen() {
 
   // PRB-02 (desain 14.1): nama lama yang berisi karakter terlarang dirapikan safeText di form dan
   // ditandai berubah, jadi Simpan profil aktif dan sekali simpan membersihkan nama di server.
-  const nameCleaned = me.data ? safeText(me.data.name) !== me.data.name : false;
+  // Nama tanpa karakter terlarang (termasuk yang berspasi ganda) tampil apa adanya (QA-07).
+  const nameCleaned = me.data ? hasControlChars(me.data.name) : false;
   useEffect(() => {
     if (!me.data) return;
     form.reset({ name: me.data.name, campus: me.data.campus ?? '' });
-    const clean = safeText(me.data.name);
-    if (clean !== me.data.name) form.setValue('name', clean, { shouldDirty: true });
+    if (hasControlChars(me.data.name)) form.setValue('name', safeText(me.data.name), { shouldDirty: true });
   }, [me.data, form]);
 
   const submit = form.handleSubmit((values) =>
