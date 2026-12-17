@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 5 · 16 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; perubahan Versi 5 ada di bagian 15, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 6 · 17 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; perubahan Versi 6 ada di bagian 16, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -93,6 +93,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PTG-07 | Buat lagi tagihan dari tagihan lama (lihat bagian 13) | PTG | Iterasi 2026-12-03 |
 | PTG-08 | Pesan tagih siap kirim ke yang belum bayar (lihat bagian 14) | PTG | Iterasi 2026-12-08 |
 | PRB-01 s.d. PRB-04 | Paket perbaikan "Pesan tagih aman" (lihat bagian 15) | PTG/AKN | Iterasi 2026-12-16 |
+| KLH-04 | Tandai ujian di daftar tugas (lihat bagian 16) | KLH/BRD | Iterasi 2026-12-17 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -814,3 +815,137 @@ Di luar lingkup iterasi ini: QA-03 (definisi panjang judul), urutan validasi `du
 - Tagihan dengan bagian Rp0 tidak pernah memunculkan tombol "Ingatkan" atau baris "Rp0", dan bisa `settled`.
 - Kontrak tidak menambah, menghapus, atau mengganti tipe field mana pun; skema Prisma tidak berubah (hanya migrasi data).
 - Tes lama tetap hijau: backend (199 tes per review akhir 8 Des) dan mobile (typecheck, lint, 140 tes).
+
+---
+
+## 16. Iterasi 2026-12-17: Tandai ujian di daftar tugas (KLH-04)
+
+> Ditulis Rina, Kamis 17 Desember 2026. Iterasi kecil kelima, setelah paket "Pesan tagih aman" (PRB-01 s.d. PRB-04) lolos review akhir ulang Joko (17 Desember) dan build lokal.
+
+### 16.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Laporan QA Gilang 17 Des (review PRB-01..04) | LOLOS. **QA-07 (sedang)**, yaitu spasi ganda yang dianggap karakter tersembunyi, **sudah diperbaiki** dan dikonfirmasi di review akhir ulang. Sisa yang rendah: pesan undangan grup (`shared/ui/misc.tsx:103`) belum lewat `safeText` untuk nama grup **lama**; fokus kolom Judul di P5 tidak pindah lagi kalau error yang sama muncul dua kali; celah daftar karakter (U+061C, U+200B, U+2060, U+FEFF); migrasi Rp0 dan `amount > 0` belum dites ke PostgreSQL asli. |
+| `docs/security/audit-20261217.md` | LOLOS. **R1 beres** di dua lapis. Temuan baru: R3 (info, sudah dikerjakan Dimas di review ulang) dan R4 (info: `campus`, catatan tugas, dan catatan transaksi belum memakai `NoControlChars`, tapi tidak ada korban lain). Temuan lama yang masih terbuka, semuanya rendah/info: S3–S7, S9, N1, D1, D2, R2. |
+| Review akhir ulang Joko 17 Des, catatan non-blok | (1) Undangan grup tanpa `safeText`. (2) Fokus ulang di P5. (3) Celah daftar karakter, keputusan Bagus/Hendra. (4) S3–S6 dan D1 masih terbuka. |
+| Backlog 15.7 | Sisa paket kerapian (QA-03, urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice`, smoke Prisma), paket pengerasan, DPT-05, KLH-03, DPT-06. |
+
+Kesimpulan: **tidak ada bug tingkat sedang ke atas yang masih terbuka.** Semua sisa temuan rendah/info. Untuk data baru, tidak ada yang bisa dipicu dari form aplikasi, dan sebagian besar cuma kerapian. Di sisi lain, **empat iterasi berturut-turut (PTG-06, PTG-07, PTG-08, PRB) semuanya di modul Patungan**, padahal modul Kuliah belum disentuh sejak MVP.
+
+### 16.2 Riset tren singkat (17 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T28 | **Sekarang musim UAS semester gasal.** Contohnya, jadwal EAS Gasal 2026/2027 ITS untuk mata kuliah wajib (Bahasa Indonesia, Pancasila, Kewarganegaraan) jatuh pada 14–18 Desember 2026. Kampus lain menyusul sampai Januari. | [ITS, EAS Gasal 26/27 B. Indonesia](https://www.its.ac.id/pembelajaran/wp-content/uploads/sites/170/2026/12/2.-B.Indonesia_EAS-Gasal-26-27.pdf), [ITS, EAS Gasal 26/27 Pancasila](https://www.its.ac.id/pembelajaran/wp-content/uploads/sites/170/2026/12/5.-Pancasila_EAS-Gasal-26-27.pdf) |
+| T29 | Kendala akademik mahasiswa yang paling sering disebut adalah **deadline tugas yang menumpuk di waktu bersamaan**. Menjelang deadline banyak yang burnout, dan anak kos sering mengerjakan dari kamar karena tidak ada ruang kerja 24 jam. | [AkuPintar](https://akupintar.id/info-pintar/-/blogs/9-hal-yang-bikin-mahasiswa-sering-begadang-calon-maba-wajib-tahu), [Mojok](https://mojok.co/liputan/sekolahan/kampus-tanpa-working-space-24-jam-susahkan-mahasiswa/) |
+| T30 | Penelitian aplikasi tugas mahasiswa 2026 menilai aplikasi yang ada belum punya **pengelompokan tugas** dan pengingat yang sesuai kebutuhan mahasiswa, padahal jadwal akademik yang padat membuat risiko tenggat terlewat tinggi. Artikel kampus juga menulis panduan "mengatur deadline **dan jadwal ujian**" dalam satu aplikasi. | [Jurnal RJTI UPP, 2026](https://journal.upp.ac.id/index.php/rjti/article/download/4553/2478/16027), [Ma'soem University](https://masoemuniversity.ac.id/?p=195402) |
+| T31 | Saran keuangan anak kos akhir 2026 masih seputar mencatat pengeluaran, membagi uang per minggu, dan menyisihkan tabungan di awal bulan. Semua itu sudah dilayani DPT-01..04, jadi tidak ada kebutuhan baru yang mendesak di Dompet. | [Popbela](https://www.popbela.com/career/inspiration/cara-mengatur-keuangan-bulanan-anak-kos-n3v01-00-3hqh1-x76y8b), [Bisnis.com, 12 Nov 2026](https://finansial.bisnis.com/read/20261112/55/2020896/gaji-habis-sebelum-akhir-bulan-lakukan-8-cara-ini-biar-tabungan-tetap-aman), [IDX Channel](https://www.idxchannel.com/milenomic/5-tips-mengatur-keuangan-anak-kos-agar-tidak-kehabisan-uang-di-akhir-bulan) |
+
+Catatan kejujuran data: T28 diambil dari jadwal satu kampus (teks PDF-nya berantakan, jadi tanggal dicek dari judul dan isi berkas). T29 berupa artikel/liputan, T30 satu jurnal dan satu artikel kampus. Tidak ada survei nasional baru. Cukup untuk memilih iterasi kecil, tapi tidak untuk klaim angka.
+
+### 16.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. Sisa paket kerapian (undangan grup `safeText`, fokus P5, QA-03, urutan validasi `dueDate`, tipe `DueShare`, `slice`, smoke Prisma) | Hampir tidak terasa, karena semuanya hanya menyangkut data lama atau pemanggilan API langsung | Sedang, tersebar di banyak berkas | Kecil, tapi QA-03 butuh keputusan aturan | Backlog urutan 1 (16.7) |
+| B. **KLH-04 Tandai ujian di daftar tugas** | Langsung terasa **minggu ini** (T28): Nadia mencatat UAS di tempat yang sama dengan tugas, bisa membedakannya sekilas, dan bisa menyaring "Ujian saja" selama pekan UAS (T29, T30) | Kecil: satu field enum opsional, satu saringan opsional, dan label di mobile | **Hanya penambahan**: field opsional di request, field baru di respons, parameter query opsional | **Dipilih** |
+| C. KLH-03 Pengingat lokal deadline/tenggat | Sedang–besar (T30) | Sedang: `expo-notifications`, izin notifikasi, dan uji di HP sungguhan yang **belum pernah** dilakukan | Nol | Belum, tetap menunggu uji di HP sungguhan |
+| D. DPT-06 Target tabungan | Sedang (T31) | Sedang: tabel, endpoint, dan layar baru | Endpoint baru | Belum, terlalu besar untuk iterasi kecil |
+| E. Paket pengerasan S3–S7, N1, D1 | Tidak terasa untuk pemakaian lokal | Sedang, di backend | Kecil (`429`) | Backlog |
+
+### 16.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu fitur: KLH-04 "Tandai ujian" di daftar tugas.**
+
+1. **Waktunya pas.** Pekan UAS sedang berjalan dan berlanjut sampai Januari (T28). Sekarang mahasiswa yang mencatat UAS di KosKita terpaksa memasukkannya sebagai "tugas". Akibatnya ujian tercampur dengan tugas biasa, dan setelah jam ujian lewat malah berlabel merah **"Terlambat"**, padahal ujiannya sudah diikuti. Label itu salah dan bikin panik.
+2. **Menyeimbangkan produk.** Empat iterasi terakhir semuanya di Patungan. Padahal modul Kuliah adalah satu dari tiga alasan orang memakai KosKita (bagian 2), dan deadline yang menumpuk sudah tercatat sebagai sumber stres sejak riset awal (T7, T29).
+3. **Nyambung, tanpa modul baru.** Ujian sama seperti tugas: sesuatu di modul Kuliah yang punya waktu. Cukup menambah **jenis** di KLH-02, tanpa layar atau modul baru. Ini sesuai prinsip "Fokus, bukan palugada".
+4. **Kecil dan aman untuk kontrak.** Semua perubahannya berupa penambahan: `kind` opsional di request (bawaan `tugas`), `kind` baru di respons, dan parameter `kind` opsional di `listTasks`. Klien lama tetap jalan, dan data lama otomatis jadi `tugas`. Tidak ada teks bebas baru, jadi tidak membuka celah seperti R1.
+5. **Kenapa bukan paket kerapian dulu:** QA, Hendra, dan Joko menyatakan semua sisa temuan non-blok, dan tidak ada yang tingkat sedang/tinggi. Butir yang paling dekat ke keamanan (undangan grup tanpa `safeText`) hanya berlaku untuk nama grup lama. Untuk data baru, celah itu sudah ditutup PRB-02. Butir ini kujadikan **urutan pertama backlog** (16.7).
+
+### 16.5 Daftar fitur iterasi
+
+| ID | Fitur | Modul | Pemilik utama |
+|---|---|---|---|
+| KLH-04a | Pilih jenis **Tugas / Ujian** saat menambah dan mengubah item | KLH | kontrak, database, backend, mobile |
+| KLH-04b | Lencana "Ujian" dan perilaku waktu yang benar untuk ujian (bukan "Terlambat") di daftar tugas dan Beranda | KLH, BRD | backend (label), mobile |
+| KLH-04c | Saringan "Semua / Ujian" di daftar tugas | KLH | kontrak, backend, mobile |
+
+Di luar lingkup iterasi ini: notifikasi/pengingat ujian (KLH-03), jenis selain dua ini (kuis, praktikum, presentasi), ruang/kursi ujian sebagai field terpisah (cukup ditulis di catatan), impor jadwal ujian dari portal kampus, hitung mundur atau mode "pekan UAS", dan perubahan apa pun di Patungan atau Dompet.
+
+#### KLH-04a · Pilih jenis Tugas / Ujian
+
+**Sebagai** mahasiswa di pekan UAS (Nadia), **saya ingin** mencatat ujian di tempat yang sama dengan tugas, tapi ditandai sebagai ujian, **agar** jadwal UAS dan deadline tugas terlihat dalam satu daftar tanpa tertukar.
+
+- Form tugas (KLH-02) mendapat pilihan **Jenis**: `Tugas` (bawaan) atau `Ujian`, berupa dua tombol pilihan di bagian atas form.
+- Saat jenis `Ujian` dipilih, label kolom "Deadline" berganti jadi **"Waktu ujian"**, dan contoh isian di kolom judul jadi "UAS Kalkulus". Aturan validasi **tidak berubah**: judul 3–80 karakter, waktu berupa tanggal + jam, catatan maksimal 300 karakter, mata kuliah opsional dari jadwal KLH-01. Ruang ujian cukup ditulis di catatan.
+- Diberikan request tanpa `kind`, maka item disimpan sebagai `tugas` (klien lama tetap jalan).
+- Diberikan `kind` selain `tugas`/`ujian`, maka respons `400 VALIDATION_FAILED` dengan `details.kind`.
+- Jenis bisa diubah kapan saja lewat ubah item (KLH-02), termasuk untuk item yang sudah selesai.
+- Semua item lama otomatis berjenis `tugas` dan tampil seperti sebelumnya.
+- Mencentang selesai tetap satu ketukan untuk kedua jenis. Ujian dicentang setelah diikuti.
+
+#### KLH-04b · Lencana dan perilaku waktu untuk ujian
+
+**Sebagai** mahasiswa, **saya ingin** ujian terlihat beda dari tugas dan tidak disebut "Terlambat" **agar** tidak panik setelah ujian selesai diikuti.
+
+- Setiap item `ujian` di daftar tugas, detail, dan Beranda menampilkan lencana **"Ujian"** di samping judul. Lencana ini netral dan warnanya beda dari lencana tenggat. Item `tugas` tidak mendapat lencana jenis, jadi tampilannya tidak berubah.
+- `deadlineLabel` tetap **dihitung backend** sebagai satu-satunya sumber label:
+  - Item `tugas`: aturan lama tidak berubah (`overdue` / `due_soon` / `null`).
+  - Item `ujian` yang `belum`: `due_soon` kalau sekarang ≤ waktu ujian ≤ sekarang + 24 jam (tampil "Hari ini"/"Besok", sama seperti tugas), dan `null` kalau masih lebih dari 24 jam lagi. **`overdue` tidak pernah dipakai untuk ujian.**
+  - Ujian `belum` yang waktunya sudah lewat: `deadlineLabel = null`. Mobile menampilkan teks netral abu-abu **"Sudah lewat, centang kalau sudah ikut"** (bukan merah). Mobile cukup membandingkan `kind = ujian` dan `deadline < sekarang` untuk teks ini. Ini bukan label tenggat baru, jadi tidak perlu enum baru.
+  - Item `selesai` (kedua jenis): `null`, sama seperti sekarang.
+- Urutan daftar **tidak berubah**: tab `belum` urut waktu menaik, tab `selesai` urut `completedAt` menurun. Ujian dan tugas bercampur menurut waktunya.
+- Beranda (BRD-01): bagian "maksimal 3 tugas belum selesai dengan deadline terdekat" tetap memakai aturan lama. Bedanya, sekarang isinya bisa tugas **dan** ujian, dengan lencana "Ujian" di item ujian. Ujian yang waktunya **sudah lewat** tidak ikut tampil di Beranda karena tinggal dicentang saja. Tugas yang terlambat tetap ikut tampil seperti sekarang.
+- Contoh uji wajib (WIB, "sekarang" = Kamis 17 Des 2026 pukul 10.00):
+  1. Ujian 18 Des 08.00, `belum` → `deadlineLabel = due_soon` (tampil "Besok"), ada lencana "Ujian".
+  2. Ujian 21 Des 08.00 → `null` (tampil tanggal saja).
+  3. Ujian 16 Des 13.00, `belum` → `null`, mobile menampilkan "Sudah lewat, centang kalau sudah ikut", dan item ini **tidak** masuk `upcomingTasks` Beranda.
+  4. Tugas 16 Des 23.59, `belum` → `overdue` ("Terlambat") dan tetap masuk Beranda (perilaku lama).
+  5. Ujian tepat 17 Des 10.00 → `due_soon` ("Hari ini").
+  6. Request buat item tanpa `kind` → respons `kind = tugas`.
+  7. Item lama dari sebelum migrasi → `kind = tugas`.
+
+#### KLH-04c · Saringan "Semua / Ujian"
+
+**Sebagai** mahasiswa di pekan UAS, **saya ingin** melihat ujian saja **agar** urutan UAS cepat terlihat tanpa tertutup tugas lain.
+
+- Layar daftar tugas mendapat saringan dengan dua pilihan: **Semua** (bawaan) dan **Ujian**. Saringan berlaku di tab "Belum" maupun "Selesai".
+- API `listTasks` menerima parameter query **opsional** `kind` (`tugas` atau `ujian`). Tanpa parameter ini, perilakunya sama persis dengan sekarang (semua jenis tampil). Nilai lain → `400 VALIDATION_FAILED`. Paginasi dan urutan tidak berubah.
+- Diberikan saringan Ujian dan tidak ada item, maka tampil "Belum ada ujian yang dicatat" dengan tombol "+ Tambah ujian" yang membuka form dengan jenis `Ujian` sudah terpilih.
+- Pilihan saringan cukup diingat selama layar terbuka, tidak perlu disimpan ke server atau perangkat.
+
+### 16.6 Catatan untuk peran lain (kontrak tetap kompatibel)
+
+- **Bagus (Arsitek, kontrak):** semua perubahan berupa **penambahan**. Usulan bentuknya (keputusan akhir tetap di Bagus):
+  - Skema baru `TaskKind`: `type: string, enum: [tugas, ujian]`.
+  - `TaskInput.kind` dan `TaskPatch.kind`: opsional, `$ref TaskKind`, dengan bawaan `tugas` di `TaskInput`.
+  - `StudyTask.kind`: `$ref TaskKind`. Boleh dimasukkan ke `required` di respons karena backend selalu mengirimnya. Tipe di kedua app perlu diregenerasi (`gen:api`).
+  - Parameter query `kind` opsional di `listTasks`.
+  - Perbarui deskripsi `DeadlineLabel` (ujian tidak pernah `overdue`) dan `HomeSummary.upcomingTasks` (ujian yang sudah lewat tidak ikut).
+  - Naikkan versi minor kontrak (1.3.0 → 1.4.0).
+- **Fitri (Database):** satu kolom enum `kind` (`tugas`, `ujian`) **NOT NULL DEFAULT `tugas`** di tabel tugas, plus migrasinya. Data lama otomatis jadi `tugas`. Pertimbangkan indeks untuk daftar `belum` per user per jenis yang diurutkan menurut waktu. Catat di `docs/04-database.md`.
+- **Eko (Backend):** DTO `kind` dengan `IsIn`/`IsEnum`; aturan `deadlineLabel` per jenis sebagai fungsi murni di `domain/` (tanpa import framework); saringan `kind` di `listTasks`; Beranda membuang ujian yang sudah lewat. Tes wajib memakai tujuh contoh di KLH-04b, ditambah kasus `kind` tidak valid di body dan query.
+- **Dimas (Mobile):** pilihan jenis di form (label kolom ikut berganti), lencana "Ujian", teks netral untuk ujian yang sudah lewat, saringan Semua/Ujian, dan keadaan kosong saringan. Teks petunjuk form "Deadline sudah lewat, tugas akan berlabel Terlambat" (`task-form-screen.tsx`) disesuaikan dengan jenis: untuk ujian, teks ini disembunyikan. Label tenggat tetap diambil dari `deadlineLabel` server.
+- **Citra (Desain):** lencana "Ujian" yang jelas beda dari lencana tenggat ("Terlambat"/"Hari ini"/"Besok"), dua tombol pilihan jenis di form, saringan Semua/Ujian di daftar, dan satu keadaan kosong. Ukuran sentuh minimal 44 pt.
+- **Gilang (QA):** kasus tepi yang perlu dicek: ujian tepat di batas 24 jam, ujian yang lewat 1 menit, tugas terlambat yang diubah jadi ujian (label merah hilang) dan sebaliknya, item `selesai` dengan saringan Ujian, paginasi dengan saringan, `kind` tidak valid di body/query, klien yang tidak mengirim `kind`, serta Beranda saat ada ujian yang sudah lewat dan tugas terlambat sekaligus.
+- **Hendra (Keamanan):** tidak ada teks bebas baru dan tidak ada endpoint baru. Cukup pastikan parameter `kind` divalidasi dengan whitelist (tidak diteruskan mentah ke query) dan item tetap hanya bisa dilihat pemiliknya.
+- **Indah (DevOps):** tidak ada skrip baru. Pastikan migrasi ikut jalan lewat perintah migrasi lokal yang sudah ada.
+
+### 16.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Sisa paket kerapian:** pesan undangan grup lewat `safeText` (untuk nama grup lama), fokus ulang kolom Judul di P5, QA-03 (definisi 60 karakter judul; keputusan Bagus), urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice` berlebih, dan smoke test Prisma ke PostgreSQL asli (termasuk migrasi Rp0 dan kolom `kind`).
+2. **Keputusan kontrak (Bagus/Hendra):** tambahkan U+061C, U+200B, U+2060, U+FEFF ke daftar karakter terlarang, atau catat bahwa karakter itu sengaja diizinkan.
+3. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama.
+4. KLH-03 Pengingat lokal untuk deadline, tenggat, **dan ujian**, setelah aplikasi teruji di HP sungguhan.
+5. DPT-05 Tagihan rutin otomatis.
+6. DPT-06 Target tabungan.
+
+### 16.8 Selesai jika
+
+- Item bisa dibuat dan diubah sebagai Tugas atau Ujian dari aplikasi, dan item lama tampil sebagai tugas tanpa perubahan.
+- Ujian tidak pernah berlabel "Terlambat", dan ujian yang sudah lewat tidak muncul di Beranda. Tugas terlambat tetap berperilaku seperti sebelumnya.
+- Saringan Semua/Ujian bekerja di tab Belum dan Selesai, termasuk keadaan kosongnya.
+- Tujuh contoh uji KLH-04b lolos tes backend (domain + e2e).
+- Kontrak hanya bertambah (tidak ada field yang dihapus atau diganti tipe). Tes lama tetap hijau: backend 260 tes, serta mobile typecheck, lint, dan 184 tes (angka dari review akhir ulang 17 Des).
