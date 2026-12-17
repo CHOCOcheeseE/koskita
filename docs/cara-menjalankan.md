@@ -147,6 +147,38 @@ Backend yang sudah jalan tidak perlu di-restart. Cara cepat mengecek fiturnya di
 
 Kalau tombolnya tidak muncul: pastikan akun yang dipakai adalah pembayar tagihan, tagihannya masih terbuka, dan masih ada peserta yang belum bayar. Kalau semua sudah lunas, tombol memang disembunyikan. Di emulator tanpa aplikasi chat, menu bagikan bisa kosong; coba di HP sungguhan lewat Expo Go.
 
+### Update iterasi 2026-12-16 ("Pesan tagih aman", PRB-01 s.d. PRB-04)
+
+Iterasi ini paket perbaikan, bukan fitur baru. Yang berubah: backend, mobile, kontrak API (1.3.0, tetap kompatibel), dan **satu migrasi data** `20261216000000_zero_share_settled`. Tidak ada dependensi baru, variabel `.env` baru, atau perubahan struktur tabel. Jadi:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm run db:migrate                             # terapkan migrasi data PRB-03
+npm run doctor                                 # harus muncul "semua migrasi database sudah diterapkan"
+npm run dev:backend                            # restart backend (Ctrl+C dulu kalau sedang jalan)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Apa yang dilakukan migrasinya (hanya `UPDATE`, tanpa ubah tabel, aman diulang):
+
+1. Bagian tagihan bernilai **Rp0** yang masih `belum_bayar` atau `menunggu_konfirmasi` diubah jadi `lunas`.
+2. Tagihan `open` yang semua bagiannya kini lunas diubah jadi `settled`.
+
+Bagian di atas Rp0 tidak disentuh, dan tagihan yang sudah `settled` tidak dibuka ulang. Kalau mau lihat dulu berapa baris yang akan berubah, jalankan di SQL Shell (psql) yang tersambung ke database `koskita` sebelum migrasi:
+
+```sql
+SELECT count(*) FROM bill_shares WHERE amount = 0 AND status IN ('belum_bayar', 'menunggu_konfirmasi');
+```
+
+Cara cepat mengecek perbaikannya di HP:
+
+1. **PRB-02:** di form daftar, profil, buat grup, atau tagihan baru, tempel teks yang berisi baris baru (misal dari catatan HP) ke kolom nama/judul lalu simpan. Muncul error "Tidak boleh berisi baris baru atau karakter tersembunyi" di bawah kolom, dan isi kolom tidak dihapus. Spasi biasa (termasuk spasi ganda) tetap boleh.
+2. **PRB-03:** buat tagihan dengan cara bagi manual dan beri satu peserta Rp0. Bagian Rp0 langsung tampil lunas dan tidak muncul di pesan tagih atau tombol **Ingatkan**.
+3. **PRB-04:** sebagai pembayar, ketuk ubah status salah satu bagian. Selama prosesnya berjalan, semua tombol **Ingatkan** nonaktif sebentar.
+4. **PRB-01:** data lama yang terlanjur berisi baris baru tetap ditampilkan rapi satu baris di pesan tagih (menu bagikan), tanpa baris palsu.
+
+Lupa migrasi? Aplikasi tetap jalan, tapi bagian Rp0 lama masih terlihat "belum bayar" sampai `npm run db:migrate` dijalankan.
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -221,6 +253,8 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | `npm run doctor`: IP di `EXPO_PUBLIC_API_URL` tidak cocok | Laptop pindah Wi-Fi/hotspot. Ganti IP di `apps/mobile/.env` dengan IP yang ditampilkan doctor, lalu `npm --prefix apps/mobile run start -- -c`. |
 | Tes backend kena `Exceeded timeout` | Jangan jalankan `npx jest` paralel di laptop lambat. Pakai `npm run test:backend` (sudah `--runInBand`). |
 | Menu bagikan tidak muncul saat ketuk **Ingatkan** | Muncul toast "Menu bagikan tidak bisa dibuka". Coba di HP sungguhan lewat Expo Go, bukan emulator tanpa aplikasi chat. |
+| Simpan nama/judul ditolak: "Tidak boleh berisi baris baru atau karakter tersembunyi" | Teks yang ditempel membawa baris baru atau karakter tak terlihat. Ketik ulang di satu baris. Ini perilaku yang disengaja (PRB-02). |
+| Bagian Rp0 dari tagihan lama masih "belum bayar" | Migrasi `20261216000000_zero_share_settled` belum diterapkan. Jalankan `npm run db:migrate`. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
