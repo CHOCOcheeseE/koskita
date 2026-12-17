@@ -1,5 +1,5 @@
 import { IsDefined, IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
-import { MaxUtf8Bytes, Trim } from '../../common/presentation/validation';
+import { MaxUtf8Bytes, NoControlChars, Trim } from '../../common/presentation/validation';
 
 export class RegisterDto {
   @IsDefined()
@@ -21,6 +21,7 @@ export class RegisterDto {
   @IsString()
   @MinLength(2)
   @MaxLength(50)
+  @NoControlChars()
   name: string;
 }
 

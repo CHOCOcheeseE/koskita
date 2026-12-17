@@ -2,6 +2,7 @@
  * PTG-07 "Buat lagi" tagihan dari tagihan lama (docs/01-produk.md bagian 13, docs/02-arsitektur.md bagian 11).
  * Fungsi murni: tanpa React/Expo, "hari ini" (WIB, `YYYY-MM-DD`) selalu dikirim pemanggil.
  */
+import { safeText } from '../shared/text';
 import { dueDateRange, type Bill, type GroupMember, type SplitMethod } from './split-bill';
 
 const MONTHS = [
@@ -101,7 +102,12 @@ export function suggestNextDueDate(oldDueDate: string | null, today: string): st
 }
 
 export interface RepeatBillPrefill {
+  /** Judul lama setelah `safeText` (PRB-02) lalu `nextMonthTitle`. */
   title: string;
+  /** Judul lama berisi baris baru/karakter tersembunyi dan sudah dirapikan (desain 14.1). */
+  titleCleaned: boolean;
+  /** Nama bulan di judul dimajukan (judul berubah selain karena dirapikan). */
+  titleMonthMoved: boolean;
   totalAmount: number;
   /** Pembayar lama jika masih anggota, kalau tidak pengguna yang sedang membuat. */
   payerId: string;
@@ -128,8 +134,12 @@ export function prefillFromBill(bill: Bill, members: GroupMember[], myId: string
   const manualAmounts: Record<string, number> = {};
   if (isManual) for (const id of participantIds) manualAmounts[id] = active.get(id) as number;
   const payerStays = memberIds.has(bill.payer.userId);
+  const cleanTitle = safeText(bill.title);
+  const title = nextMonthTitle(cleanTitle);
   return {
-    title: nextMonthTitle(bill.title),
+    title,
+    titleCleaned: cleanTitle !== bill.title,
+    titleMonthMoved: title !== clampTitle(cleanTitle),
     totalAmount: bill.totalAmount,
     payerId: payerStays ? bill.payer.userId : myId,
     splitMethod: bill.splitMethod,

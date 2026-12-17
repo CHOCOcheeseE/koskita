@@ -5,6 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { initialsOf } from '@/domain/auth/auth';
+import { safeText } from '@/domain/shared/text';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
 import { confirmAction, ErrorPanel, InfoBar, ScreenSkeleton, useToast } from '@/shared/ui/feedback';
@@ -13,10 +14,13 @@ import { Gap, Screen, ScreenHeader, SectionDivider } from '@/shared/ui/layout';
 import { Avatar } from '@/shared/ui/misc';
 import { Txt } from '@/shared/ui/text';
 
-import { errorMessage } from '../shared/error-messages';
+import { errorMessage, fieldErrors } from '../shared/error-messages';
 import { profileSchema, type ProfileForm } from './forms';
 import { useMe, useUpdateProfile } from './hooks';
 import { useSession } from './session';
+
+/** Desain 9.7: helper A3 jika nama lama dirapikan. */
+const NAME_CLEANED_HELPER = 'Nama lamamu berisi baris baru atau karakter tersembunyi. Sudah dirapikan, simpan untuk memperbaikinya.';
 
 /** A3 · Profil */
 export function ProfileScreen() {
@@ -26,8 +30,14 @@ export function ProfileScreen() {
   const toast = useToast();
   const form = useForm<ProfileForm>({ resolver: zodResolver(profileSchema), defaultValues: { name: '', campus: '' } });
 
+  // PRB-02 (desain 14.1): nama lama yang berisi karakter terlarang dirapikan safeText di form dan
+  // ditandai berubah, jadi Simpan profil aktif dan sekali simpan membersihkan nama di server.
+  const nameCleaned = me.data ? safeText(me.data.name) !== me.data.name : false;
   useEffect(() => {
-    if (me.data) form.reset({ name: me.data.name, campus: me.data.campus ?? '' });
+    if (!me.data) return;
+    form.reset({ name: me.data.name, campus: me.data.campus ?? '' });
+    const clean = safeText(me.data.name);
+    if (clean !== me.data.name) form.setValue('name', clean, { shouldDirty: true });
   }, [me.data, form]);
 
   const submit = form.handleSubmit((values) =>
@@ -38,9 +48,14 @@ export function ProfileScreen() {
           form.reset({ name: user.name, campus: user.campus ?? '' });
           toast.show('Profil disimpan');
         },
+        onError: (error) => {
+          const message = fieldErrors(error).name;
+          if (message) form.setError('name', { message }, { shouldFocus: true });
+        },
       },
     ),
   );
+  const bannerError = update.isError && !fieldErrors(update.error).name ? errorMessage(update.error) : null;
 
   const logout = async () => {
     const ok = await confirmAction({ title: 'Keluar dari KosKita di HP ini?', confirmLabel: 'Keluar', destructive: true });
@@ -85,6 +100,7 @@ export function ProfileScreen() {
         render={({ field, fieldState }) => (
           <TextField
             label="Nama panggilan"
+            helper={nameCleaned ? NAME_CLEANED_HELPER : undefined}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
@@ -109,7 +125,7 @@ export function ProfileScreen() {
           />
         )}
       />
-      {update.isError ? <InfoBar message={errorMessage(update.error)} tone="unpaid" /> : null}
+      {bannerError ? <InfoBar message={bannerError} tone="unpaid" /> : null}
       <Button
         label="Simpan profil"
         onPress={submit}

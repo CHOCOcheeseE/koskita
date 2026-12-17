@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, StyleSheet, View, type TextInput } from 'react-native';
 import { z } from 'zod';
 
 import { clock } from '@/data/container';
@@ -28,6 +28,7 @@ import { Txt } from '@/shared/ui/text';
 
 import { useMyId } from '../auth/hooks';
 import { errorMessage, fieldErrors } from '../shared/error-messages';
+import { isSingleLine, SINGLE_LINE_MESSAGE } from '../shared/single-line';
 import { rupiahField } from '../wallet/forms';
 import { useBill, useCreateBill, useGroup } from './hooks';
 
@@ -47,7 +48,11 @@ const titleSchema = z
   .string()
   .trim()
   .min(3, { error: 'Judul minimal 3 karakter' })
-  .max(60, { error: 'Judul maksimal 60 karakter' });
+  .max(60, { error: 'Judul maksimal 60 karakter' })
+  .refine(isSingleLine, { error: SINGLE_LINE_MESSAGE });
+
+/** Desain 9.7: helper P5 salinan jika judul lama dirapikan (PRB-02). */
+const TITLE_CLEANED_HELPER = 'Baris baru dan karakter tersembunyi dari judul lama sudah dibuang.';
 
 /** P5 · Buat tagihan. Dengan `?dariTagihan=<billId>` = mode salinan (PTG-07b/c). */
 export function CreateBillScreen() {
@@ -169,8 +174,16 @@ function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
   const [touched, setTouched] = useState({ title: false, payer: false, due: false });
   const dueRef = useRef<ComponentRef<typeof View>>(null);
   const ribbonRef = useRef<ComponentRef<typeof View>>(null);
+  const titleRef = useRef<ComponentRef<typeof TextInput>>(null);
   const details = fieldErrors(create.error);
   const dueError = 'dueDate' in details ? details.dueDate || dueFallbackMessage(dueDate, today) : undefined;
+  // 400 details.title (PRB-02) tampil di bawah kolom Judul, seperti error Zod (desain 14.2).
+  const titleError = errors.title ?? ('title' in details ? details.title || SINGLE_LINE_MESSAGE : undefined);
+
+  // Error judul (Zod atau server): fokus dan keyboard pindah ke kolom Judul (desain 14.2).
+  useEffect(() => {
+    if (titleError) titleRef.current?.focus();
+  }, [titleError]);
 
   // 400 details.dueDate: pindahkan fokus pembaca layar ke kolom, isi kolom tidak dihapus.
   useEffect(() => {
@@ -232,7 +245,13 @@ function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
 
   // Teks bantu saran salinan (desain P5 mode salinan, 9.5).
   const titleHelper =
-    prefill && source && !touched.title && prefill.title !== source.title ? 'Bulan di judul sudah dimajukan' : undefined;
+    prefill && !touched.title
+      ? prefill.titleCleaned
+        ? TITLE_CLEANED_HELPER
+        : prefill.titleMonthMoved
+          ? 'Bulan di judul sudah dimajukan'
+          : undefined
+      : undefined;
   const payerHelper =
     prefill?.payerReplaced && !touched.payer ? 'Yang bayar dulu sebelumnya sudah keluar grup, diganti kamu.' : null;
   let dueHelper = dueDate ? `${duePreviewText(daysBetween(today, dueDate))}. ${LOCK_NOTE}` : LOCK_NOTE;
@@ -266,11 +285,15 @@ function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
         onChangeText={(v) => {
           setTitle(v);
           setTouched((s) => ({ ...s, title: true }));
+          // Isi kolom berubah → error judul hilang (pola form yang ada).
+          if (errors.title) setErrors((e) => ({ ...e, title: undefined }));
+          if ('title' in details) create.reset();
         }}
+        inputRef={titleRef}
         maxLength={60}
         showCounter
         helper={titleHelper}
-        error={errors.title}
+        error={titleError}
       />
       <AmountField label="Total" value={total} onChange={setTotal} error={errors.total} />
       <Txt variant="label" color="inkMuted" style={styles.label}>
@@ -376,7 +399,7 @@ function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
         </Txt>
       ) : null}
       <Gap />
-      {create.isError && !dueError ? (
+      {create.isError && !dueError && !('title' in details) ? (
         <InfoBar
           message={errorMessage(create.error, { gap: method === 'manual' ? gap : undefined })}
           tone="unpaid"

@@ -18,7 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/presentation/pagination.dto';
-import { IsCalendarDate, isPresent, Trim } from '../../common/presentation/validation';
+import { IsCalendarDate, isPresent, NoControlChars, Trim } from '../../common/presentation/validation';
 import type { BillStatus, SplitMethod } from '../domain/ports';
 import { DUE_DATE_MESSAGES } from '../domain/rules';
 
@@ -30,6 +30,7 @@ export class CreateGroupDto {
   @IsString()
   @MinLength(3)
   @MaxLength(40)
+  @NoControlChars()
   name: string;
 }
 
@@ -60,6 +61,7 @@ export class CreateBillDto {
   @IsString()
   @MinLength(3)
   @MaxLength(60)
+  @NoControlChars()
   title: string;
 
   @IsDefined()

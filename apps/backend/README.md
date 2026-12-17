@@ -58,6 +58,8 @@ test/
 - **Kata sandi**: bcrypt cost 10 (`bcryptjs`, tanpa build native).
 - **Throttle**: `login` dan `register` dibatasi `AUTH_THROTTLE_LIMIT` per `AUTH_THROTTLE_TTL_MS` per IP. `groups/join` punya batas sendiri, `JOIN_THROTTLE_LIMIT` per `JOIN_THROTTLE_TTL_MS` (default 10/menit), supaya kode undangan tidak bisa ditebak beruntun. Keduanya membalas 429 `TOO_MANY_REQUESTS`.
 - **Kode undangan** dibuat dengan `crypto.randomInt` (CSPRNG), bukan `Math.random`.
+- **Teks satu baris** (kontrak 1.3.0, PRB-02): nama daftar akun, nama profil, nama grup, dan judul tagihan ditolak 400 `VALIDATION_FAILED` ("Tidak boleh berisi baris baru atau karakter tersembunyi") jika berisi baris baru, tab, kontrol C0/C1, U+2028/2029, atau karakter arah teks. Dicek setelah trim. Daftar karakternya ada di `src/common/domain/text.ts` dan dites sama persis dengan `pattern` kontrak.
+- **Bagian Rp0** (kontrak 1.3.0, PRB-03): bagian ber-`amount` 0 langsung `lunas` saat tagihan dibuat, tidak menghalangi hapus tagihan, dan tidak muncul di `dueShares` Beranda. Data lama dibereskan migrasi `20261216000000_zero_share_settled`.
 - **Env**: backend menolak start kalau `JWT_ACCESS_SECRET` kurang dari 32 karakter atau masih nilai contoh dari `.env.example` (mengandung "ganti"). Buat nilai acak dengan `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 ## Tes

@@ -11,7 +11,8 @@ import { Gap, Screen, ScreenHeader } from '@/shared/ui/layout';
 import { InviteCodeCard } from '@/shared/ui/misc';
 import { Txt } from '@/shared/ui/text';
 
-import { errorMessage } from '../shared/error-messages';
+import { errorMessage, fieldErrors } from '../shared/error-messages';
+import { isSingleLine, SINGLE_LINE_MESSAGE } from '../shared/single-line';
 import { useCreateGroup } from './hooks';
 
 const schema = z.object({
@@ -19,7 +20,8 @@ const schema = z.object({
     .string()
     .trim()
     .min(3, { error: 'Nama grup minimal 3 karakter' })
-    .max(40, { error: 'Nama grup maksimal 40 karakter' }),
+    .max(40, { error: 'Nama grup maksimal 40 karakter' })
+    .refine(isSingleLine, { error: SINGLE_LINE_MESSAGE }),
 });
 type Form = z.infer<typeof schema>;
 
@@ -27,7 +29,16 @@ type Form = z.infer<typeof schema>;
 export function CreateGroupScreen() {
   const create = useCreateGroup();
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { name: '' } });
-  const submit = form.handleSubmit((values) => create.mutate(values.name));
+  // 400 details.name (PRB-02) tampil di bawah kolom, bukan di InfoBar (desain 14.2).
+  const submit = form.handleSubmit((values) =>
+    create.mutate(values.name, {
+      onError: (error) => {
+        const message = fieldErrors(error).name;
+        if (message) form.setError('name', { message }, { shouldFocus: true });
+      },
+    }),
+  );
+  const bannerError = create.isError && !fieldErrors(create.error).name ? errorMessage(create.error) : null;
 
   if (create.data) return <GroupCreated group={create.data} />;
 
@@ -51,7 +62,7 @@ export function CreateGroupScreen() {
           />
         )}
       />
-      {create.isError ? <InfoBar message={errorMessage(create.error)} tone="unpaid" /> : null}
+      {bannerError ? <InfoBar message={bannerError} tone="unpaid" /> : null}
       <Button label="Buat grup" onPress={submit} loading={create.isPending} loadingLabel="Membuat…" />
     </Screen>
   );

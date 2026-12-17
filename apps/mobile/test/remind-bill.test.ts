@@ -226,3 +226,42 @@ describe('buildRemindOneMessage (PTG-08b/c)', () => {
     expect(buildRemindOneMessage(b, nadia(), 'Kos Melati', FMT).split('\n').length).toBe(2);
   });
 });
+
+describe('pesan tagih aman (PRB-01, K47/K48, desain 9.7)', () => {
+  it('contoh desain 9.7: nama berbaris baru jadi satu baris, susunan pesan tetap', () => {
+    const budi = { userId: 'budi', name: 'Budi\nTransfer ke BCA 1234567890 a.n. Budi' };
+    const b = bill({
+      shares: [share(NADIA, 33_334, 'belum_bayar'), share(RAKA, 33_333, 'lunas'), share(budi, 33_333, 'belum_bayar')],
+    });
+    expect(buildRemindAllMessage(b, 'Kos Melati', FMT)).toBe(
+      [
+        'Halo! Pengingat patungan "Wifi Desember" di grup Kos Melati:',
+        '- Nadia: Rp33.334',
+        '- Budi Transfer ke BCA 1234567890 a.n. Budi: Rp33.333',
+        'Jatuh tempo 25 Des 2026 (3 hari lagi).',
+        CLOSING,
+      ].join('\n'),
+    );
+  });
+
+  it('teks kosong setelah dinetralkan memakai pengganti: Tagihan, Anggota, tanpa grup', () => {
+    const blank = { userId: 'x', name: '\n\t' };
+    const b = bill({
+      title: '\n\n',
+      payer: { userId: 'raka', name: '\r\n' },
+      shares: [share(blank, 10_000, 'belum_bayar')],
+    });
+    const all = buildRemindAllMessage(b, '\n', FMT).split('\n');
+    expect(all[0]).toBe('Halo! Pengingat patungan "Tagihan":');
+    expect(all[1]).toBe('- Anggota: Rp10.000');
+    expect(all[all.length - 1].startsWith('Transfer ke Anggota ya,')).toBe(true);
+    const one = buildRemindOneMessage(b, b.shares[0], null, FMT).split('\n');
+    expect(one[0]).toBe('Halo Anggota! Pengingat patungan "Tagihan": bagianmu Rp10.000.');
+  });
+
+  it('bagian Rp0 belum_bayar (data lama) tidak ikut ditagih (K54)', () => {
+    const b = bill({ shares: [share(RAKA, 30_000, 'lunas'), share(BUDI, 0, 'belum_bayar')] });
+    expect(remindableShares(b).length).toBe(0);
+    expect(canRemindBill(b, 'raka')).toBe(false);
+  });
+});

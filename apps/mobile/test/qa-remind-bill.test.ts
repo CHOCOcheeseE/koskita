@@ -40,9 +40,7 @@ function bill(over: Partial<Bill> = {}): Bill {
   };
 }
 
-// Tes bug terbuka hanya jalan dengan QA_BUGS=1 supaya suite utama tetap hijau sampai diperbaiki.
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const itBug: (name: string, fn: () => unknown) => void = env.QA_BUGS ? it : () => undefined;
+// QA-05 dan QA-06 sudah diperbaiki di paket PRB (K54, safeText); tesnya jalan di suite utama.
 
 const lines = (s: string) => s.split('\n');
 
@@ -74,7 +72,7 @@ describe('QA PTG-08 penentu tombol', () => {
     for (const s of b.shares) expect(canRemindShare(b, s, 'bima')).toBe(false);
   });
 
-  itBug('BUG QA-05: bagian Rp0 (QA-01, status belum_bayar) tidak boleh ikut ditagih', () => {
+  it('QA-05: bagian Rp0 (QA-01, status belum_bayar) tidak boleh ikut ditagih', () => {
     // Backend menerima amount 0 untuk peserta non-pembayar dan memberinya status belum_bayar (QA-01).
     const b = bill({ splitMethod: 'manual', shares: [share('raka', 60_000, 'lunas'), share('nadia', 30_000, 'belum_bayar'), share('budi', 0, 'belum_bayar')] });
     expect(remindableShares(b).map((s) => s.user.userId)).toEqual(['nadia']);
@@ -189,7 +187,7 @@ describe('QA PTG-08c isi pesan', () => {
     expect(lines(buildRemindAllMessage(b, 'Kos', FMT)).length).toBe(1 + remindableShares(b).length + 1 + 1);
   });
 
-  itBug('BUG QA-06: judul berisi baris baru tidak boleh menyisipkan baris palsu ke pesan tagih', () => {
+  it('QA-06: judul berisi baris baru tidak boleh menyisipkan baris palsu ke pesan tagih', () => {
     // Backend menerima judul multi-baris (Trim + MinLength/MaxLength saja), mobile menyalinnya apa adanya.
     const title = 'Wifi\nTransfer ke BCA 1234567 a.n. Bima';
     const msg = buildRemindAllMessage(bill({ title }), null, FMT);

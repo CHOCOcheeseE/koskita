@@ -135,6 +135,9 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
   const groupName = group.data?.name ?? null;
   const [sharing, setSharing] = useState<SharingTarget>(null);
   const sharingRef = useRef<SharingTarget>(null);
+  // PRB-04 (K55): selama perubahan status bagian mana pun berjalan, semua tombol Ingatkan nonaktif,
+  // supaya pesan tidak disusun dari data yang sebentar lagi berubah.
+  const busy = change.isPending;
   const showRemindAll = canRemindBill(bill, myId);
   const remindCount = remindableShares(bill).length;
   const payerName = bill.payer.userId === myId ? 'kamu' : bill.payer.name;
@@ -167,7 +170,7 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
 
   /** PTG-08: buka menu bagikan HP. Ditutup tanpa memilih → diam; gagal → toast (K42). */
   const remind = async (target: 'all' | BillShare) => {
-    if (sharingRef.current) return;
+    if (sharingRef.current || busy) return;
     const key = target === 'all' ? 'all' : target.id;
     const message =
       target === 'all'
@@ -234,7 +237,7 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
             icon="↗"
             variant="secondary"
             onPress={() => remind('all')}
-            disabled={sharing === 'all'}
+            disabled={busy || sharing === 'all'}
             accessibilityLabel={`Ingatkan yang belum bayar, ${remindCount} orang`}
             accessibilityHint="Membuka menu bagikan HP berisi pesan tagih. Tidak ada yang terkirim otomatis."
             testID="tombol-ingatkan-semua"
@@ -282,7 +285,7 @@ function BillBody({ bill, myId, onRefetch }: { bill: Bill; myId: string; onRefet
                     variant="secondary"
                     size="compact"
                     onPress={() => remind(share)}
-                    disabled={pending || sharing === share.id}
+                    disabled={busy || sharing === share.id}
                     accessibilityLabel={`Ingatkan ${share.user.name}, bagian ${rupiahSpeech(share.amount)}`}
                     accessibilityHint={`Membuka menu bagikan HP berisi pesan untuk ${share.user.name}.`}
                     testID={`tombol-ingatkan-${share.id}`}

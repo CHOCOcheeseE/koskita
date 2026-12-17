@@ -2,6 +2,7 @@ import {
   canDeleteBill,
   computeNetBalances,
   createInviteCode,
+  initialShareStatus,
   nextShareStatus,
   splitEqually,
   summarizeForUser,
@@ -58,8 +59,8 @@ describe('canDeleteBill', () => {
     createdBy: 'B',
     payerId: 'A',
     shares: [
-      { userId: 'A', status: 'lunas' as const },
-      { userId: 'C', status: 'menunggu_konfirmasi' as const },
+      { userId: 'A', amount: 10_000, status: 'lunas' as const },
+      { userId: 'C', amount: 10_000, status: 'menunggu_konfirmasi' as const },
     ],
   };
 
@@ -69,7 +70,29 @@ describe('canDeleteBill', () => {
   });
 
   it('bagian peserta lain lunas menghalangi', () => {
-    expect(canDeleteBill({ ...bill, shares: [...bill.shares, { userId: 'D', status: 'lunas' as const }] }, 'B')).toBe(false);
+    const shares = [...bill.shares, { userId: 'D', amount: 5_000, status: 'lunas' as const }];
+    expect(canDeleteBill({ ...bill, shares }, 'B')).toBe(false);
+  });
+
+  it('PRB-03: bagian Rp0 yang otomatis lunas tidak menghalangi hapus', () => {
+    const shares = [...bill.shares, { userId: 'D', amount: 0, status: 'lunas' as const }];
+    expect(canDeleteBill({ ...bill, shares }, 'B')).toBe(true);
+  });
+});
+
+describe('initialShareStatus (PRB-03)', () => {
+  it('pembayar dan bagian Rp0 lunas, selainnya belum_bayar', () => {
+    expect(initialShareStatus({ userId: 'A', amount: 10_000 }, 'A')).toBe('lunas');
+    expect(initialShareStatus({ userId: 'B', amount: 0 }, 'A')).toBe('lunas');
+    expect(initialShareStatus({ userId: 'B', amount: 1 }, 'A')).toBe('belum_bayar');
+    expect(initialShareStatus({ userId: 'A', amount: 0 }, 'A')).toBe('lunas');
+  });
+
+  it('bagi rata Rp5 untuk 20 orang: 15 bagian Rp0 langsung lunas', () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `U${String(i).padStart(2, '0')}`);
+    const statuses = splitEqually(5, ids).map((s) => initialShareStatus(s, 'U00'));
+    expect(statuses.filter((s) => s === 'lunas')).toHaveLength(16);
+    expect(statuses.filter((s) => s === 'belum_bayar')).toHaveLength(4);
   });
 });
 

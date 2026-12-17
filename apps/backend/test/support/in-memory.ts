@@ -312,7 +312,7 @@ export class MemoryBillRepository implements BillRepository {
       if (b.status !== 'open' || b.dueDate === null) continue;
       if (!this.db.members.some((m) => m.groupId === b.groupId && m.userId === userId)) continue;
       for (const s of b.shares) {
-        if (s.userId !== userId || s.status !== 'belum_bayar') continue;
+        if (s.userId !== userId || s.status !== 'belum_bayar' || s.amount <= 0) continue;
         out.push({
           shareId: s.id,
           billId: b.id,

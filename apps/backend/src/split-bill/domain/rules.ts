@@ -61,16 +61,21 @@ export function summarizeForUser(
   return { totalIOwe, totalOwedToMe, isSettledForUser: !involved };
 }
 
-/** Pembuat boleh hapus selama belum ada bagian peserta selain pembayar yang `lunas`. */
-export function canDeleteBill(
-  bill: { createdBy: string; payerId: string; shares: { userId: string; status: ShareStatus }[] },
-  actorId: string,
-): boolean {
+type ShareForDelete = { userId: string; amount: number; status: ShareStatus };
+
+/** Status awal bagian (PRB-03): milik pembayar atau ber-amount 0 langsung `lunas`. */
+export function initialShareStatus(share: { userId: string; amount: number }, payerId: string): ShareStatus {
+  return share.userId === payerId || share.amount === 0 ? 'lunas' : 'belum_bayar';
+}
+
+/** Pembuat boleh hapus selama belum ada bagian non-pembayar ber-amount > 0 yang `lunas`. */
+export function canDeleteBill(bill: { createdBy: string; payerId: string; shares: ShareForDelete[] }, actorId: string): boolean {
   return actorId === bill.createdBy && !hasNonPayerPayments(bill);
 }
 
-export function hasNonPayerPayments(bill: { payerId: string; shares: { userId: string; status: ShareStatus }[] }): boolean {
-  return bill.shares.some((s) => s.userId !== bill.payerId && s.status === 'lunas');
+/** Bagian Rp0 otomatis `lunas` (PRB-03), jadi tidak dihitung sebagai pembayaran. */
+export function hasNonPayerPayments(bill: { payerId: string; shares: ShareForDelete[] }): boolean {
+  return bill.shares.some((s) => s.userId !== bill.payerId && s.amount > 0 && s.status === 'lunas');
 }
 
 /** Transisi status bagian. Lempar INVALID_SHARE_TRANSITION jika tidak diizinkan. */

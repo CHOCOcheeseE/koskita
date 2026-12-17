@@ -47,8 +47,8 @@ describe('QA data pesan tagih (e2e)', () => {
     ]);
   });
 
-  // QA-05: bagian Rp0 milik non-pembayar berstatus belum_bayar, sehingga ikut "ditagih" Rp0 di PTG-08.
-  it.failing('BUG QA-05 (QA-01): bagian Rp0 non-pembayar tidak boleh berstatus belum_bayar', async () => {
+  // QA-05: bagian Rp0 milik non-pembayar berstatus belum_bayar, sehingga ikut "ditagih" Rp0 di PTG-08. Diperbaiki PRB-03.
+  it('BUG QA-05 (QA-01): bagian Rp0 non-pembayar tidak boleh berstatus belum_bayar', async () => {
     const a = await registerUser(t, 'Raka');
     const b = await registerUser(t, 'Budi');
     const g = await groupOf(a, [b]);
@@ -69,8 +69,8 @@ describe('QA data pesan tagih (e2e)', () => {
     expect(budi.status).not.toBe('belum_bayar');
   });
 
-  // QA-06: judul multi-baris diterima, lalu disalin apa adanya ke pesan tagih (baris palsu).
-  it.failing('BUG QA-06: judul tagihan berisi baris baru ditolak 400 VALIDATION_FAILED', async () => {
+  // QA-06: judul multi-baris diterima, lalu disalin apa adanya ke pesan tagih (baris palsu). Diperbaiki PRB-02.
+  it('BUG QA-06: judul tagihan berisi baris baru ditolak 400 VALIDATION_FAILED', async () => {
     const a = await registerUser(t, 'Raka');
     const b = await registerUser(t, 'Budi');
     const g = await groupOf(a, [b]);

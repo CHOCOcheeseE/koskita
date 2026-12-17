@@ -123,8 +123,8 @@ describe('QA tenggat patungan (e2e)', () => {
     expect((await home(b)).dueShares).toEqual([]);
   });
 
-  // BUG QA-01 (laporan QA iterasi 2026-11-26): saat ini Rp0 ikut tampil. Ganti ke `it` setelah diperbaiki.
-  it.failing('bagian manual Rp0 milik non-pembayar tidak tampil sebagai "Patungan jatuh tempo"', async () => {
+  // BUG QA-01 (laporan QA iterasi 2026-11-26), diperbaiki PRB-03: bagian Rp0 langsung lunas.
+  it('bagian manual Rp0 milik non-pembayar tidak tampil sebagai "Patungan jatuh tempo"', async () => {
     const a = await registerUser(t, 'Ana');
     const b = await registerUser(t, 'Budi');
     const g = await groupOf(a, [b]);

@@ -2,7 +2,12 @@
  * PTG-08 Pesan tagih siap kirim (docs/01-produk.md bagian 14, docs/02-arsitektur.md bagian 12,
  * docs/03-desain.md bagian 9.6). Fungsi murni: tanpa React/Expo, formatter disuntik pemanggil (K38).
  */
+import { safeText } from '../shared/text';
 import type { Bill, BillShare } from './split-bill';
+
+/** PRB-01 (K48): teks bebas lewat safeText dulu; kalau hasilnya kosong pakai pengganti. */
+const titleText = (title: string) => safeText(title) || 'Tagihan';
+const personText = (name: string) => safeText(name) || 'Anggota';
 
 /** Formatter dari lapisan atas (K38). */
 export interface RemindFormat {
@@ -12,9 +17,14 @@ export interface RemindFormat {
   date: (dueDate: string) => string;
 }
 
-/** Bagian yang boleh ditagih: status belum_bayar dan bukan milik pembayar, urutan shares dari server. */
+/**
+ * Bagian yang boleh ditagih: status belum_bayar, bukan milik pembayar, dan lebih dari Rp0
+ * (PRB-03, K54: pengaman kalau data lama belum dimigrasi). Urutan shares dari server.
+ */
 export function remindableShares(bill: Pick<Bill, 'payer' | 'shares'>): BillShare[] {
-  return bill.shares.filter((s) => s.status === 'belum_bayar' && s.user.userId !== bill.payer.userId);
+  return bill.shares.filter(
+    (s) => s.status === 'belum_bayar' && s.user.userId !== bill.payer.userId && s.amount > 0,
+  );
 }
 
 /** PTG-08a: tombol tampil hanya jika saya pembayar, tagihan open, dan masih ada yang bisa ditagih. */
@@ -40,13 +50,15 @@ export function dueLine(bill: Pick<Bill, 'dueDate' | 'dueStatus' | 'daysLeft'>, 
   return `Jatuh tempo ${date}.`;
 }
 
+/** Nama grup kosong setelah dinetralkan → bagian " di grup …" dihilangkan (K48). */
 function groupPart(groupName: string | null): string {
-  return groupName ? ` di grup ${groupName}` : '';
+  const g = groupName == null ? '' : safeText(groupName);
+  return g !== '' ? ` di grup ${g}` : '';
 }
 
 /** Kalimat penutup memakai label tombol yang ada di aplikasi (desain 9.6). */
 function closing(bill: Pick<Bill, 'payer'>): string {
-  return `Transfer ke ${bill.payer.name} ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!`;
+  return `Transfer ke ${personText(bill.payer.name)} ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!`;
 }
 
 function joinLines(lines: (string | null)[]): string {
@@ -56,8 +68,8 @@ function joinLines(lines: (string | null)[]): string {
 /** PTG-08a: pesan untuk semua yang belum bayar. groupName `null` → tanpa " di grup …". */
 export function buildRemindAllMessage(bill: Bill, groupName: string | null, fmt: RemindFormat): string {
   return joinLines([
-    `Halo! Pengingat patungan "${bill.title}"${groupPart(groupName)}:`,
-    ...remindableShares(bill).map((s) => `- ${s.user.name}: ${fmt.rupiah(s.amount)}`),
+    `Halo! Pengingat patungan "${titleText(bill.title)}"${groupPart(groupName)}:`,
+    ...remindableShares(bill).map((s) => `- ${personText(s.user.name)}: ${fmt.rupiah(s.amount)}`),
     dueLine(bill, fmt),
     closing(bill),
   ]);
@@ -66,7 +78,7 @@ export function buildRemindAllMessage(bill: Bill, groupName: string | null, fmt:
 /** PTG-08b: pesan untuk satu orang. */
 export function buildRemindOneMessage(bill: Bill, share: BillShare, groupName: string | null, fmt: RemindFormat): string {
   return joinLines([
-    `Halo ${share.user.name}! Pengingat patungan "${bill.title}"${groupPart(groupName)}: bagianmu ${fmt.rupiah(share.amount)}.`,
+    `Halo ${personText(share.user.name)}! Pengingat patungan "${titleText(bill.title)}"${groupPart(groupName)}: bagianmu ${fmt.rupiah(share.amount)}.`,
     dueLine(bill, fmt),
     closing(bill),
   ]);

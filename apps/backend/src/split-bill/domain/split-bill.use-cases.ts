@@ -21,12 +21,12 @@ import {
   Debt,
   DUE_DATE_MESSAGES,
   DueStatus,
+  initialShareStatus,
   MAX_GROUP_MEMBERS,
   nextShareStatus,
   normalizeInviteCode,
   RandomInt,
   ShareAction,
-  ShareStatus,
   splitEqually,
   summarizeForUser,
 } from './rules';
@@ -233,10 +233,7 @@ export class SplitBillUseCases {
     }
     if (!memberOrder.has(payerId)) throw notMember();
 
-    const withStatus = shares.map((s) => ({
-      ...s,
-      status: (s.userId === payerId ? 'lunas' : 'belum_bayar') as ShareStatus,
-    }));
+    const withStatus = shares.map((s) => ({ ...s, status: initialShareStatus(s, payerId) }));
     const bill = await this.bills.create({
       groupId,
       title: input.title.trim(),

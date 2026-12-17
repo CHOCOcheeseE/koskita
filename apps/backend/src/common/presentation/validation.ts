@@ -2,6 +2,7 @@ import { ValidationError, ValidationPipe } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { registerDecorator, ValidationArguments, ValidationOptions } from 'class-validator';
 import { validationFailed } from '../domain/app-error';
+import { hasControlChars } from '../domain/text';
 import { isCalendarDate, isIsoDateTime, isMonth } from '../time/wib';
 
 const MESSAGES: Record<string, (field: string, args: unknown[]) => string> = {
@@ -113,6 +114,12 @@ export const MaxUtf8Bytes = (max: number, options?: ValidationOptions) =>
     (f) => `${f} maksimal ${max} byte (huruf beraksen atau emoji dihitung lebih dari 1)`,
     options,
   );
+
+/** PRB-02: tolak baris baru dan karakter tersembunyi. Pasang setelah `@Trim()`. */
+export const NO_CONTROL_CHARS_MESSAGE = 'Tidak boleh berisi baris baru atau karakter tersembunyi';
+
+export const NoControlChars = (options?: ValidationOptions) =>
+  custom('noControlChars', (v) => typeof v !== 'string' || !hasControlChars(v), () => NO_CONTROL_CHARS_MESSAGE, options);
 
 export function utf8Length(value: string): number {
   return new TextEncoder().encode(value).length;

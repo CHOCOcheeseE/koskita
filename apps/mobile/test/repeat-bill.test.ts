@@ -146,6 +146,8 @@ describe('prefillFromBill (PTG-07b)', () => {
     const p = prefillFromBill(bill(), ALL_MEMBERS, 'kamu', today);
     expect(p).toEqual({
       title: 'Wifi Desember',
+      titleCleaned: false,
+      titleMonthMoved: true,
       totalAmount: 350_000,
       payerId: 'raka',
       splitMethod: 'equal',
@@ -215,5 +217,29 @@ describe('prefillFromBill (PTG-07b)', () => {
 
   it('tagihan tanpa tenggat → tenggat kosong', () => {
     expect(prefillFromBill(bill({ dueDate: null }), ALL_MEMBERS, 'kamu', today).dueDate).toBeNull();
+  });
+});
+
+describe('prefillFromBill: judul lama dirapikan (PRB-02, desain 14.1)', () => {
+  const today = '2026-12-03';
+
+  it('judul lama multi-baris dirapikan safeText dulu, lalu bulan dimajukan', () => {
+    const p = prefillFromBill(bill({ title: 'Wifi\nNovember' }), ALL_MEMBERS, 'kamu', today);
+    expect(p.title).toBe('Wifi Desember');
+    expect(p.titleCleaned).toBe(true);
+    expect(p.titleMonthMoved).toBe(true);
+  });
+
+  it('judul lama dengan U+2028 tanpa nama bulan: dirapikan, bulan tidak dimajukan', () => {
+    const p = prefillFromBill(bill({ title: `Galon${String.fromCharCode(0x2028)}Bersama` }), ALL_MEMBERS, 'kamu', today);
+    expect(p.title).toBe('Galon Bersama');
+    expect(p.titleCleaned).toBe(true);
+    expect(p.titleMonthMoved).toBe(false);
+  });
+
+  it('judul bersih tanpa nama bulan: tidak dirapikan dan tidak dimajukan', () => {
+    const p = prefillFromBill(bill({ title: 'Galon' }), ALL_MEMBERS, 'kamu', today);
+    expect(p.titleCleaned).toBe(false);
+    expect(p.titleMonthMoved).toBe(false);
   });
 });

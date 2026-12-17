@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Patch } from '@nestjs/common';
 import { IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import type { components } from '../../contract/schema';
 import { CurrentUser } from '../../common/presentation/auth';
-import { assertHasFields, isPresent, Trim, TrimToNull } from '../../common/presentation/validation';
+import { assertHasFields, isPresent, NoControlChars, Trim, TrimToNull } from '../../common/presentation/validation';
 import { toUserResponse } from '../../auth/presentation/auth.mapper';
 import { ProfileUseCases } from '../domain/profile.use-cases';
 
@@ -12,6 +12,7 @@ export class UpdateProfileDto {
   @IsString()
   @MinLength(2)
   @MaxLength(50)
+  @NoControlChars()
   name?: string;
 
   @IsOptional()

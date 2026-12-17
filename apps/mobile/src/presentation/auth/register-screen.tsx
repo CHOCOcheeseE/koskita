@@ -30,7 +30,7 @@ export function RegisterScreen() {
     onError: (error) => {
       if (hasCode(error, 'EMAIL_TAKEN')) form.setError('email', { message: 'Email sudah dipakai' }, { shouldFocus: true });
       for (const [field, message] of Object.entries(fieldErrors(error))) {
-        if (field === 'name' || field === 'email' || field === 'password') form.setError(field, { message });
+        if (field === 'name' || field === 'email' || field === 'password') form.setError(field, { message }, { shouldFocus: true });
       }
     },
   });

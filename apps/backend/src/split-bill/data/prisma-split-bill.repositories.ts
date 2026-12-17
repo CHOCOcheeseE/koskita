@@ -212,6 +212,7 @@ export class PrismaBillRepository implements BillRepository {
       where: {
         userId,
         status: 'belum_bayar',
+        amount: { gt: 0 },
         bill: { status: 'open', dueDate: { not: null }, group: { members: { some: { userId } } } },
       },
       select: {

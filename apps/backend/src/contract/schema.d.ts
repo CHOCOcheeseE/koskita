@@ -370,11 +370,11 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Hapus tagihan. Hanya pembuat, dan hanya jika belum ada bagian non-pembayar yang lunas (PTG-02)
-         * @description Yang dicek hanya bagian milik peserta selain pembayar (`payer`). Bagian pembayar selalu `lunas` sejak dibuat
-         *     dan tidak dihitung, baik pembayar itu pembuat atau bukan. Jadi tagihan yang `payerId`-nya orang lain tetap
-         *     bisa dihapus pembuatnya selama bagian peserta lain belum ada yang `lunas`. Status `menunggu_konfirmasi`
-         *     tidak menghalangi penghapusan.
+         * Hapus tagihan. Hanya pembuat, dan hanya jika belum ada bagian non-pembayar > Rp0 yang lunas (PTG-02, PRB-03)
+         * @description Yang dicek hanya bagian milik peserta selain pembayar (`payer`) dengan `amount` > 0. Bagian pembayar dan
+         *     bagian Rp0 selalu `lunas` sejak dibuat dan tidak dihitung, baik pembayar itu pembuat atau bukan. Jadi tagihan
+         *     yang `payerId`-nya orang lain tetap bisa dihapus pembuatnya selama bagian bernominal milik peserta lain
+         *     belum ada yang `lunas`. Status `menunggu_konfirmasi` tidak menghalangi penghapusan.
          */
         delete: operations["deleteBill"];
         options?: never;
@@ -584,7 +584,10 @@ export interface components {
              */
             email: string;
             password: string;
-            /** @description Spasi di awal/akhir dibuang sebelum dicek panjangnya. */
+            /**
+             * @description Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+             *     PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
+             */
             name: string;
         };
         LoginRequest: {
@@ -618,6 +621,10 @@ export interface components {
             createdAt: string;
         };
         UpdateProfileRequest: {
+            /**
+             * @description Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+             *     PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
+             */
             name?: string;
             /** @description `null` atau string kosong menghapus kampus. */
             campus?: string | null;
@@ -637,7 +644,7 @@ export interface components {
             upcomingTasks: components["schemas"]["StudyTask"][];
             /**
              * @description PTG-06c "Patungan jatuh tempo". Maksimal 3 bagian tagihan **milik pengguna sendiri** dengan syarat:
-             *     bagian berstatus `belum_bayar` (bukan `menunggu_konfirmasi`, bukan `lunas`), tagihannya `open`
+             *     bagian berstatus `belum_bayar` (bukan `menunggu_konfirmasi`, bukan `lunas`) dengan `amount` > 0, tagihannya `open`
              *     dan punya `dueDate`, dari grup yang **masih** pengguna ikuti.
              *     Urut `dueDate` menaik (yang lewat tempo otomatis paling atas), lalu `Bill.createdAt` menaik, lalu `shareId`.
              *     Array kosong = sembunyikan bagian ini di Beranda (bukan ajakan).
@@ -812,6 +819,10 @@ export interface components {
             createdAt: string;
         };
         CreateGroupRequest: {
+            /**
+             * @description Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+             *     PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
+             */
             name: string;
         };
         JoinGroupRequest: {
@@ -874,8 +885,15 @@ export interface components {
          *       ditambah Rp1 masing-masing ke peserta paling awal bergabung ke grup. Contoh 100.000 / 3 = 33.334, 33.333, 33.333.
          *     - Manual: `shares` wajib, peserta = daftar userId di `shares`, jumlah amount harus sama dengan `totalAmount`.
          *       `participantIds` diabaikan.
+         *     - Status awal bagian (PRB-03): milik pembayar → `lunas`; bagian ber-`amount` 0 (manual, atau bagi rata
+         *       dengan total lebih kecil dari jumlah peserta) → `lunas`; selainnya → `belum_bayar`.
+         *       Jika semua bagian `lunas`, tagihan langsung `settled`.
          */
         CreateBillRequest: {
+            /**
+             * @description Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
+             *     PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
+             */
             title: string;
             totalAmount: components["schemas"]["PositiveRupiah"];
             payerId?: components["schemas"]["Uuid"];
@@ -894,6 +912,7 @@ export interface components {
             id: components["schemas"]["Uuid"];
             user: components["schemas"]["MemberRef"];
             amount: components["schemas"]["Rupiah"];
+            /** @description Bagian pembayar dan bagian dengan `amount` 0 selalu `lunas` (PRB-03), jadi tidak pernah ditagih. */
             status: components["schemas"]["ShareStatus"];
             /** Format: date-time */
             updatedAt: string;
@@ -909,7 +928,7 @@ export interface components {
             status: components["schemas"]["BillStatus"];
             /** @description Urut `joinedAt` peserta di grup, menaik. */
             shares: components["schemas"]["BillShare"][];
-            /** @description `true` jika pengguna saat ini pembuat (`createdBy`) dan tidak ada bagian milik peserta selain `payer` yang berstatus `lunas`. Bagian milik pembayar tidak dihitung. */
+            /** @description `true` jika pengguna saat ini pembuat (`createdBy`) dan tidak ada bagian milik peserta selain `payer` dengan `amount` > 0 yang berstatus `lunas`. Bagian milik pembayar dan bagian Rp0 tidak dihitung (PRB-03). */
             canDelete: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -1840,7 +1859,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Tagihan dibuat. Bagian milik pembayar otomatis `lunas`. */
+            /**
+             * @description Tagihan dibuat. Bagian milik pembayar dan bagian Rp0 otomatis `lunas` (PRB-03).
+             *     Tagihan yang semua bagiannya `lunas` (misal semua non-pembayar Rp0) langsung `settled`.
+             */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1924,7 +1946,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description Sudah ada bagian milik peserta selain pembayar yang `lunas` (`BILL_HAS_PAYMENTS`) */
+            /** @description Sudah ada bagian > Rp0 milik peserta selain pembayar yang `lunas` (`BILL_HAS_PAYMENTS`) */
             409: {
                 headers: {
                     [name: string]: unknown;
