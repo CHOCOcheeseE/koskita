@@ -1,10 +1,11 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.5 · 16 Desember 2026 · Kontrak `info.version` 1.3.0 (kompatibel, tipe tidak berubah)
+> Pemilik dokumen: Bagus (Architect) · Versi 1.6 · 17 Desember 2026 · Kontrak `info.version` 1.4.0 (kompatibel, hanya penambahan)
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
 > Versi 1.5: paket perbaikan PRB "Pesan tagih aman" (PRB-01 s.d. PRB-04), kontrak 1.3.0, lihat [bagian 13](#13-iterasi-2026-12-16-prb-pesan-tagih-aman).
+> Versi 1.6: iterasi KLH-04 "Tandai ujian" di daftar tugas, kontrak 1.4.0, lihat [bagian 14](#14-iterasi-2026-12-17-klh-04-tandai-ujian).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -20,10 +21,10 @@ Satu modul = satu area fitur. Nama modul (bahasa Inggris, kebab-case) sama di mo
 | `health` | (DevOps) | Cek backend hidup | `getHealth` |
 | `auth` | AKN | AKN-01, AKN-02 | `register`, `login`, `refreshTokens`, `logout` |
 | `profile` | AKN | AKN-03 | `getMyProfile`, `updateMyProfile` |
-| `home` | BRD | BRD-01, PTG-06c | `getHomeToday` |
+| `home` | BRD | BRD-01, PTG-06c, KLH-04b (ujian lewat tidak tampil) | `getHomeToday` |
 | `wallet` | DPT | DPT-01 s.d. DPT-04 | `listWalletCategories`, `listTransactions`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction`, `getMonthSummary`, `getBudgetStatus`, `setBudget` |
 | `split-bill` | PTG | PTG-01 s.d. PTG-04, PTG-06a/b, PTG-07 dan PTG-08 (mobile saja, endpoint yang sama) | `listMyGroups`, `createGroup`, `joinGroup`, `getGroup`, `leaveGroup`, `getGroupBalances`, `listGroupBills`, `createBill`, `getBill`, `deleteBill`, `markSharePaid`, `confirmShare`, `rejectShare` |
-| `study` | KLH | KLH-01, KLH-02 | `listSchedules`, `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule`, `listTasks`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
+| `study` | KLH | KLH-01, KLH-02, KLH-04 (jenis tugas/ujian, saringan `kind`) | `listSchedules`, `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule`, `listTasks`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
 `home` tidak punya tabel sendiri. Use case-nya memanggil interface dari `wallet`, `split-bill`, dan `study`.
 
@@ -896,3 +897,162 @@ Dua kali dijalankan → langkah 1 dan 2 tidak menemukan baris lagi (idempoten). 
 2. Pesan error PRB-02 sama untuk keempat field dan tidak menyebut nama field; letak field sudah jelas dari kunci `details.<field>`.
 3. `updatedAt` bagian yang dimigrasi ikut diperbarui, supaya jejak perubahan terlihat.
 4. Teks yang hanya berisi karakter terlarang (misal `"\n\n\n"`) di request akan gagal di `@MinLength` setelah `@Trim`, bukan di `NoControlChars`. Pesan mana pun yang keluar tetap `400 VALIDATION_FAILED`.
+
+---
+
+## 14. Iterasi 2026-12-17: KLH-04 Tandai ujian
+
+> Acuan produk: `docs/01-produk.md` bagian 16 (KLH-04a, KLH-04b, KLH-04c). **Kontrak naik ke 1.4.0, kompatibel: hanya penambahan.** Tidak ada endpoint, layar, atau modul baru.
+
+**Tujuan:** ujian bisa dicatat di daftar tugas yang sama, diberi lencana "Ujian", tidak pernah berlabel "Terlambat", tidak nyangkut di Beranda setelah lewat, dan bisa disaring "Ujian saja".
+
+**Arsitektur singkat:** satu enum `TaskKind` (`tugas`, `ujian`) dari kontrak sampai kolom database. Aturan label tetap **satu fungsi murni** `deadlineLabel` di `apps/backend/src/study/domain/rules.ts`, sekarang menerima `kind`. Aturan "ujian lewat tidak masuk Beranda" ditulis sebagai fungsi murni di domain backend dan diterjemahkan ke `where` Prisma di repository. Mobile tidak menghitung label tenggat; mobile hanya memakai satu fungsi murni untuk teks netral ujian yang sudah lewat.
+
+### 14.1 Perubahan kontrak 1.3.0 → 1.4.0
+
+| Lokasi di `openapi.yaml` | Perubahan | Kompatibel karena |
+|---|---|---|
+| `info.version`, `info.description` | 1.4.0 + riwayat versi | Teks saja. |
+| `tags[study]` | Deskripsi menyebut KLH-04 | Teks saja. |
+| `components.schemas.TaskKind` (baru) | `type: string, enum: [tugas, ujian]` | Skema baru, tidak mengganti yang lama. |
+| `TaskInput.kind` | Opsional, `allOf: [$ref TaskKind]`. Tanpa field → server menyimpan `tugas` | Klien lama tidak mengirim `kind` → tetap jalan. `additionalProperties: false` tetap; `kind` sekarang dikenal. |
+| `TaskPatch.kind` | Opsional | Sama. `minProperties: 1` tetap (patch berisi `kind` saja sah). |
+| `StudyTask.kind` | **Wajib** di respons | Field respons baru tidak mematahkan klien lama. Backend selalu mengirimnya. |
+| `listTasks` query `kind` | Opsional, `$ref TaskKind`. Tanpa `kind` = semua jenis (persis 1.3.0) | Parameter opsional baru. |
+| `DeadlineLabel.description` | `overdue` hanya untuk `tugas`; ujian lewat → `null` | Enum tidak berubah; hanya aturan nilai untuk data jenis baru. |
+| `HomeSummary.upcomingTasks.description` | Ujian `belum` yang sudah lewat tidak ikut | Data lama semuanya `tugas` → isi Beranda untuk pengguna lama tidak berubah. |
+
+Sudah dicek 17 Des: `npx @redocly/cli lint contracts/openapi.yaml` valid (3 warning bawaan yang sama seperti 1.3.0). `npx openapi-typescript` menghasilkan `TaskKind: "tugas" | "ujian"`, `StudyTask.kind` wajib, `TaskInput.kind?`, `TaskPatch.kind?`, dan `listTasks` `query.kind?`. Tidak ada tipe lama yang berubah.
+
+### 14.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K57 | Nama enum dan nilai: `TaskKind` = `tugas` \| `ujian` (bahasa Indonesia, huruf kecil) | Sejalan dengan `TaskStatus` (`belum`, `selesai`) di modul yang sama. Usulan produk 16.6 dipakai apa adanya. |
+| K58 | `TaskInput.kind` **tanpa** `default: tugas` di skema; bawaan ditulis di `description` dan dijalankan server | `openapi-typescript` 7 menjadikan field ber-`default` **wajib** di tipe TS, jadi semua pemanggil `createTask` terpaksa mengirim `kind`. Dicek langsung 17 Des. |
+| K59 | Tetap satu endpoint dan satu tabel (`study_tasks`), bukan endpoint `/v1/study/exams` | Produk: ujian = item berwaktu di modul Kuliah, sama dengan tugas. Urutan campur, centang, paginasi, dan Beranda otomatis ikut. |
+| K60 | `deadlineLabel(deadline, status, kind, now)` di `study/domain/rules.ts`: `selesai` → `null`; `d < n` → `kind === 'tugas' ? 'overdue' : null`; `d <= n + 24 jam` → `due_soon`; lainnya `null` | Satu sumber label (produk KLH-04b). Batas 24 jam sama untuk kedua jenis; urutan cek lama dipertahankan supaya tugas tidak berubah perilaku. |
+| K61 | Fungsi murni baru `isUpcomingOnHome(task, now)`: `status === 'belum' && !(kind === 'ujian' && deadline < now)`. Repository punya method baru `listUpcoming(userId, now, take)` dengan `where` yang setara | Beranda tetap 3 item **setelah** ujian lewat dibuang. Menyaring di memori setelah `take: 3` bisa membuat Beranda kurang dari 3 padahal masih ada item. Fungsi murni dipakai tes domain; tes e2e membuktikan `where` setara. |
+| K62 | `where` Prisma Beranda: `{ userId, status: 'belum', NOT: { kind: 'ujian', deadline: { lt: now } } }`, urut `deadline asc, id asc`, `take: 3` | Satu query, memakai indeks yang ada (`userId, status, deadline, id`). Tugas terlambat tetap ikut paling atas (perilaku lama). |
+| K63 | `listTasks` dan repository `list` menerima `kind?: TaskKind`; `where.kind` hanya diisi jika ada. Kursor tidak berubah bentuk | Keyset `(deadline, id)` / `(completedAt, id)` tetap benar di dalam subset yang tersaring. Kursor dari saringan lain tetap aman (hanya titik mulai), jadi tidak perlu error baru. |
+| K64 | Validasi query: DTO list memakai `@IsOptional() @IsIn(['tugas','ujian'])` pada `kind`; nilai lain → `400 VALIDATION_FAILED` dengan `details.kind` | Whitelist (catatan Hendra 16.6), tidak pernah diteruskan mentah ke Prisma. Pola sama dengan `status`. |
+| K65 | Validasi body: `kind` di DTO buat/ubah memakai `@ValidateIf(isPresent('kind')) @IsIn([...])`, sama seperti `status`. `kind: null` → 400 | Kontrak tidak mengizinkan `null` untuk `kind`. |
+| K66 | Kolom database: enum Prisma `TaskKind { tugas ujian }`, `kind TaskKind @default(tugas)` di `StudyTask`, migrasi `ADD COLUMN ... NOT NULL DEFAULT 'tugas'` | Data lama otomatis `tugas` tanpa skrip data (contoh uji 11). Nama migrasi diserahkan ke Fitri, format `20261217xxxxxx_task_kind`. |
+| K67 | Indeks: **tidak wajib** menambah indeks baru; Fitri boleh menambah `@@index([userId, status, kind, deadline, id])` bila mau, dicatat di `docs/04-database.md` | Data per pengguna kecil (puluhan item). Indeks lama sudah mengunci `userId, status`; saringan `kind` cukup jadi filter tambahan. Keputusan akhir di Fitri, bukan blok. |
+| K68 | Mobile: fungsi murni `isPastExam(task, nowIso)` di `domain/study/study.ts` = `kind === 'ujian' && status === 'belum' && deadline < now` | Produk: teks netral "Sudah lewat, centang kalau sudah ikut" dihitung mobile dari dua field, bukan label baru. `deadlineBadge` tidak berubah (server tidak pernah mengirim `overdue` untuk ujian). |
+| K69 | Mobile: query key daftar menyertakan saringan, `['study','tasks', status, kind ?? 'all']`; invalidasi setelah simpan/centang/hapus memakai **prefix** `['study','tasks']` | Kalau invalidasi masih per `status` saja, daftar "Ujian" bisa basi setelah item diubah jenisnya. |
+| K70 | Saringan "Semua/Ujian" di mobile hanya mengirim `kind=ujian` atau tidak mengirim apa-apa. Nilai `kind=tugas` ada di kontrak tapi belum dipakai UI | Produk KLH-04c hanya dua pilihan. Kontrak tetap simetris untuk iterasi berikutnya, tanpa biaya. |
+| K71 | Form: `kind` bagian dari state Zod form (`z.enum(['tugas','ujian'])`, bawaan `tugas`, atau `ujian` jika dibuka dari tombol "+ Tambah ujian" lewat parameter rute `kind=ujian`) dan selalu dikirim saat simpan | Ubah item yang tadinya `ujian` tidak boleh diam-diam balik ke `tugas`. Parameter rute divalidasi ke dua nilai itu; nilai lain → `tugas`. |
+
+### 14.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph M["apps/mobile"]
+    FF["task-form-screen<br/>Jenis: Tugas | Ujian (Zod enum)"] -->|"POST/PATCH { kind }"| API
+    FL["study-screen<br/>saringan Semua | Ujian"] -->|"GET ?status=&kind=ujian"| API
+    API -->|"StudyTask { kind, deadlineLabel }"| VW["task-badge<br/>lencana Ujian + deadlineBadge"]
+    D["domain/study/study.ts<br/>isPastExam (teks netral)"] --> VW
+  end
+  subgraph B["apps/backend"]
+    API["study.dto.ts<br/>IsIn(tugas, ujian) → 400"] --> UC["study.use-cases.ts"]
+    UC --> R["domain/rules.ts<br/>deadlineLabel(…, kind, now)<br/>isUpcomingOnHome"]
+    UC --> REPO["prisma-study.repositories.ts<br/>list(…, kind?) · listUpcoming(now)"]
+    H["home.use-cases.ts"] --> UC
+    REPO --> DB[("PostgreSQL<br/>study_tasks.kind DEFAULT 'tugas'")]
+  end
+  CT["contracts/openapi.yaml 1.4.0<br/>TaskKind"] -.-> FF
+  CT -.-> API
+```
+
+Lapisan tetap: `presentation` (DTO, controller, layar) → `domain` (use case, aturan murni, port) → `data` (Prisma, HTTP). Tidak ada import framework baru di `domain/`.
+
+### 14.4 Rincian per lapisan
+
+**Backend `apps/backend/src/study/`**
+
+| Lapisan | Berkas | Perubahan |
+|---|---|---|
+| domain | `rules.ts` | `export type TaskKind = 'tugas' \| 'ujian'`; `deadlineLabel(deadline, status, kind, now)` (K60); `isUpcomingOnHome(task, now)` (K61). |
+| domain | `ports.ts` | `StudyTask.kind`, input buat/ubah `kind?`; `list(userId, status, kind \| undefined, after, take)`; method baru `listUpcoming(userId, now, take)`. |
+| domain | `study.use-cases.ts` | `createTask` mengisi `kind ?? 'tugas'`; `updateTask` meneruskan `kind` bila ada; `listTasks(userId, status, kind, cursor, limit)`; `upcomingTasks` memanggil `listUpcoming(userId, clock.now(), 3)`; `taskView` memanggil `deadlineLabel` dengan `task.kind`. |
+| data | `prisma-study.repositories.ts` | Mapper `kind`; `where.kind` opsional (K63); `listUpcoming` (K62). |
+| presentation | `study.dto.ts`, `study.controller.ts`, `study.mapper.ts` | `kind` di DTO body dan query (K64, K65); controller meneruskan `query.kind`; mapper menulis `kind` ke respons. |
+| contract | `src/contract/schema.d.ts` | `npm --prefix apps/backend run gen:contract`. |
+
+`home` tidak berubah kecuali tesnya: sumber data tetap `study.upcomingTasks(id)`.
+
+**Mobile `apps/mobile/src/`**
+
+| Lapisan | Berkas | Perubahan |
+|---|---|---|
+| domain | `domain/study/study.ts` | `TaskKind`; `StudyTask.kind`; `TaskInput.kind?`; `StudyRepository.listTasks(status, kind?, cursor?)`; `isPastExam` (K68). |
+| data | `data/study/http-study-repository.ts` | Kirim `kind` di query hanya jika ada; body ikut `kind`. Tipe dari `gen:api`. |
+| presentation | `presentation/study/hooks.ts` | `useTasks(status, kind?)` + query key K69; invalidasi prefix. |
+| presentation | `task-form-screen.tsx`, `forms.ts` | Dua tombol pilihan jenis; label "Deadline" → "Waktu ujian" dan placeholder "UAS Kalkulus" saat `ujian`; petunjuk "akan berlabel Terlambat" disembunyikan untuk ujian (K71). |
+| presentation | `task-badge.tsx`, `study-screen.tsx`, Beranda | Lencana "Ujian" (netral, beda dari lencana tenggat); teks abu-abu dari `isPastExam`; saringan Semua/Ujian; keadaan kosong "Belum ada ujian yang dicatat" + "+ Tambah ujian". |
+
+### 14.5 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Lencana "Ujian", tombol pilihan jenis di form, saringan Semua/Ujian, keadaan kosong, teks netral ujian lewat. Ukuran sentuh minimal 44 pt.
+
+**Langkah B: Fitri (Database)** · `apps/backend/prisma/`, `docs/04-database.md`
+- [ ] Enum `TaskKind`, kolom `kind` NOT NULL DEFAULT `tugas`, migrasi (K66). Keputusan indeks K67 dicatat. Komentar acuan versi di `schema.prisma` → 1.4.0.
+
+**Langkah C: Eko (Backend)** · `apps/backend/`
+- [ ] 14.4 backend. Tes domain `rules.spec.ts` untuk contoh 14.6 baris 1–9 dan `isUpcomingOnHome`.
+- [ ] Tes e2e: buat tanpa `kind` → `tugas`; `kind` tidak valid di body dan query → 400 `details.kind`; saringan `kind=ujian` di kedua tab + paginasi; Beranda membuang ujian lewat tapi tetap 3 item bila ada; tes kontrak (Ajv) lolos dengan `kind` wajib.
+- [ ] `gen:contract`, README backend menyebut kontrak 1.4.0. Bukti: `npm --prefix apps/backend run test` dan e2e hijau.
+
+**Langkah D: Dimas (Mobile)** · `apps/mobile/`
+- [ ] `npm --prefix apps/mobile run gen:api`, lalu 14.4 mobile. Tes `isPastExam` (contoh 14.6 baris 1, 3, 5, 7, 8).
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau.
+
+**Langkah E: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Kasus tepi produk 16.6 (Gilang). Hendra: whitelist `kind` dan kepemilikan item. Indah: `prisma migrate` lokal menjalankan migrasi baru. Joko: `git diff contracts/` hanya menyentuh hal di 14.1.
+
+### 14.6 Contoh uji bersama
+
+"Sekarang" = Kamis 17 Des 2026 10.00 WIB (`2026-12-17T03:00:00Z`). Baris 1–5, 10, 11 sama dengan contoh wajib produk 16.5 (KLH-04b no. 1–7).
+
+| # | Item | `deadlineLabel` (backend) | `isPastExam` (mobile) | Masuk `upcomingTasks` |
+|---|---|---|---|---|
+| 1 | ujian, `belum`, 18 Des 08.00 WIB | `due_soon` ("Besok") | false | ya |
+| 2 | ujian, `belum`, 21 Des 08.00 WIB | `null` | false | ya (kalau termasuk 3 terdekat) |
+| 3 | ujian, `belum`, 16 Des 13.00 WIB | `null` | **true** | **tidak** |
+| 4 | tugas, `belum`, 16 Des 23.59 WIB | `overdue` | false | ya, paling atas |
+| 5 | ujian, `belum`, tepat 17 Des 10.00 WIB | `due_soon` ("Hari ini") | false (`deadline < now` salah) | ya |
+| 6 | ujian, `belum`, 18 Des 10.00 WIB (tepat +24 jam) | `due_soon` | false | ya |
+| 7 | ujian, `belum`, 17 Des 09.59 WIB (lewat 1 menit) | `null` | true | tidak |
+| 8 | ujian, `selesai`, 16 Des 13.00 WIB | `null` | false (sudah selesai) | tidak (bukan `belum`) |
+| 9 | tugas `belum` 16 Des 23.59 diubah jadi ujian | `overdue` → `null` | false → true | ya → tidak |
+| 10 | request buat tanpa `kind` | respons `kind = tugas` | n/a | n/a |
+| 11 | baris lama sebelum migrasi | `kind = tugas`, label sama seperti 1.3.0 | n/a | sama seperti 1.3.0 |
+
+### 14.7 Titik rawan untuk direview
+
+1. **Urutan cek di `deadlineLabel`.** Untuk `tugas`, hasil harus identik dengan versi lama di semua batas (tes lama tetap hijau, hanya ditambah argumen `kind`).
+2. **Beranda tetap 3.** Ada 2 ujian lewat + 4 tugas mendatang → Beranda berisi 3 tugas, bukan 1 (K61).
+3. **Invalidasi cache mobile.** Ubah jenis dari "Ujian" ke "Tugas" saat saringan Ujian aktif → item hilang dari daftar setelah simpan (K69).
+4. **Form ubah.** Membuka item ujian lalu simpan tanpa menyentuh jenis → tetap `ujian` (K71).
+5. **`gen:api` dan `TaskInput`.** `kind` harus opsional di tipe (K58); kalau tiba-tiba wajib, berarti ada `default` yang masuk lagi ke skema.
+6. **Validasi query.** `?kind=UJIAN`, `?kind=`, `?kind=a&kind=b` → 400, bukan 500.
+
+### 14.8 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Jenis lain (kuis, praktikum, presentasi) | Produk 16.5. Nilai enum bisa ditambah nanti sebagai versi minor. |
+| Field ruang/kursi ujian terpisah | Produk: cukup di catatan. |
+| Label tenggat baru (mis. `exam_past`) di `DeadlineLabel` | Nilai enum respons baru bisa mematahkan klien lama yang memetakan label secara penuh; teks netral cukup dari `kind` + `deadline`. |
+| Endpoint atau tabel ujian terpisah | K59. |
+| Pengingat ujian (KLH-03) dan impor jadwal portal kampus | Backlog produk 16.7. |
+| Backlog kerapian dan keputusan karakter tambahan (U+061C, U+200B, U+2060, U+FEFF) | Produk 16.7 butir 1–2; tidak disentuh supaya iterasi tetap kecil. |
+
+### 14.9 Asumsi iterasi
+
+1. `deadline` untuk ujian berarti **waktu mulai** ujian; ujian dianggap "lewat" begitu waktu mulai terlewati, sesuai contoh produk (durasi ujian tidak dicatat).
+2. Versi minor 1.4.0 karena ada field dan parameter baru (aturan K45).
+3. `kind=tugas` di query diterima dan menyaring tugas saja, walau UI belum memakainya (K70).
+4. Indeks tambahan tidak wajib (K67); data per pengguna kecil dan aplikasi berjalan lokal.

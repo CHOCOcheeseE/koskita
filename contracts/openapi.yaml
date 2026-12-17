@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: KosKita API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Kontrak API KosKita, satu-satunya acuan untuk apps/mobile dan apps/backend.
 
@@ -27,6 +27,11 @@ info:
       jadi klien yang menyalin teks ke luar aplikasi tetap wajib menetralkannya.
 
     Riwayat versi (semua perubahan sejak 1.0.0 kompatibel, bentuk request/respons klien lama tetap jalan):
+    - 1.4.0 (17 Des 2026, KLH-04 "Tandai ujian"): skema baru `TaskKind` (`tugas`, `ujian`);
+      `TaskInput.kind` (opsional, bawaan `tugas`), `TaskPatch.kind` (opsional), `StudyTask.kind` (selalu ada);
+      parameter query opsional `kind` di `listTasks`. Ujian tidak pernah berlabel `overdue`
+      (`DeadlineLabel`), dan ujian `belum` yang waktunya sudah lewat tidak masuk `HomeSummary.upcomingTasks`.
+      Tanpa `kind`, request dan daftar berperilaku sama persis seperti 1.3.0.
     - 1.3.0 (16 Des 2026, paket perbaikan PRB "Pesan tagih aman"): tidak ada field, endpoint, atau tipe
       yang berubah. Validasi teks satu baris (PRB-02, `pattern` di empat field request). Bagian Rp0 milik
       peserta selain pembayar otomatis `lunas` saat tagihan dibuat dan tidak dihitung "sudah ada yang lunas"
@@ -51,7 +56,7 @@ tags:
   - name: split-bill
     description: PTG-01 s.d. PTG-04, PTG-06. Grup kos, tagihan bersama, tenggat, status bayar, saldo.
   - name: study
-    description: KLH-01, KLH-02. Jadwal kuliah dan tugas.
+    description: KLH-01, KLH-02, KLH-04. Jadwal kuliah, tugas, dan ujian.
 
 security:
   - bearerAuth: []
@@ -930,8 +935,12 @@ paths:
     get:
       tags: [study]
       operationId: listTasks
-      summary: Daftar tugas (KLH-02)
-      description: '`status=belum` (bawaan) urut `deadline` menaik. `status=selesai` urut `completedAt` menurun.'
+      summary: Daftar tugas dan ujian (KLH-02, KLH-04c)
+      description: |
+        `status=belum` (bawaan) urut `deadline` menaik. `status=selesai` urut `completedAt` menurun.
+        `kind` opsional menyaring jenis item; tanpa `kind` semua jenis tampil (sama seperti 1.3.0).
+        Saringan tidak mengubah urutan. Kursor `nextCursor` dipakai bersama `status` dan `kind` yang sama
+        dengan request yang menghasilkannya.
       parameters:
         - name: status
           in: query
@@ -940,6 +949,12 @@ paths:
             allOf:
               - $ref: '#/components/schemas/TaskStatus'
             default: belum
+        - name: kind
+          in: query
+          required: false
+          description: 'KLH-04c. `ujian` = saringan "Ujian". Nilai lain → `400 VALIDATION_FAILED` dengan `details.kind`.'
+          schema:
+            $ref: '#/components/schemas/TaskKind'
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -1329,7 +1344,9 @@ components:
         upcomingTasks:
           type: array
           maxItems: 3
-          description: Maksimal 3 tugas `belum`, urut deadline terdekat (yang terlambat ikut, paling atas).
+          description: |
+            Maksimal 3 item `belum` (tugas dan ujian), urut deadline terdekat. Tugas yang terlambat ikut,
+            paling atas. Ujian (`kind = ujian`) yang `deadline`-nya sudah lewat (< sekarang) **tidak** ikut (KLH-04b).
           items:
             $ref: '#/components/schemas/StudyTask'
         dueShares:
@@ -1928,19 +1945,30 @@ components:
     TaskStatus:
       type: string
       enum: [belum, selesai]
+    TaskKind:
+      type: string
+      enum: [tugas, ujian]
+      description: |
+        KLH-04. Jenis item di daftar tugas. `tugas` = tugas biasa (bawaan, termasuk semua data sebelum 1.4.0).
+        `ujian` = ujian (UTS/UAS/kuis); `deadline` berarti waktu mulai ujian.
     DeadlineLabel:
       type: string
       enum: [overdue, due_soon]
       description: |
-        Dihitung backend saat request, hanya untuk tugas `belum`:
-        - overdue: deadline < sekarang (tampil merah "Terlambat").
-        - due_soon: sekarang <= deadline <= sekarang + 24 jam (tampil "Hari ini" atau "Besok" sesuai tanggal WIB deadline).
+        Dihitung backend saat request, hanya untuk item `belum`:
+        - overdue: hanya `kind = tugas`, deadline < sekarang (tampil merah "Terlambat").
+          Ujian **tidak pernah** `overdue`; ujian `belum` yang waktunya sudah lewat berlabel `null`
+          (mobile menampilkan teks netral "Sudah lewat, centang kalau sudah ikut").
+        - due_soon: kedua jenis, sekarang <= deadline <= sekarang + 24 jam (tampil "Hari ini" atau "Besok" sesuai tanggal WIB deadline).
+        Item `selesai` selalu `null`.
     StudyTask:
       type: object
-      required: [id, title, scheduleId, courseName, deadline, note, status, completedAt, deadlineLabel, createdAt]
+      required: [id, kind, title, scheduleId, courseName, deadline, note, status, completedAt, deadlineLabel, createdAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/TaskKind'
         title:
           type: string
         scheduleId:
@@ -1972,6 +2000,12 @@ components:
       required: [title, deadline]
       additionalProperties: false
       properties:
+        kind:
+          allOf:
+            - $ref: '#/components/schemas/TaskKind'
+          description: |
+            KLH-04a. Opsional; tanpa field ini item disimpan sebagai `tugas` (bawaan server).
+            Sengaja tanpa `default` di skema supaya tipe hasil `openapi-typescript` tetap opsional.
         title:
           type: string
           minLength: 3
@@ -1991,6 +2025,10 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
+        kind:
+          allOf:
+            - $ref: '#/components/schemas/TaskKind'
+          description: KLH-04a. Ubah jenis kapan saja, termasuk untuk item `selesai`.
         title:
           type: string
           minLength: 3
