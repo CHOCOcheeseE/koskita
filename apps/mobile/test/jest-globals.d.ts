@@ -6,6 +6,8 @@ interface QaMatchers {
   toBeNull(): void;
   toHaveBeenCalledTimes(count: number): void;
   toThrow(expected?: unknown): void;
+  toContain(expected: unknown): void;
+  toHaveLength(length: number): void;
   rejects: { toMatchObject(expected: unknown): Promise<void> };
   not: QaMatchers;
 }
@@ -17,6 +19,10 @@ interface QaMock {
 
 declare function describe(name: string, fn: () => void): void;
 declare function it(name: string, fn: () => unknown): void;
+/** `it.failing`: hijau selama bug masih ada (dipakai tes bug terbuka QA). */
+declare namespace it {
+  function failing(name: string, fn: () => unknown): void;
+}
 declare function beforeEach(fn: () => unknown): void;
 declare function afterEach(fn: () => unknown): void;
 declare function expect(actual: unknown): QaMatchers;
