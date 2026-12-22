@@ -1,9 +1,21 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 6 · 17 Desember 2026 (iterasi KLH-04 "Tandai ujian")
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–16 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–14 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.4.0, kompatibel)
+> Pemilik dokumen: Citra (Designer) · Versi 7 · 22 Desember 2026 (iterasi DPT-07 "Lanjut anggaran bulan lalu")
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–17 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–15 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.4.1, kompatibel, hanya teks)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, dan KLH-04: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, dan DPT-07: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 7** (ringkas; detail di bagian 16). Tidak ada layar, rute, atau token baru.
+
+| Bagian | Perubahan | Fitur |
+|---|---|---|
+| 3.9 (di 16.1) | Alur baru: 1 Januari, lanjutkan anggaran Desember dengan satu ketukan atau lewat D3 | DPT-07a/b/c |
+| 4 Daftar layar | B1 dan D1 mendapat ajakan dua tombol; D3 mendapat isian awal dan kilas bulan lalu | DPT-07 |
+| B1, D1 | Ajakan anggaran "Pakai Rp… lagi" + "Atur sendiri" bila bulan lalu punya anggaran | DPT-07c |
+| D3 | Kilas bulan lalu (dua nada), kolom terisi angka bulan lalu + teks petunjuk, bulan dibekukan saat layar dibuka, penanganan bulan berganti | DPT-07a/b |
+| 7 Komponen | `BudgetReusePrompt` dan `LastMonthRecap` baru | DPT-07 |
+| 8 Aksesibilitas | Butir 16 | DPT-07 |
+| 9 Teks | 9.2 baris `MONTH_NOT_EDITABLE` diperjelas; 9.8 teks netral "Ubah item"; 9.9 teks DPT-07 | DPT-07, catatan Joko |
 
 **Yang berubah di versi 6** (ringkas; detail di bagian 15). Tidak ada layar atau rute baru.
 
@@ -359,10 +371,10 @@ Aturan yang dipegang:
 | A1 | Masuk | `(auth)/masuk` | AKN-02 | `login` |
 | A2 | Daftar | `(auth)/daftar` | AKN-01 | `register` |
 | A3 | Profil | `profil` | AKN-02, AKN-03 | `getMyProfile`, `updateMyProfile`, `logout` |
-| B1 | Beranda | `(tabs)/index` | BRD-01, PTG-06c | `getHomeToday` |
-| D1 | Dompet | `(tabs)/dompet` | DPT-02, DPT-03 | `listTransactions`, `getMonthSummary`, `getBudgetStatus` |
+| B1 | Beranda | `(tabs)/index` | BRD-01, PTG-06c, DPT-07c | `getHomeToday`; v7 + `getBudgetStatus` (bulan lalu) dan `setBudget`, hanya saat `budget = null` |
+| D1 | Dompet | `(tabs)/dompet` | DPT-02, DPT-03, DPT-07c | `listTransactions`, `getMonthSummary`, `getBudgetStatus` (v7: juga bulan lalu saat bulan berjalan belum punya anggaran), `setBudget` |
 | D2 | Form transaksi (tambah/ubah) | `transaksi/baru`, `transaksi/[id]` | DPT-01, DPT-02 | `listWalletCategories`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction` |
-| D3 | Atur anggaran | `anggaran` | DPT-03 | `getBudgetStatus`, `setBudget` |
+| D3 | Atur anggaran | `anggaran` | DPT-03, DPT-07a/b | `getBudgetStatus` (bulan ini + bulan lalu), `setBudget` |
 | D4 | Ringkasan kategori | `ringkasan/[month]` | DPT-04 | `getMonthSummary` |
 | P1 | Patungan (daftar grup) | `(tabs)/patungan` | PTG-01, PTG-04 | `listMyGroups` |
 | P2 | Buat grup | `grup/baru` | PTG-01 | `createGroup` |
@@ -374,7 +386,7 @@ Aturan yang dipegang:
 | K2 | Form jadwal (tambah/ubah) | `jadwal/baru`, `jadwal/[id]` | KLH-01 | `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule` |
 | K3 | Form tugas/ujian (tambah/ubah) | `tugas/baru`, `tugas/baru?kind=ujian` (v6), `tugas/[id]` | KLH-02, KLH-04a | `listSchedules`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
-Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6. Iterasi PTG-07 juga **tidak menambah layar dan rute**: P5 mendapat mode salinan lewat param query (arsitektur K29), P6 mendapat satu tombol. Iterasi PTG-08 juga **tidak menambah layar dan rute**: P6 mendapat satu baris ringkas + tombol di atas daftar peserta dan tombol kecil per baris; menu bagikan adalah layar sistem HP, bukan layar KosKita.
+Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6. Iterasi PTG-07 juga **tidak menambah layar dan rute**: P5 mendapat mode salinan lewat param query (arsitektur K29), P6 mendapat satu tombol. Iterasi PTG-08 juga **tidak menambah layar dan rute**: P6 mendapat satu baris ringkas + tombol di atas daftar peserta dan tombol kecil per baris; menu bagikan adalah layar sistem HP, bukan layar KosKita. Iterasi DPT-07 juga **tidak menambah layar dan rute**: B1 dan D1 mendapat satu komponen ajakan bersama, D3 mendapat isian awal dan satu baris kilas (bagian 16).
 
 ## 5. Pola state bersama
 
@@ -523,7 +535,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 
 | Bagian | Data | Kosong (ajakan) |
 |---|---|---|
-| Jatah | `budget.today.remainingToday` (stabilo), `dailyAllowance`, `remainingBudget`, `daysLeftIncludingToday` | `budget = null`: "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." [Atur anggaran] ke D3 |
+| Jatah | `budget.today.remainingToday` (stabilo), `dailyAllowance`, `remainingBudget`, `daysLeftIncludingToday` | `budget = null`: "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." [Atur anggaran] ke D3. **v7:** kalau bulan lalu punya anggaran, diganti `BudgetReusePrompt` "Pakai Rp… lagi" + "Atur sendiri" (16.3) |
 | Jatah terlampaui hari ini | `overTodayAmount > 0`: angka stabilo Rp0, baris bawah merah "Lewat Rp12.000 dari jatah hari ini" | |
 | Anggaran terlampaui | `overBudgetAmount > 0`: angka Rp0 tanpa stabilo, baris merah "Anggaran terlampaui Rp150.000" | |
 | Patungan jatuh tempo (v2) | `dueShares` (maks 3, urutan dari server, tidak diurut ulang). Baris: `billTitle` (bodyStrong, 1 baris dipotong), `amount` rata kanan tabular, `groupName` (label, inkMuted), `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`, chevron ›. Ketuk baris = P6 `tagihan/[billId]`. | Array kosong: **seluruh bagian disembunyikan** beserta garis pemisahnya (bukan ajakan, PTG-06c). |
@@ -575,7 +587,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 | State | Tampilan |
 |---|---|
 | Memuat | Kerangka bagian atas + 5 baris |
-| Belum ada anggaran (`404 BUDGET_NOT_FOUND`) | Bagian atas diganti ajakan "Atur anggaran bulan ini supaya jatah harian bisa dihitung." [Atur anggaran]. Bulan lampau: "Tidak ada anggaran di bulan ini." tanpa tombol. |
+| Belum ada anggaran (`404 BUDGET_NOT_FOUND`) | Bagian atas diganti ajakan "Atur anggaran bulan ini supaya jatah harian bisa dihitung." [Atur anggaran]. **v7:** di bulan berjalan, kalau bulan lalu punya anggaran, ajakan diganti `BudgetReusePrompt` (16.3). Bulan lampau: "Tidak ada anggaran di bulan ini." tanpa tombol (tidak berubah). |
 | Tanpa transaksi | "Belum ada catatan di November. Catat pengeluaran pertamamu." [+ Transaksi] |
 | Error | Panel coba lagi |
 
@@ -631,9 +643,9 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 └────────────────────────────────┘
 ```
 
-- Isi awal dari `getBudgetStatus` bulan berjalan (kosong jika 404).
+- Isi awal dari `getBudgetStatus` bulan berjalan (kosong jika 404). **v7:** kalau bulan berjalan 404 dan bulan lalu ada, kolom terisi angka bulan lalu + teks petunjuk; baris kilas bulan lalu tampil di atas kolom. Wireframe dan state lengkap di 16.2.
 - Berhasil: respons `setBudget` sudah memuat `BudgetStatus` terbaru; kembali dengan toast "Anggaran disimpan, jatah hari ini Rp50.000".
-- Error `MONTH_NOT_EDITABLE` tidak terjadi karena layar ini hanya untuk bulan berjalan.
+- ~~Error `MONTH_NOT_EDITABLE` tidak terjadi karena layar ini hanya untuk bulan berjalan.~~ **v7:** bisa terjadi kalau layar dibuka sebelum tengah malam pergantian bulan dan disimpan sesudahnya (bulan layar dibekukan, arsitektur K75). Ditangani dengan toast bulan berganti lalu kembali (16.2, 9.9).
 
 ### D4 · Ringkasan kategori
 
@@ -1234,6 +1246,8 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `TaskCheckbox` | 48 dp, animasi centang, optimistis | K1 |
 | `KindBadge` (v6) | Lencana jenis item Kuliah. Hanya untuk `kind = ujian`: ikon ⬬ (bulatan LJK diarsir) + "Ujian", `caption`, teks `exam`, latar `examSoft`, `r-pill`, tanpa garis tepi. `null` untuk `tugas`. `importantForAccessibility="no"` (jenis dibacakan lewat label baris) | B1, K1 |
 | `TaskDeadlineBadge` (v6) | Yang sudah ada di `presentation/study/task-badge.tsx`; ditambah: jika `isPastExam` benar, render teks netral "Sudah lewat, centang kalau sudah ikut" (`label`, `inkMuted`, tanpa latar, tanpa ikon) | K1 |
+| `BudgetReusePrompt` (v7) | Di `presentation/wallet/` (arsitektur K82). Kalimat dua baris + `Button` primary "Pakai Rp… lagi" (`loading` → "Menyimpan…") + `Button` secondary "Atur sendiri", jarak 8, keduanya lebar penuh 48 dp. Selama menyimpan, "Atur sendiri" ikut nonaktif. Error di bawah tombol memakai `InfoBar` tone `unpaid`. Lihat 16.3 | B1, D1 |
+| `LastMonthRecap` (v7) | Satu kalimat kilas bulan lalu dengan garis kiri putus-putus 2 dp `line` (bahasa visual "dibawa dari sebelumnya", sama dengan `CopyRibbon`). Nada `under`: teks `inkMuted`, angka `ink`. Nada `over`: ikon ! + bagian "(lebih Rp…)" `statusUnpaid` tebal. Tidak bisa diketuk. `null` kalau data bulan lalu tidak ada/gagal. Lihat 16.2 | D3 |
 | `EmptyState` | Kalimat + satu tombol | Semua daftar |
 | `ErrorPanel` | Pesan + Coba lagi; varian bilah tipis | Semua |
 | `Skeleton` | Balok dan baris, menghormati reduce motion | Semua |
@@ -1258,6 +1272,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 13. **Ingatkan (v4)**: tombol 08a menyebut jumlah orang di labelnya, tombol 08b menyebut nama dan nominal, jadi tombol "Ingatkan" yang berulang di beberapa baris tetap bisa dibedakan saat dibaca berurutan (WCAG 2.4.6, 2.5.3: label yang terlihat "Ingatkan" ada di awal label aksesibel). Hint menjelaskan bahwa aplikasi lain akan terbuka dan tidak ada yang terkirim otomatis (WCAG 3.2.2, tidak ada perubahan konteks tanpa diberi tahu). Target sentuh 48 dp, jarak ke tombol sebelahnya 8 dp.
 14. **Pesan tagih aman (v5)**: (a) Error PRB-02 memakai pola error validasi bagian 5: teks di bawah kolom dengan ikon !, garis `statusUnpaid`, fokus pindah ke kolom, isi kolom **tidak** dihapus otomatis (pengguna yang memutuskan), dan pesan ikut dibacakan lewat `accessibilityHint` field yang sudah ada. Pesannya menyebut apa yang salah dan secara tersirat cara memperbaikinya (buang baris baru), sesuai WCAG 3.3.1 dan 3.3.3. (b) Isian lama yang dirapikan aplikasi (A3, P5 salinan) selalu disertai helper yang terlihat, jadi tidak ada perubahan diam-diam (WCAG 3.3.2, sama dengan prinsip v3). (c) Tombol Ingatkan yang nonaktif sementara tetap di urutan fokus dan diumumkan nonaktif; kontras teks tombol nonaktif dikecualikan WCAG 1.4.3 (komponen tidak aktif), tetapi `opacity 0.55` tetap menjaga label terbaca. Tidak ada pengumuman tambahan saat tombol aktif lagi, karena toast/aksi yang memicunya sudah diumumkan.
 15. **Tandai ujian (v6)**: (a) Jenis tidak pernah hanya warna: lencana berisi kata "Ujian" dan ikon bentuk lain (⬬ terisi) dari ikon tenggat (▭ ◔ !). (b) Label baris dibuka dengan jenis ("Ujian, UAS Kalkulus, …"), memakai kata "waktu ujian" alih-alih "deadline", dan ujian lewat dibacakan "sudah lewat, centang kalau sudah ikut" (9.8). (c) Pilihan jenis di K3 dan saringan di K1 berupa `radiogroup` dua opsi, masing-masing minimal 48 dp tinggi dan setengah lebar layar; pilihan terpilih ditandai centang ✓ + garis tebal, bukan warna saja. (d) Saat jenis diganti, label kolom waktu dan judul layar berubah tanpa memindahkan fokus; pembaca layar mengumumkan "Jenis: ujian" lewat `accessibilityState.checked`, cukup tanpa pengumuman tambahan (WCAG 3.2.2: perubahan hanya label, bukan konteks). (e) Ganti saringan mengumumkan saringan yang aktif lewat live region (tanpa angka, karena daftar berhalaman dan jumlah total tidak ada di kontrak): "Menampilkan ujian saja" / "Menampilkan semua".
+16. **Lanjut anggaran (v7)**: (a) Tombol "Pakai Rp… lagi" memakai label aksesibel yang diawali teks terlihatnya lalu menyebut bulan tujuan ("Pakai 1,5 juta rupiah lagi untuk anggaran Januari"), dan hint menjelaskan bahwa ketukan **langsung menyimpan** (WCAG 2.5.3, 3.2.2: tidak ada perubahan data tanpa diberi tahu). (b) Kolom yang terisi angka bulan lalu selalu disertai teks petunjuk yang terlihat dan ikut dibacakan sebagai bagian label kolom (WCAG 3.3.2, sama dengan prinsip v3/v5). (c) Kilas "lebih" tidak hanya merah: ada kata "lebih" dan ikon !, jadi nada tetap terbaca oleh pengguna buta warna. Kilas dibacakan sebagai satu kalimat dengan nominal yang dibaca alami. (d) Setelah "Pakai lagi" berhasil, ajakan hilang dan bagian jatah muncul; fokus pembaca layar dipindah ke judul "Sisa jajan hari ini" (B1) atau "Jatah hari ini" (D1) supaya fokus tidak jatuh ke elemen yang sudah hilang, dan toast tetap diumumkan. (e) Target sentuh kedua tombol 48 dp dengan jarak 8 dp (melebihi 44 pt yang diminta produk). Di skala huruf 200%, label tombol boleh dua baris dan tombol ikut meninggi; nominal tidak dipotong.
 
 ## 9. Teks antarmuka
 
@@ -1288,7 +1303,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `DATE_IN_FUTURE` | Tanggal tidak boleh setelah hari ini |
 | `CATEGORY_TYPE_MISMATCH` | Kategori tidak cocok dengan jenis transaksi |
 | `MONTH_IN_FUTURE` | Bulan depan belum bisa dibuka |
-| `MONTH_NOT_EDITABLE` | Anggaran hanya bisa diatur untuk bulan ini |
+| `MONTH_NOT_EDITABLE` | Anggaran hanya bisa diatur untuk bulan ini. **v7:** dari `setBudget` (D3 atau tombol "Pakai lagi") artinya bulan sudah berganti sejak layar dimuat; tampil sebagai toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (9.9, arsitektur K81), bukan pesan di atas tombol |
 | `BUDGET_NOT_FOUND` | (bukan error) tampilkan ajakan atur anggaran |
 | `GROUP_NOT_FOUND` | Kode grup tidak ditemukan |
 | `GROUP_FULL` | Grup ini sudah penuh (20 orang) |
@@ -1443,6 +1458,10 @@ Baris palsu tidak hilang, tetapi terjepit di antara "- " dan ": Rp…", jadi ter
 | Ujian `belum`, waktu sudah lewat (K1) | (tidak berlaku, tugas tetap "Terlambat") | Sudah lewat, centang kalau sudah ikut |
 | Label pembaca layar baris | {judul}, {matkul}, deadline …, belum selesai (lama) | Ujian, {judul}, {matkul}, waktu ujian besok jam 08:00, belum selesai · lewat: Ujian, {judul}, sudah lewat, centang kalau sudah ikut |
 | Hint kotak centang | Tandai selesai | Tandai sudah ikut ujian |
+| Judul K3 mode ubah saat jenis belum diketahui (memuat) atau 404 (v7, catatan Joko) | Ubah item | Ubah item |
+| Isi state 404 K3 mode ubah saat jenis belum diketahui (v7) | Item ini sudah tidak ada. | Item ini sudah tidak ada. |
+
+Teks netral di dua baris terakhir sudah ada di kode (`NEUTRAL_EDIT_TEXT` di `task-form-text.ts`) dan dipakai supaya judul tidak berkedip "Ubah tugas" → "Ubah ujian" saat data datang (QA-K2). Sekarang resmi masuk desain; tidak ada perubahan kode.
 
 **Saringan K1:**
 
@@ -1456,6 +1475,32 @@ Baris palsu tidak hilang, tetapi terjepit di antara "- " dan ": Rp…", jadi ter
 | Fab saat saringan Ujian | + Ujian |
 
 - Kata tetap: **Ujian** (bukan "UAS", "Exam", atau "Tes"), karena dipakai juga untuk UTS dan kuis besar; "UAS" cukup muncul di judul yang diketik pengguna. **Sudah lewat** (bukan "Terlambat" atau "Lewat tempo"), karena ujian tidak bisa "telat dikumpulkan"; tiga kata waktu tetap terpisah per modul: Terlambat (tugas), Lewat tempo/Telat (patungan), Sudah lewat (ujian).
+
+### 9.9 Teks lanjut anggaran (v7, DPT-07)
+
+`{Bulan}` = nama bulan saja lewat `formatMonthName` tanpa tahun ("Desember"), `{BulanIni}` = bulan berjalan layar itu (arsitektur K75). `{Rp}` lewat `formatRupiah`. Semua angka kilas dari server apa adanya (`amount`, `totalExpense`, `remainingBudget`, `overBudgetAmount`).
+
+| Tempat | Teks | Asal |
+|---|---|---|
+| Ajakan B1/D1, baris 1 | Anggaran {BulanIni} belum diatur. | Produk DPT-07c |
+| Ajakan B1/D1, baris 2 | {Bulan} kamu pakai {Rp amount}. | Produk DPT-07c |
+| Tombol utama | Pakai {Rp amount} lagi | Produk DPT-07c |
+| Tombol utama saat menyimpan | Menyimpan… | Pola bagian 5 |
+| Label pembaca layar tombol utama | Pakai {nominal dibacakan} lagi untuk anggaran {BulanIni} | Desain v7 |
+| Hint tombol utama | Langsung menyimpan anggaran {BulanIni}. Jatah harian dihitung ulang. | Desain v7 |
+| Tombol kedua | Atur sendiri | Produk DPT-07c |
+| Hint tombol kedua | Buka form anggaran. Angka {Bulan} sudah terisi, bisa diubah. | Desain v7 |
+| Toast berhasil (B1, D1, D3) | Anggaran disimpan, jatah hari ini {Rp dailyAllowance} (sama dengan D3 lama) | Produk DPT-07c |
+| Error simpan lain (B1, D1) | Pesan dari tabel 9.2 di `InfoBar` di bawah tombol | Produk DPT-07c |
+| Toast bulan berganti (`422`, B1, D1, D3) | Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya. | Desain v7, final untuk usulan arsitektur K81 |
+| Petunjuk di bawah kolom D3 | Diisi dari anggaran {Bulan}. Ubah kalau perlu. | Produk DPT-07a |
+| Kilas D3, nada `under` | {Bulan}: keluar {Rp totalExpense} dari anggaran {Rp amount} (sisa {Rp remainingBudget}) | Produk DPT-07b |
+| Kilas D3, nada `over` | {Bulan}: keluar {Rp totalExpense} dari anggaran {Rp amount} (lebih {Rp overBudgetAmount}) | Produk DPT-07b |
+| Label pembaca layar kilas | {Bulan}, keluar {nominal} dari anggaran {nominal}, sisa/lebih {nominal} | Desain v7 |
+
+- Kata tetap: **Pakai … lagi** (bukan "Salin", "Lanjutkan", atau "Ulangi"), karena yang dipakai lagi adalah angkanya, bukan datanya. **Atur sendiri** (bukan "Ubah", karena belum ada yang bisa diubah di bulan ini). **lebih** untuk anggaran yang jebol di kilas, sengaja beda dari "Anggaran terlampaui" yang dipakai untuk bulan berjalan: kilas adalah catatan masa lalu, nadanya informatif, bukan peringatan yang menuntut tindakan.
+- Toast bulan berganti sengaja menyebut **"belum disimpan"**. Pengguna yang mengetuk tombol simpan wajar mengira angkanya tersimpan; kalimat ini mencegah salah paham itu.
+- Teks lama "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." (B1) dan "Atur anggaran bulan ini supaya jatah harian bisa dihitung." (D1) **tetap** dipakai saat tidak ada anggaran bulan lalu.
 
 ## 10. Asumsi dan catatan untuk peran lain
 
@@ -1856,3 +1901,211 @@ Lencana di satu baris (mode terang, di atas bg #E9F0EC)
 - **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak. Semua elemen layar bisa diisi dari `StudyTask.kind`, `deadlineLabel`, dan `deadline`.
 - **Hendra (Keamanan):** tidak ada teks bebas baru dan tidak ada data baru yang ditampilkan. Param rute `kind` hanya memilih nilai awal form dan divalidasi ke dua nilai (K71).
 - **Rina (PM):** ada satu tambahan kecil di luar teks produk, yaitu kalimat kosong untuk Ujian + Selesai (15.7 no. 1). Mohon dikoreksi kalau maksud produk berbeda.
+
+## 16. Iterasi 2026-12-22: Lanjut anggaran bulan lalu (DPT-07)
+
+Ringkasan letak perubahan desain untuk DPT-07a/b/c dari [`01-produk.md`](01-produk.md) bagian 17 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 15. Kontrak naik ke 1.4.1, **hanya teks**. Tidak ada layar, rute, token, atau endpoint baru.
+
+| Fitur | Layar | Bagian dokumen ini | Sumber data |
+|---|---|---|---|
+| DPT-07a Isian dari bulan lalu | D3 | 16.2, 9.9 | `budgetPrefill(current, previous)` (K79), `BudgetStatus.amount` bulan lalu |
+| DPT-07b Kilas bulan lalu | D3 | 16.2, 7 `LastMonthRecap`, 9.9 | `lastMonthRecap(previous)` (K79): `totalExpense`, `amount`, `remainingBudget`, `overBudgetAmount` |
+| DPT-07c Tombol "Pakai lagi" | B1, D1 | 16.3, 7 `BudgetReusePrompt`, 9.9 | `reuseOffer(current, previous)` (K79), `setBudget(month, amount)` (K74) |
+
+Contoh di bagian ini memakai "sekarang" = **Jumat 1 Jan 2027 pukul 07.30 WIB**. Anggaran Desember 2026 = Rp1.500.000, keluar Rp1.620.000 (lebih Rp120.000). Januari belum punya anggaran. Sama dengan contoh uji arsitektur 15.7 no. 1. Tanggal sudah dicek ke kalender: 1 Jan 2027 = Jumat, 31 Des 2026 = Kamis.
+
+### 16.1 Alur pagi 1 Januari
+
+```mermaid
+flowchart TD
+  Buka["Buka KosKita 1 Jan 07.30<br/>B1 Beranda · getHomeToday"] --> Ada{"HomeSummary.budget"}
+  Ada -- "ada (sudah diatur)" --> Biasa["Bagian jatah seperti biasa<br/>(tanpa request tambahan)"]
+  Ada -- null --> Lalu["usePreviousBudget('2026-12')<br/>bagian jatah: kerangka ajakan"]
+  Lalu -->|"200 Desember ada"| Tawar["BudgetReusePrompt<br/>'Anggaran Januari belum diatur.<br/>Desember kamu pakai Rp1.500.000.'<br/>[Pakai Rp1.500.000 lagi] [Atur sendiri]"]
+  Lalu -->|"404 / gagal"| Lama["Ajakan lama<br/>[Atur anggaran]"]
+  Tawar -->|"ketuk Pakai lagi<br/>setBudget('2027-01', 1.500.000)"| Simpan{"Hasil PUT"}
+  Simpan -->|200| OK["Toast 'Anggaran disimpan, jatah hari ini Rp48.387'<br/>invalidasi wallet.all + home<br/>ajakan diganti angka stabilo"]
+  Simpan -->|"422 bulan berganti"| Ganti["Toast 'Bulan sudah berganti…'<br/>muat ulang, ajakan digambar untuk bulan baru<br/>(tanpa PUT kedua)"]
+  Simpan -->|"error lain"| Gagal["InfoBar di bawah tombol<br/>ajakan tetap, bisa dicoba lagi"]
+  Tawar -->|"ketuk Atur sendiri"| D3["D3 Anggaran Januari<br/>kilas Desember (lebih Rp120.000)<br/>kolom terisi 1.500.000 + petunjuk"]
+  Lama --> D3b["D3 tanpa isian dan tanpa kilas<br/>(perilaku lama)"]
+  D3 -->|"ubah jadi 1.300.000 · Simpan anggaran"| OK2["Kembali + toast yang sama"]
+  D3 -->|"422"| Ganti2["Toast bulan berganti + kembali"]
+```
+
+Aturan yang dipegang:
+1. **Tidak ada yang tersimpan tanpa ketukan.** Angka bulan lalu hanya ditawarkan. Membuka Beranda, Dompet, atau D3 tidak pernah menulis apa pun.
+2. **Kegagalan membaca bulan lalu tidak terlihat sebagai error.** Pengguna cukup melihat ajakan atau form lama. Fitur ini bantuan, bukan syarat (produk DPT-07a, arsitektur K78).
+3. **Hanya satu bulan ke belakang.** Kalau Desember kosong, tidak ada pencarian ke November. Pengguna melihat perilaku lama.
+4. **Mobile tidak menghitung angka.** Jatah harian di toast dari respons `setBudget`; angka kilas dari `BudgetStatus` bulan lalu.
+
+### 16.2 D3 · Atur anggaran dengan kilas dan isian bulan lalu
+
+```
+Bulan baru, Desember ada (lebih)       Tengah bulan, Januari sudah diatur
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│ Batal    Anggaran Januari      │     │ Batal    Anggaran Januari      │  ← bulan dibekukan saat dibuka
+│                                │     │                                │
+│  Berapa jatah pengeluaranmu    │     │  Berapa jatah pengeluaranmu    │
+│  bulan ini?                    │     │  bulan ini?                    │
+│                                │     │                                │
+│ ┊ Desember: keluar Rp1.620.000 │     │ ┊ Desember: keluar Rp1.380.000 │  ← LastMonthRecap, label 14
+│ ┊ dari anggaran Rp1.500.000    │     │ ┊ dari anggaran Rp1.500.000    │    garis kiri putus-putus
+│ ┊ ! (lebih Rp120.000)          │     │ ┊ (sisa Rp120.000)             │  ← over: bata tebal + !
+│                                │     │                                │    under: ink, tanpa ikon
+│  Anggaran bulan ini            │     │  Anggaran bulan ini            │
+│  Rp 1.500.000________________  │     │  Rp 1.700.000________________  │  ← amountXL
+│  ↻ Diisi dari anggaran         │     │                                │  ← petunjuk hanya saat
+│    Desember. Ubah kalau perlu. │     │                                │    angka dari bulan lalu
+│                                │     │  Sudah keluar Rp420.000.       │  ← totalExpense bulan ini
+│  Jatah harian langsung dihitung│     │  Jatah harian langsung dihitung│
+│  ulang setelah disimpan.       │     │  ulang setelah disimpan.       │
+│                                │     │                                │
+│  [     Simpan anggaran      ]  │     │  [     Simpan anggaran      ]  │
+└────────────────────────────────┘     └────────────────────────────────┘
+
+Desember kosong atau gagal dimuat      Memuat
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│ Batal    Anggaran Januari      │     │ Batal    Anggaran Januari      │
+│                                │     │                                │
+│  Berapa jatah pengeluaranmu    │     │  ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒        │  ← kerangka judul
+│  bulan ini?                    │     │                                │
+│                                │     │  ▒▒▒▒▒▒▒▒▒▒▒▒▒▒                │  ← kerangka kolom
+│  Anggaran bulan ini            │     │  ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒   │
+│  Rp ___________________________│     │                                │
+│                                │     │  (tidak ada tempat untuk kilas;│
+│  Jatah harian langsung dihitung│     │   form dipasang sekaligus      │
+│  ulang setelah disimpan.       │     │   setelah dua query selesai)   │
+│  [     Simpan anggaran      ]  │     │                                │
+└────────────────────────────────┘     └────────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- **Urutan:** judul pertanyaan → kilas → kolom → petunjuk → "Sudah keluar" → kalimat jatah → tombol. Kilas di atas kolom (produk DPT-07b) supaya pengguna membaca kondisi bulan lalu dulu, baru memutuskan angka. Ini sejalan dengan saran mengevaluasi bulan lalu sebelum menetapkan target (riset T33).
+- **Kilas** (`LastMonthRecap`): satu kalimat `label` 14 sp yang boleh membungkus. Nominal ditulis `ink` tabular supaya angkanya menonjol dari kata-kata `inkMuted`. Bagian dalam kurung membawa nada:
+  - `under`: "(sisa Rp…)" `ink` biasa, tanpa ikon, tanpa hijau. Hijau di KosKita berarti "lunas/selesai" (2.1), dan sisa anggaran bulan lalu bukan pencapaian yang perlu dirayakan dengan warna. Termasuk "sisa Rp0" (arsitektur 15.7 no. 8).
+  - `over`: ikon ! + "(lebih Rp…)" `statusUnpaid` tebal, senada dengan label "Anggaran terlampaui" (produk DPT-07b). Tanpa latar `statusUnpaidSoft`, karena ini catatan, bukan error yang menghalangi.
+  - Garis kiri putus-putus 2 dp `line` = bahasa visual yang sama dengan `CopyRibbon` P5: "ini dibawa dari sebelumnya". Tidak ada warna atau token baru.
+- **Petunjuk kolom** memakai `helper` `AmountField` yang sudah ada, diawali ikon ↻ (ikon "Buat lagi" dari v3, artinya tetap "dari yang lama"). Tampil hanya jika `budgetPrefill().fromMonth` tidak `null`, dan **tetap tampil** walau angkanya diubah. Kalimatnya tetap benar ("Ubah kalau perlu") dan tidak berkedip saat mengetik.
+- **Kolom** tetap `autoFocus` dengan kursor di akhir angka. Kilas ada di atas kolom, jadi tidak tertutup keyboard.
+- **Judul** "Anggaran Januari" dibekukan saat layar dibuka (arsitektur K75). Kalau layar masih terbuka saat tengah malam, judul tidak berubah sendiri; server yang menolak lewat `422`.
+- Validasi sama dengan DPT-03 (1–100.000.000), termasuk untuk angka isian.
+
+**State:**
+
+| State | Tampilan |
+|---|---|
+| Memuat | Kerangka judul + kolom (seperti sekarang). Form baru dipasang setelah query bulan ini **dan** bulan lalu selesai (K80). Kerangka tidak menyiapkan tempat untuk kilas, sama seperti bagian jatuh tempo B1 |
+| Bulan ini 404, bulan lalu ada | Kilas + kolom terisi + petunjuk (wireframe kiri atas) |
+| Bulan ini ada, bulan lalu ada | Kilas + kolom terisi angka bulan ini, tanpa petunjuk (kanan atas) |
+| Bulan ini ada/404, bulan lalu 404 | Tanpa kilas, tanpa petunjuk. Kolom terisi angka bulan ini atau kosong (perilaku lama) |
+| Bulan lalu gagal (500/timeout) | Sama dengan baris di atas. **Tidak** ada `ErrorPanel` atau `InfoBar` untuk bulan lalu (K78) |
+| Bulan ini gagal | `ErrorPanel` + Coba lagi seperti sekarang (form tidak bisa dipasang tanpa tahu angka bulan ini) |
+| Menyimpan | Tombol "Menyimpan…", nonaktif |
+| Berhasil | Kembali + toast "Anggaran disimpan, jatah hari ini Rp…" |
+| `422 MONTH_NOT_EDITABLE` | Toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." lalu kembali (K81). Layar asal sudah dimuat ulang untuk bulan baru |
+| Error simpan lain | `InfoBar` tone `unpaid` di atas tombol seperti sekarang; isian tidak hilang |
+
+### 16.3 B1 dan D1 · Ajakan dua tombol (`BudgetReusePrompt`)
+
+```
+B1 Beranda, 1 Jan 07.30                D1 Dompet, bulan Januari 2027
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│  Jumat, 1 Januari        (NR)  │     │  Dompet                        │
+│                                │     │  ‹  Januari 2027  ›            │
+│  Anggaran Januari belum diatur.│     │                                │
+│  Desember kamu pakai           │     │  Anggaran Januari belum diatur.│
+│  Rp1.500.000.                  │     │  Desember kamu pakai           │  ← body; nominal bodyStrong
+│                                │     │  Rp1.500.000.                  │    tabular
+│  [  Pakai Rp1.500.000 lagi  ]  │     │  [  Pakai Rp1.500.000 lagi  ]  │  ← primary, 48 dp
+│  [       Atur sendiri       ]  │     │  [       Atur sendiri       ]  │  ← secondary, 48 dp, jarak 8
+│  ────────────────────────────  │     │                                │
+│  Patungan jatuh tempo          │     │  Masuk  +Rp0 …                 │  ← sisa layar tidak berubah
+│  …                             │     │  ────────────────────────────  │
+└────────────────────────────────┘     └────────────────────────────────┘
+
+Sedang menyimpan                       Gagal (bukan 422)
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│  Anggaran Januari belum diatur.│     │  Anggaran Januari belum diatur.│
+│  Desember kamu pakai           │     │  Desember kamu pakai           │
+│  Rp1.500.000.                  │     │  Rp1.500.000.                  │
+│  [        Menyimpan…        ]  │     │  [  Pakai Rp1.500.000 lagi  ]  │  ← aktif lagi
+│  [       Atur sendiri       ]  │     │  [       Atur sendiri       ]  │
+│   ↑ keduanya nonaktif (0.55)   │     │  ┌──────────────────────────┐  │
+│                                │     │  │ Tidak bisa tersambung ke │  │  ← InfoBar unpaid
+│                                │     │  │ server KosKita. Cek …    │  │
+│                                │     │  └──────────────────────────┘  │
+└────────────────────────────────┘     └────────────────────────────────┘
+
+Berhasil (B1)
+┌────────────────────────────────┐
+│  Sisa jajan hari ini           │  ← fokus pembaca layar pindah ke sini
+│  ▓Rp48.387▓                    │  ← stabilo muncul (tanpa animasi hitung: tidak ada nilai lama)
+│  dari jatah Rp48.387 · sisa    │
+│  anggaran Rp1.500.000, 31 hari │
+│ ┌────────────────────────────┐ │
+│ │ Anggaran disimpan, jatah   │ │  ← toast 3 detik
+│ │ hari ini Rp48.387          │ │
+│ └────────────────────────────┘ │
+└────────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- **Tempatnya persis di tempat ajakan lama** (bagian jatah B1; bagian atas D1 bulan berjalan). Tinggi bagian bertambah satu tombol, urutan bagian lain tidak berubah.
+- **Tanpa stabilo di ajakan.** Stabilo tetap milik "Sisa jajan hari ini". Begitu anggaran tersimpan, stabilo itulah yang muncul, jadi momen "jatah kembali" terasa sebagai hasil dari satu ketukan. Kalau nominal di ajakan sudah di-stabilo, momen itu hilang.
+- **Dua tombol bertumpuk**, bukan berdampingan: nominal di label bisa sampai "Rp100.000.000" dan harus tetap terbaca utuh di huruf 200%. "Pakai lagi" primary di atas (aksi tercepat, sesuai target satu ketukan); "Atur sendiri" secondary bergaris di bawah.
+- **Ketuk dua kali = satu request.** Selama `isPending`, tombol utama `loading` ("Menyimpan…") dan "Atur sendiri" ikut nonaktif, supaya pengguna tidak membuka D3 saat penyimpanan masih berjalan. Memakai gaya nonaktif `Button` yang sudah ada, tanpa spinner tambahan.
+- **Bulan di tombol** = bulan data yang sedang tampil: B1 dari `HomeSummary.date`, D1 dari state `month` (K75). Dompet yang sedang menampilkan bulan lampau **tidak pernah** menampilkan komponen ini.
+- Komponen hanya tampil jika `reuseOffer()` tidak `null`. Saat status bulan ini tidak diketahui (gagal dimuat), tidak ada tawaran simpan (arsitektur 15.7 no. 9).
+
+**State bagian anggaran (B1 dan D1):**
+
+| State | Tampilan |
+|---|---|
+| Bulan ini sudah punya anggaran | Persis seperti sekarang. Tidak ada request bulan lalu (K77) |
+| Bulan ini `null`, bulan lalu sedang dimuat | Kerangka dua baris teks + satu balok tombol di tempat ajakan (bagian yang sama di kedua hasil). Ajakan lama tidak ditampilkan dulu, supaya pengguna tidak mengetuk "Atur anggaran" lalu tombolnya berubah di bawah jari |
+| Bulan lalu ada | `BudgetReusePrompt` |
+| Bulan lalu 404 / gagal | Ajakan lama, satu tombol "Atur anggaran" |
+| Menyimpan | Tombol utama "Menyimpan…", dua tombol nonaktif |
+| Berhasil | Toast; invalidasi `wallet.all` + `home`; ajakan diganti bagian jatah (B1) atau jatah + bilah anggaran (D1); fokus pembaca layar ke judul bagian |
+| `422 MONTH_NOT_EDITABLE` | Toast bulan berganti; data dimuat ulang; ajakan digambar untuk bulan baru (bisa menawarkan bulan yang baru saja lewat, atau ajakan lama). Tidak ada `PUT` kedua otomatis |
+| Error lain | `InfoBar` unpaid di bawah tombol (teks 9.2); tombol aktif lagi. `InfoBar` hilang saat tombol diketuk lagi |
+| Seluruh B1 / D1 gagal | `ErrorPanel` layar seperti sekarang; ajakan tidak tampil |
+
+### 16.4 Kenapa tampilannya begini
+
+- **"Halaman kemarin di buku catatan."** Tema meja belajar dilanjutkan: anggaran bulan lalu diperlakukan seperti halaman sebelumnya di buku catatan keuangan. Garis putus-putus di kiri kilas adalah tanda "disalin dari halaman sebelumnya", sama dengan pita salinan tagihan v3, jadi pengguna yang sudah kenal "Buat lagi" langsung paham. Ikon ↻ di petunjuk juga dipinjam dari "Buat lagi".
+- **Satu arti satu warna tetap terjaga.** Tidak ada token baru. Bata hanya untuk "lebih" (senada dengan "Anggaran terlampaui"). Sisa tidak hijau. Stabilo tetap satu per layar.
+- **Tombol utama menyebut angkanya.** "Pakai Rp1.500.000 lagi" lebih jujur daripada "Pakai lagi" saja: pengguna tahu persis apa yang akan disimpan sebelum mengetuk, tanpa harus membaca kalimat di atasnya. Ini penting karena tombol ini langsung menyimpan tanpa dialog konfirmasi.
+- **Tanpa dialog konfirmasi.** Anggaran bisa diubah lagi kapan saja lewat "Ubah" di D1 bulan berjalan, jadi dialog hanya menambah satu ketukan dan melanggar target satu ketukan produk.
+
+### 16.5 Keputusan desain dan alasannya
+
+1. **Dua komponen presentasi baru, nol token baru.** `BudgetReusePrompt` (dipakai B1 dan D1, satu perilaku) dan `LastMonthRecap` (D3). Semua warna dan bentuk berasal dari token dan pola yang sudah ada.
+2. **Kilas tanpa hijau dan tanpa latar.** Catatan bulan lalu tidak boleh terasa seperti rapor yang menghakimi. Hanya "lebih" yang diberi warna, karena itu memang informasi yang perlu diperhatikan saat menentukan angka baru (riset T34: habis libur, anggaran sering perlu disesuaikan).
+3. **Petunjuk kolom tidak hilang saat angka diubah.** Lebih sederhana untuk Dimas dan tidak berkedip. Kalimatnya tetap benar setelah diubah.
+4. **Kerangka saat menunggu bulan lalu di B1/D1**, bukan ajakan lama yang kemudian berubah. Mencegah salah ketuk karena tombol berganti di bawah jari.
+5. **Toast bulan berganti menyebut "belum disimpan".** Ini versi final usulan arsitektur K81 ("Bulan sudah berganti. Cek lagi anggaranmu."). Versi desain menambahkan akibatnya, supaya pengguna tidak mengira angkanya sudah tersimpan.
+6. **Teks netral "Ubah item" / "Item ini sudah tidak ada." resmi masuk 9.8** (catatan non-blok Joko). Sudah ada di kode, jadi ini hanya merapikan dokumen.
+
+### 16.6 Asumsi
+
+1. Target sentuh tetap **48 dp** (aturan 2.3), lebih besar dari 44 pt yang disebut produk.
+2. Petunjuk kolom tetap tampil walau angka diubah (16.5 no. 3). Produk tidak mengatur kapan petunjuk hilang.
+3. Kilas di D3 memakai nama bulan tanpa tahun ("Desember"), sama dengan contoh produk. Bulan lalu selalu tepat satu bulan sebelum judul layar, jadi tahunnya tidak membingungkan, termasuk di Januari.
+4. Setelah "Pakai lagi" berhasil, angka stabilo muncul langsung tanpa animasi hitung turun, karena sebelumnya tidak ada angka. Animasi hitung (2.3) tetap dipakai untuk perubahan karena transaksi.
+5. Saat menyimpan, "Atur sendiri" ikut nonaktif. Produk hanya mengatur tombol utama; ini mencegah D3 terbuka dengan data yang sebentar lagi berubah.
+6. Jatah Rp48.387 di wireframe = 1.500.000 / 31 hari dibulatkan ke bawah, hanya ilustrasi. Angka asli selalu dari server.
+
+### 16.7 Catatan untuk peran lain
+
+- **Dimas (Mobile):**
+  - `BudgetReusePrompt` di `presentation/wallet/budget-reuse-prompt.tsx` (K82): props `month` dan `offer` (`reuseOffer`), dipakai di `AllowanceSection` B1 dan bagian atas D1. Teks persis dari 9.9. Tombol utama `loading={isPending}`, "Atur sendiri" `disabled={isPending}`, error lain `InfoBar` tone `unpaid` di bawah tombol, `422` → toast 9.9 tanpa `PUT` kedua.
+  - Setelah sukses: pindahkan fokus aksesibilitas ke judul bagian jatah (`AccessibilityInfo.setAccessibilityFocus` pada ref judul) setelah data baru tergambar.
+  - Saat `usePreviousBudget` masih `isPending` (dan bulan ini `null`): `Skeleton` dua baris + satu balok tombol, bukan ajakan lama.
+  - D3: `LastMonthRecap` di atas `AmountField`; `helper` "↻ Diisi dari anggaran {Bulan}. Ubah kalau perlu." hanya jika `fromMonth` ada. Label aksesibel kolom sudah menyertakan helper (pola `FieldShell`). `422` → toast lalu `router.back()`.
+  - `LastMonthRecap`: satu `Txt` dengan `Txt` bersarang untuk nominal (`ink`) dan bagian kurung (`statusUnpaid` tebal + "!" untuk `over`); garis kiri `borderLeftWidth 2`, `borderStyle 'dashed'`, warna `line`, `paddingLeft` 12. `accessibilityLabel` satu kalimat (9.9).
+- **Gilang (QA), skenario UI:** skala huruf 200% dengan nominal Rp100.000.000 (label tombol dua baris, tidak terpotong); mode gelap (garis putus-putus kilas tetap terlihat, `line` gelap 3,7:1 di atas `surface`); pembaca layar setelah "Pakai lagi" (fokus ke "Sisa jajan hari ini", toast diumumkan); ketuk "Atur sendiri" saat menyimpan (tidak bisa); B1 saat bulan lalu lambat (kerangka, bukan ajakan lama yang berganti); D1 bulan lampau tanpa anggaran (tetap "Tidak ada anggaran di bulan ini." tanpa tombol).
+- **Bagus (Arsitek):** tidak ada celah kontrak. Semua teks bisa diisi dari `BudgetStatus` bulan lalu dan respons `setBudget`. Teks toast K81 sudah final di 9.9.
+- **Hendra (Keamanan):** tidak ada teks bebas atau data baru yang ditampilkan. Kilas hanya menampilkan angka milik pengguna sendiri.
+- **Rina (PM):** ada dua tambahan kecil di luar teks produk: hint aksesibel kedua tombol dan toast bulan berganti (9.9), serta "Atur sendiri" ikut nonaktif saat menyimpan (16.6 no. 5). Mohon dikoreksi kalau maksud produk berbeda.
