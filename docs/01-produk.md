@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 6 · 17 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; perubahan Versi 6 ada di bagian 16, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 7 · 22 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; perubahan Versi 7 ada di bagian 17, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -94,6 +94,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PTG-08 | Pesan tagih siap kirim ke yang belum bayar (lihat bagian 14) | PTG | Iterasi 2026-12-08 |
 | PRB-01 s.d. PRB-04 | Paket perbaikan "Pesan tagih aman" (lihat bagian 15) | PTG/AKN | Iterasi 2026-12-16 |
 | KLH-04 | Tandai ujian di daftar tugas (lihat bagian 16) | KLH/BRD | Iterasi 2026-12-17 |
+| DPT-07 | Lanjut anggaran bulan lalu (lihat bagian 17) | DPT/BRD | Iterasi 2026-12-22 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -949,3 +950,137 @@ Di luar lingkup iterasi ini: notifikasi/pengingat ujian (KLH-03), jenis selain d
 - Saringan Semua/Ujian bekerja di tab Belum dan Selesai, termasuk keadaan kosongnya.
 - Tujuh contoh uji KLH-04b lolos tes backend (domain + e2e).
 - Kontrak hanya bertambah (tidak ada field yang dihapus atau diganti tipe). Tes lama tetap hijau: backend 260 tes, serta mobile typecheck, lint, dan 184 tes (angka dari review akhir ulang 17 Des).
+
+---
+
+## 17. Iterasi 2026-12-22: Lanjut anggaran bulan lalu (DPT-07)
+
+> Ditulis Rina, Selasa 22 Desember 2026. Iterasi kecil keenam, setelah KLH-04 "Tandai ujian" lolos review akhir ulang Joko (22 Desember) dan build lokal.
+
+### 17.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| `docs/qa/2026-12-22-review.md` | LOLOS. **QA-K1 (sedang)**: saringan Ujian tidak kembali ke Semua saat K1 dibuka lagi dari Beranda. **QA-K2 (rendah)**: judul "Ubah tugas" berkedip untuk ujian saat memuat/404. **QA-K3 (rendah)**: Beranda bisa menampilkan "Sudah lewat" dari cache. Catatan: `listUpcoming` belum diuji ke PostgreSQL asli. |
+| Review akhir ulang Joko 22 Des | **QA-K1, QA-K2, dan QA-K3 sudah beres**, masing-masing ada tesnya (mobile 218 tes, backend 294 tes, semua hijau). Catatan non-blok: dua baris kosong di `study-screen.tsx:27-28`, alias `TEXT` di `task-form-screen.tsx:25`, teks netral "Ubah item"/"Item ini sudah tidak ada." belum masuk desain 9.8, baris kosong `study.dto.ts:8`, ikon LJK di pilihan jenis K3, dan smoke test Prisma ke PostgreSQL asli. |
+| `docs/security/audit-20261222.md` | LOLOS. Tidak ada temuan baru dari KLH-04. Masih terbuka, semuanya rendah/info: S3–S7, S9, N1, D1, D2 (sekarang 12 high di rantai tooling Expo `plist`, tidak ikut ke bundle aplikasi), R2–R4. |
+| Backlog 16.7 | Sisa paket kerapian, keputusan daftar karakter, paket pengerasan, KLH-03, DPT-05, DPT-06. |
+| Kode Dompet (dicek langsung) | Anggaran disimpan **per bulan**. `GET /v1/wallet/budgets/{month}` membalas `404 BUDGET_NOT_FOUND` untuk bulan tanpa anggaran, dan `PUT` hanya untuk bulan berjalan. Layar D3 (`budget-screen.tsx`) mengisi kolom dari anggaran **bulan ini saja**, jadi di bulan baru kolomnya kosong. `GET` untuk bulan lalu **sudah didukung** backend (dengan `today = null`). |
+
+Kesimpulan: **tidak ada bug yang masih terbuka di tingkat sedang ke atas.** Ketiga temuan QA iterasi lalu sudah beres. Sisanya nit kode, satu teks desain yang tidak pernah tampil, dan pengerasan rendah/info. Di sisi lain, **modul Dompet belum pernah disentuh sejak MVP** (iterasi sebelumnya: Patungan empat kali, Kuliah sekali), dan ada masalah nyata yang akan dirasakan **semua pengguna sekaligus dalam 10 hari**: tanggal 1 Januari 2027 anggaran Desember tidak terbawa, Beranda kembali menampilkan "Atur anggaran", dan jatah harian hilang sampai pengguna mengetik ulang angkanya.
+
+### 17.2 Riset tren singkat (22 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T32 | Saran awal bulan untuk anak kos konsisten: **tetapkan pembagian uang begitu kiriman masuk**, catat kebutuhan tetap (kos, makan, transport, pulsa) dulu, lalu bagi per minggu. Artinya momen mengatur anggaran ada di hari-hari pertama bulan, dan langkah itu harus cepat. | [Popbela](https://www.popbela.com/career/inspiration/cara-mengatur-keuangan-bulanan-anak-kos-n3v01-00-3hqh1-x76y8b), [Hipwee](https://www.hipwee.com/tips/cara-mengatur-uang-bulanan-mahasiswa/), [IDN Times](https://www.idntimes.com/life/inspiration/salsa-nurul/tips-mengelola-keuangan-mahasiswa-perantauan-belajar-budgeting-c1c2) |
+| T33 | Panduan resolusi keuangan 2027 menekankan **evaluasi kondisi bulan/tahun lalu sebelum menetapkan target**, lalu anggaran bulanan yang realistis. Survei Populix yang dikutip Kontan: 77% Gen Z dan milenial berniat menabung, tapi realisasinya tidak stabil. | [Pegadaian, Resolusi Keuangan 2027](https://pegadaian.co.id/artikel/edukasi/resolusi-keuangan-2027), [Kontan, Keuangan 2027](https://momsmoney.kontan.co.id/news/keuangan-tahun-2027-ingin-lebih-aman-coba-ubah-kebiasaan-ini-dari-sekarang), [Metro TV](https://www.metrotvnews.com/read/NxGCX5Rn-ini-tips-mengelola-keuangan-jelang-2027) |
+| T34 | Akhir tahun = **libur beruntun** (libur semester, Natal, tahun baru). Kontan mengingatkan rangkaian libur yang berdekatan mudah mendorong pengeluaran tak terencana, sehingga awal Januari sering dimulai dengan anggaran yang perlu disesuaikan. | [Kontan](https://insight.kontan.co.id/news/biar-enggak-boncos-meski-liburan-beruntun), [Bisnis.com](https://finansial.bisnis.com/read/20250714/55/1893007/tips-keuangan-anti-boncos-untuk-anak-kos) |
+| T35 | Aplikasi pencatat keuangan mengurangi input manual lewat **transaksi/isian berulang**. Itu menunjukkan bahwa mengetik ulang angka yang sama tiap bulan dianggap gesekan yang layak dihilangkan. Keluhan spesifik "anggaran harus diisi ulang" tidak ketemu di pencarian singkat ini. | [Jurnal Teknik Informatika Petra](https://publication.petra.ac.id/index.php/teknik-informatika/article/download/11439/10049), [accurate.id](https://accurate.id/ekonomi-keuangan/aplikasi-pengatur-keuangan/) |
+
+Catatan kejujuran data: semua temuan berupa artikel tips atau satu jurnal kampus, bukan survei baru. T35 hanya bukti tidak langsung. Argumen utama iterasi ini justru datang dari kode sendiri (17.1): reset tiap 1 Januari itu **pasti** terjadi ke semua pengguna yang sudah memakai anggaran. Riset di atas hanya menguatkan bahwa awal bulan adalah momen penting dan evaluasi bulan lalu itu berguna.
+
+### 17.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. Sisa paket kerapian (nit Joko, teks netral 9.8, `safeText` undangan grup lama, fokus P5, QA-03, urutan validasi `dueDate`, tipe `DueShare`, `slice`, smoke Prisma) | Hampir tidak terasa. Teks netral 9.8 bahkan tidak pernah tampil dari UI | Sedang, tersebar di banyak berkas dan peran | Kecil, tapi QA-03 butuh keputusan aturan | Backlog urutan 1 (17.7) |
+| B. **DPT-07 Lanjut anggaran bulan lalu** | Langsung terasa **1 Januari** oleh semua pengguna anggaran: satu ketukan dan jatah harian kembali, plus kilas bulan lalu untuk menyesuaikan angka (T32–T34) | **Kecil, hanya mobile + desain**: memakai endpoint yang sudah ada | **Nol**: tidak ada perubahan kontrak, backend, atau database | **Dipilih** |
+| C. Anggaran otomatis terbawa di backend (bulan baru tanpa anggaran langsung memakai angka bulan lalu) | Sama besarnya, tanpa ketukan | Sedang: aturan baru di backend, perubahan arti `404 BUDGET_NOT_FOUND` dan `HomeSummary.budget = null` | Perilaku kontrak berubah diam-diam; klien lama bisa salah paham | Tidak. Pengguna sebaiknya **sadar** sedang memakai angka lama, apalagi setelah libur (T34) |
+| D. KLH-03 Pengingat lokal | Sedang–besar | Sedang, butuh uji di HP sungguhan yang belum pernah dilakukan | Nol | Belum, tetap menunggu uji di HP |
+| E. DPT-06 Target tabungan | Sedang (T33) | Sedang: tabel, endpoint, layar baru | Endpoint baru | Belum, terlalu besar untuk iterasi kecil |
+| F. Paket pengerasan S3–S7, N1, D1 | Tidak terasa untuk pemakaian lokal | Sedang, di backend | Kecil (`429`) | Backlog |
+
+### 17.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu fitur: DPT-07 "Lanjut anggaran bulan lalu".**
+
+1. **Waktunya pas dan dampaknya pasti.** Sepuluh hari lagi bulan berganti. Semua pengguna yang memakai anggaran Desember akan melihat jatah harian hilang dari Beranda pada 1 Januari. Ini bukan dugaan, tapi perilaku kode sekarang (17.1). Jatah harian adalah jawaban untuk pertanyaan Nadia "hari ini masih boleh jajan berapa" (bagian 3), jadi hilangnya fitur ini di hari pertama bulan terasa sekali.
+2. **Menyeimbangkan produk.** Dompet adalah satu dari tiga alasan orang memakai KosKita, tapi belum pernah mendapat iterasi sejak MVP.
+3. **Nyambung, tanpa modul atau layar baru.** Fitur ini cuma memperbaiki alur DPT-03 yang sudah ada (form D3 dan ajakan di Beranda/Dompet). Sesuai prinsip "Fokus, bukan palugada" dan "Cepat dipakai" (bagian 4).
+4. **Paling aman untuk tim.** Tidak ada perubahan kontrak, backend, atau database. Mobile cukup memanggil `GET /v1/wallet/budgets/{bulan-lalu}` yang sudah ada dan `PUT` bulan berjalan yang sudah ada. Tidak ada teks bebas baru, jadi tidak membuka celah seperti R1.
+5. **Sengaja satu ketukan, bukan otomatis (opsi C).** Setelah libur beruntun (T34), angka bulan lalu belum tentu cocok. Pengguna diberi angka bulan lalu dan kilas pemakaiannya (T33), lalu memutuskan sendiri: pakai lagi atau ubah.
+6. **Kenapa bukan paket kerapian dulu:** QA, Hendra, dan Joko menyatakan semua sisa temuan non-blok. Tiga temuan QA iterasi lalu sudah beres. Sisa nit tetap di urutan pertama backlog (17.7).
+
+### 17.5 Daftar fitur iterasi
+
+| ID | Fitur | Modul | Pemilik utama |
+|---|---|---|---|
+| DPT-07a | Form anggaran (D3) terisi otomatis dari anggaran bulan lalu | DPT | desain, mobile |
+| DPT-07b | Kilas bulan lalu di form anggaran: terpakai berapa dari berapa | DPT | desain, mobile |
+| DPT-07c | Tombol satu ketukan "Pakai Rp… lagi" di ajakan anggaran Beranda dan Dompet | BRD, DPT | desain, mobile |
+
+Di luar lingkup iterasi ini: anggaran yang terbawa otomatis tanpa ketukan (opsi C), mengatur anggaran untuk bulan depan sebelum bulannya mulai, anggaran per kategori atau per minggu, notifikasi "bulan baru, atur anggaranmu", rekap tahunan, target tabungan (DPT-06), dan perubahan apa pun di Patungan atau Kuliah.
+
+Istilah: **bulan lalu** = satu bulan kalender WIB sebelum bulan berjalan (Januari 2027 → Desember 2026). Kalau bulan lalu tidak punya anggaran, fitur ini **tidak** mencari ke bulan-bulan sebelumnya. Perilakunya sama seperti sekarang (form kosong, ajakan biasa).
+
+#### DPT-07a · Form anggaran terisi dari bulan lalu
+
+**Sebagai** anak kos yang kirimannya kurang lebih sama tiap bulan (Nadia), **saya ingin** form anggaran bulan baru sudah terisi angka bulan lalu **agar** tidak perlu mengetik ulang.
+
+- Diberikan bulan berjalan **belum** punya anggaran dan bulan lalu **punya**, ketika saya membuka D3, maka kolom "Anggaran bulan ini" sudah terisi nominal bulan lalu, dan di bawahnya tampil teks petunjuk **"Diisi dari anggaran Desember. Ubah kalau perlu."** (nama bulan mengikuti bulan lalu).
+- Diberikan bulan berjalan **sudah** punya anggaran, maka D3 tetap terisi anggaran bulan ini seperti sekarang, dan teks petunjuk tidak tampil.
+- Diberikan keduanya tidak punya anggaran, maka kolom kosong seperti sekarang.
+- Angka isian bisa diubah bebas. Validasi tetap sama dengan DPT-03 (1–100.000.000). Tidak ada yang tersimpan sebelum saya menekan "Simpan anggaran".
+- Diberikan permintaan anggaran bulan lalu **gagal karena jaringan/server** (bukan 404), maka form tetap bisa dipakai dengan kolom kosong, tanpa layar error. Fitur ini hanya bantuan, jadi tidak boleh menghalangi pengguna mengatur anggaran.
+
+#### DPT-07b · Kilas bulan lalu di form anggaran
+
+**Sebagai** mahasiswa yang baru lewat libur akhir tahun, **saya ingin** melihat bulan lalu saya boros atau hemat **agar** bisa memutuskan angka bulan ini dengan realistis.
+
+- Diberikan bulan lalu punya anggaran, maka D3 menampilkan satu baris kilas (di bawah judul, di atas kolom), berdasarkan `BudgetStatus` bulan lalu dari server:
+  - `overBudgetAmount > 0`: **"Desember: keluar Rp1.620.000 dari anggaran Rp1.500.000 (lebih Rp120.000)"**, dengan nada peringatan yang sama seperti label "Anggaran terlampaui".
+  - selain itu: **"Desember: keluar Rp1.380.000 dari anggaran Rp1.500.000 (sisa Rp120.000)"**, dengan nada netral/positif.
+- Angka diambil apa adanya dari `totalExpense`, `amount`, `remainingBudget`, dan `overBudgetAmount` server. Mobile tidak menghitung sendiri.
+- Kilas tampil **baik** saat bulan berjalan sudah atau belum punya anggaran (berguna juga saat mengubah anggaran di tengah bulan).
+- Diberikan bulan lalu tidak punya anggaran atau permintaannya gagal, maka baris kilas disembunyikan.
+- Contoh uji wajib (WIB):
+  1. Sekarang 1 Jan 2027 00.05, Desember: anggaran 1.500.000, keluar 1.620.000, Januari belum ada → kolom terisi 1.500.000, petunjuk "Diisi dari anggaran Desember", kilas "(lebih Rp120.000)".
+  2. Sekarang 1 Jan 2027 00.05, Desember: anggaran 1.500.000, keluar 1.380.000 → kilas "(sisa Rp120.000)".
+  3. Sekarang 31 Des 2026 23.59 → "bulan lalu" adalah **November**, bukan Desember (batas bulan WIB, bukan jam UTC perangkat).
+  4. Sekarang 1 Jan 2027, Desember tidak ada anggaran, November ada → kolom kosong, tidak ada petunjuk dan kilas (tidak mencari ke November).
+  5. Sekarang 10 Jan 2027, Januari sudah 1.700.000 → kolom terisi 1.700.000, tanpa petunjuk, kilas Desember tetap tampil.
+  6. `GET` bulan lalu membalas 500/timeout → form normal dengan kolom kosong, tanpa kilas dan tanpa layar error.
+  7. Perpindahan tahun: bulan lalu dari `2027-01` adalah `2026-12`; dari `2027-03` adalah `2027-02`.
+
+#### DPT-07c · Tombol "Pakai lagi" di ajakan anggaran
+
+**Sebagai** pengguna yang membuka KosKita di pagi 1 Januari, **saya ingin** mengaktifkan lagi anggaran dengan satu ketukan dari Beranda **agar** jatah harian langsung muncul.
+
+- Ajakan anggaran yang sudah ada (Beranda B1 bagian anggaran dan Dompet saat `budget = null`) berubah **hanya jika bulan lalu punya anggaran**:
+  - Teks: **"Anggaran Januari belum diatur. Desember kamu pakai Rp1.500.000."**
+  - Tombol utama: **"Pakai Rp1.500.000 lagi"**. Satu ketukan langsung menyimpan anggaran bulan berjalan dengan nominal itu (`PUT` yang sudah ada), lalu menampilkan toast yang sama seperti D3 (*"Anggaran disimpan, jatah hari ini Rp…"*). Beranda dan Dompet langsung diperbarui.
+  - Tombol kedua: **"Atur sendiri"**, membuka D3 (yang sudah terisi sesuai DPT-07a).
+- Diberikan bulan lalu tidak punya anggaran (atau permintaannya gagal), maka ajakan tampil persis seperti sekarang ("Atur anggaran").
+- Tombol utama menampilkan status memuat dan tidak bisa diketuk dua kali selama permintaan berjalan.
+- **Pergantian bulan saat layar terbuka:** nominal dan nama bulan di tombol berasal dari bulan saat data dimuat. Diberikan bulan sudah berganti saat tombol diketuk (contoh: layar dibuka 31 Des 23.59, diketuk 1 Jan 00.01), maka aplikasi **tidak** boleh diam-diam menyimpan angka itu ke bulan yang tidak dimaksud. Aplikasi memuat ulang ringkasan dan menampilkan ajakan untuk bulan yang baru. Cara teknisnya diserahkan ke Dimas (misalnya mengirim bulan yang tampil di layar, lalu memperlakukan `422 MONTH_NOT_EDITABLE` sebagai "muat ulang").
+- Diberikan `PUT` gagal, maka tampil pesan error yang sama seperti di D3, dan ajakan tetap ada untuk dicoba lagi.
+- Tidak ada perubahan di Beranda selain bagian anggaran. Saat bulan berjalan sudah punya anggaran, Beranda tampil persis seperti sekarang.
+
+### 17.6 Catatan untuk peran lain (kontrak tidak berubah)
+
+- **Bagus (Arsitek, kontrak):** **tidak ada perubahan kontrak.** Semua yang dibutuhkan sudah ada: `GET /v1/wallet/budgets/{month}` untuk bulan lalu (balas `BudgetStatus` dengan `today = null`, atau `404 BUDGET_NOT_FOUND`) dan `PUT` bulan berjalan. Kalau mau, deskripsi `404` boleh ditambah kalimat "Mobile juga memakainya untuk membaca anggaran bulan lalu (DPT-07)". Ini hanya teks dan tidak menaikkan versi.
+- **Fitri (Database):** tidak ada perubahan skema atau migrasi.
+- **Eko (Backend):** tidak ada perubahan kode. Opsional: satu tes e2e yang memastikan `GET` anggaran untuk bulan lalu membalas 200 dengan `today = null`, termasuk perpindahan tahun (Desember dibaca saat jam tiruan menunjukkan Januari). Kalau tes ini sudah ada, cukup sebutkan di laporan.
+- **Citra (Desain):** teks petunjuk di bawah kolom D3, baris kilas bulan lalu (dua nada: lebih/sisa), dan ajakan dengan dua tombol di Beranda dan Dompet. Ukuran sentuh minimal 44 pt. Sekalian, tambahkan teks netral K3 "Ubah item" / "Item ini sudah tidak ada." ke desain 9.8 (catatan non-blok Joko). Itu cuma teks dan tidak menambah kerja Dimas.
+- **Dimas (Mobile):** helper murni `previousMonth(month)` di `domain/` (perpindahan tahun, tanpa import framework). Query anggaran bulan lalu dengan query key sendiri (`wallet.budget(bulanLalu)`), dan 404 dibaca sebagai `null` lewat repository yang sudah ada. Isian awal D3, baris kilas, dan ajakan dua tombol di Beranda dan Dompet. Penanganan pergantian bulan saat tombol diketuk, dan kegagalan `GET` bulan lalu yang tidak boleh memblokir form. Pakai jam WIB yang sama dengan `currentMonth()`. Jangan menghitung angka kilas sendiri. Tes wajib memakai tujuh contoh DPT-07b ditambah kasus tombol "Pakai lagi" (sukses, gagal, dan bulan berganti).
+- **Gilang (QA):** kasus tepi: tengah malam pergantian bulan dan tahun WIB, jam HP yang bukan WIB, bulan lalu tanpa anggaran, `GET` bulan lalu gagal, ketuk dua kali tombol "Pakai lagi", mengubah angka isian sebelum simpan, dan Beranda/Dompet setelah "Pakai lagi" (jatah harian langsung muncul tanpa tarik untuk muat ulang).
+- **Hendra (Keamanan):** tidak ada endpoint, field, atau teks bebas baru. Cukup pastikan anggaran bulan lalu tetap hanya terbaca oleh pemiliknya (isolasi `userId` di `GET` yang sudah ada).
+- **Indah (DevOps):** tidak ada skrip atau migrasi baru.
+
+### 17.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Sisa paket kerapian:** nit Joko (baris kosong `study-screen.tsx:27-28` dan `study.dto.ts:8`, alias `TEXT` di `task-form-screen.tsx:25`, ikon LJK di K3), pesan undangan grup lewat `safeText` untuk nama grup lama, fokus ulang kolom Judul di P5, QA-03 (definisi 60 karakter judul; keputusan Bagus), urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice` berlebih, dan smoke test Prisma ke PostgreSQL asli (`listUpcoming`, migrasi Rp0, kolom `kind`).
+2. **Keputusan kontrak (Bagus/Hendra):** daftar karakter terlarang (U+061C, U+200B, U+2060, U+FEFF).
+3. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama, D2 ikuti patch SDK Expo stabil berikutnya (jangan `npm audit fix --force`).
+4. KLH-03 Pengingat lokal untuk deadline, tenggat, dan ujian, setelah aplikasi teruji di HP sungguhan.
+5. DPT-06 Target tabungan (bisa memakai kilas bulan lalu dari DPT-07b sebagai titik awal).
+6. DPT-05 Tagihan rutin otomatis.
+
+### 17.8 Selesai jika
+
+- Pada bulan tanpa anggaran, D3 terisi angka bulan lalu beserta petunjuknya. Ajakan di Beranda dan Dompet punya tombol "Pakai Rp… lagi" yang menyimpan dalam satu ketukan, dan jatah harian langsung muncul.
+- Kilas bulan lalu tampil dengan nada yang benar (lebih/sisa), dan tersembunyi kalau bulan lalu tanpa anggaran.
+- Tujuh contoh uji DPT-07b dan kasus tombol "Pakai lagi" (sukses, gagal, bulan berganti) lolos tes mobile.
+- Kegagalan membaca anggaran bulan lalu tidak pernah memblokir pengguna mengatur anggaran.
+- **Kontrak, skema database, dan kode backend tidak berubah.** Tes lama tetap hijau: backend 294 tes, serta mobile typecheck, lint, dan 218 tes (angka dari review akhir ulang 22 Des).
