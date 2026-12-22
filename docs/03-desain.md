@@ -1,9 +1,23 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 5 · 16 Desember 2026 (iterasi PRB "Pesan tagih aman")
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–15 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–13 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.3.0, kompatibel)
+> Pemilik dokumen: Citra (Designer) · Versi 6 · 17 Desember 2026 (iterasi KLH-04 "Tandai ujian")
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–16 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–14 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.4.0, kompatibel)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, dan paket perbaikan PRB: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Satu pengecualian sejak v3: **saran** judul dan tenggat di form salinan (PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, dan KLH-04: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 6** (ringkas; detail di bagian 15). Tidak ada layar atau rute baru.
+
+| Bagian | Perubahan | Fitur |
+|---|---|---|
+| 2.1 Warna | Dua token baru `exam` / `examSoft` ("grafit pensil 2B") khusus lencana Ujian | KLH-04b |
+| 3.8 (di 15.1) | Alur baru: catat ujian, lihat di pekan UAS, centang setelah ikut | KLH-04a/b/c |
+| 4 Daftar layar | K1 mendapat saringan Semua/Ujian; K3 mendapat pilihan jenis dan param `kind=ujian` | KLH-04 |
+| B1, K1 | Lencana "Ujian"; ujian lewat tampil netral "Sudah lewat, centang kalau sudah ikut" (K1), tidak tampil di B1 | KLH-04b |
+| K1 | Saringan Semua/Ujian, keadaan kosong saringan, Fab "+ Ujian" | KLH-04c |
+| K3 | Pilihan jenis Tugas/Ujian, label "Waktu ujian", teks bantu lewat disembunyikan untuk ujian | KLH-04a |
+| 7 Komponen | `KindBadge` baru; `TaskDeadlineBadge` + teks lewat ujian | KLH-04b |
+| 8 Aksesibilitas | Butir 15 | KLH-04 |
+| 9 Teks | 9.8 teks KLH-04 | KLH-04 |
 
 **Yang berubah di versi 5** (ringkas; detail di bagian 14). Tidak ada layar, rute, token, atau komponen baru.
 
@@ -95,6 +109,8 @@ Semua pasangan teks/latar di bawah sudah diukur dengan rumus kontras WCAG 2.2. T
 | `statusPaidSoft` | `#DCEFE3` | | Latar lencana lunas | |
 | `statusPendingSoft` | `#F6EAD2` | | Latar lencana menunggu | |
 | `statusUnpaidSoft` | `#F7DEDA` | | Latar lencana belum bayar/error | |
+| `exam` (v6) | `#3D4250` | Grafit pensil 2B | Teks dan ikon lencana "Ujian" saja | 7,96 (examSoft) · 10,0 (surface) |
+| `examSoft` (v6) | `#E3E5EA` | Kertas LJK | Latar lencana "Ujian" saja | |
 
 **Mode gelap** (ikut setelan sistem lewat `useColorScheme`)
 
@@ -111,6 +127,8 @@ Semua pasangan teks/latar di bawah sudah diukur dengan rumus kontras WCAG 2.2. T
 | `statusPaid` | `#6FCB95` | 7,7 (surface) |
 | `statusPending` | `#E9B65A` | 8,1 (surface) |
 | `statusUnpaid` | `#FF8A7A` | 6,6 (surface) |
+| `exam` (v6) | `#D4D8E0` | 8,42 (examSoft) · 10,6 (surface) |
+| `examSoft` (v6) | `#2B3650` | |
 
 Aturan warna:
 - Status **tidak pernah hanya warna**: selalu ada teks lencana ("Belum bayar", "Nunggu konfirmasi", "Lunas") dan ikon bentuk berbeda (lingkaran kosong, jam, centang).
@@ -352,9 +370,9 @@ Aturan yang dipegang:
 | P4 | Detail grup | `grup/[id]` | PTG-01, PTG-04, PTG-06b | `getGroup`, `getGroupBalances`, `listGroupBills`, `leaveGroup` |
 | P5 | Buat tagihan (biasa / salinan) | `grup/[id]/tagihan-baru`, salinan: `grup/[id]/tagihan-baru?dariTagihan=<billId>` | PTG-02, PTG-06a, PTG-07b/c | `getGroup`, `createBill`; salinan + `getBill` |
 | P6 | Detail tagihan | `tagihan/[id]` | PTG-02, PTG-03, PTG-06b, PTG-07a, PTG-08a/b | `getBill`, `markSharePaid`, `confirmShare`, `rejectShare`, `deleteBill`; v4 + `getGroup` (nama grup untuk pesan, opsional) |
-| K1 | Kuliah (Jadwal / Tugas) | `(tabs)/kuliah` | KLH-01, KLH-02 | `listSchedules`, `listTasks`, `updateTask` (centang) |
+| K1 | Kuliah (Jadwal / Tugas) | `(tabs)/kuliah` | KLH-01, KLH-02, KLH-04b/c | `listSchedules`, `listTasks` (v6: `kind` opsional), `updateTask` (centang) |
 | K2 | Form jadwal (tambah/ubah) | `jadwal/baru`, `jadwal/[id]` | KLH-01 | `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule` |
-| K3 | Form tugas (tambah/ubah) | `tugas/baru`, `tugas/[id]` | KLH-02 | `listSchedules`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
+| K3 | Form tugas/ujian (tambah/ubah) | `tugas/baru`, `tugas/baru?kind=ujian` (v6), `tugas/[id]` | KLH-02, KLH-04a | `listSchedules`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
 Total 17 layar. Rute di atas saran; nama file final milik Dimas. Iterasi PTG-06 **tidak menambah layar dan rute**; hanya mengubah isi B1, P4, P5, P6. Iterasi PTG-07 juga **tidak menambah layar dan rute**: P5 mendapat mode salinan lewat param query (arsitektur K29), P6 mendapat satu tombol. Iterasi PTG-08 juga **tidak menambah layar dan rute**: P6 mendapat satu baris ringkas + tombol di atas daftar peserta dan tombol kecil per baris; menu bagikan adalah layar sistem HP, bukan layar KosKita.
 
@@ -511,7 +529,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 | Patungan jatuh tempo (v2) | `dueShares` (maks 3, urutan dari server, tidak diurut ulang). Baris: `billTitle` (bodyStrong, 1 baris dipotong), `amount` rata kanan tabular, `groupName` (label, inkMuted), `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`, chevron ›. Ketuk baris = P6 `tagihan/[billId]`. | Array kosong: **seluruh bagian disembunyikan** beserta garis pemisahnya (bukan ajakan, PTG-06c). |
 | Patungan | `split.totalIOwe`, `split.totalOwedToMe` (dua angka terpisah, tidak dinettokan) | `hasGroups = false`: "Patungan wifi atau galon? Buat grup kos atau gabung pakai kode." [Buka Patungan]. Kalau ada grup dan keduanya 0: "Semua patungan beres" dengan ikon centang hijau. |
 | Kelas hari ini | `classesToday` (jam, `courseName`, `room`) | "Tidak ada kelas hari ini." Jika jadwal sama sekali belum diisi tidak bisa dibedakan dari Beranda, jadi teksnya netral + tautan "Atur jadwal". |
-| Tugas terdekat | `upcomingTasks` (maks 3), lencana dari `deadlineLabel` | "Belum ada tugas yang menunggu." + tautan "Tambah tugas" |
+| Tugas terdekat | `upcomingTasks` (maks 3), lencana dari `deadlineLabel`. v6: item `kind = ujian` diberi `KindBadge` "Ujian" sebelum lencana tenggat; ujian yang sudah lewat tidak pernah ada di data ini (server membuangnya), jadi B1 tidak butuh teks "Sudah lewat" (lihat 15.3) | "Belum ada tugas yang menunggu." + tautan "Tambah tugas" |
 
 - **Memuat**: kerangka empat bagian. Kerangka tidak menyiapkan tempat untuk bagian jatuh tempo (belum tahu ada atau tidak); saat data tiba seluruh kerangka diganti sekaligus, jadi tidak ada lompatan tata letak sebagian. **Error**: panel coba lagi menggantikan seluruh isi, tombol + Pengeluaran tetap ada. **Data lama dari cache + muat ulang**: bagian jatuh tempo ikut data lama sampai respons baru tiba.
 - **Patungan jatuh tempo, detail perilaku (v2)**:
@@ -1137,6 +1155,7 @@ Segmen Tugas
 - Tugas: `listTasks?status=belum|selesai` berhalaman. Kotak centang 48 dp di kiri, ketuk sekali = `updateTask { status: 'selesai' }` dengan pembaruan optimistis (baris memudar dan keluar 220 ms; jika gagal, kembali + toast "Gagal menandai tugas, coba lagi"). Di segmen Selesai, ketuk centang = kembalikan ke `belum`.
 - Lencana deadline: `overdue` → "Terlambat" merah; `due_soon` → "Hari ini" atau "Besok" (dipilih dari tanggal WIB `deadline` dibanding `HomeSummary.date`/tanggal WIB perangkat); `null` → hanya tanggal-jam.
 - Kosong: Jadwal hari itu "Tidak ada kelas di hari Sabtu." Jadwal seminggu kosong "Masukkan jadwal kuliahmu sekali, nanti kelas hari ini muncul di Beranda." [+ Jadwal]. Tugas belum "Tidak ada tugas yang menunggu. Mantap." Tugas selesai "Tugas yang kamu centang muncul di sini."
+- **v6 (KLH-04):** saringan Semua/Ujian di bawah Belum/Selesai, lencana "Ujian", teks netral untuk ujian yang sudah lewat, keadaan kosong saringan, dan Fab "+ Ujian". Wireframe dan aturannya di 15.2.
 
 ### K2 · Form jadwal
 
@@ -1182,6 +1201,7 @@ Segmen Tugas
 - Picker mata kuliah: opsi "Tanpa mata kuliah" paling atas (kirim `scheduleId: null`). Satu mata kuliah bisa punya beberapa jadwal; tampilkan "Statistika · Sen 08:00" supaya jelas jadwal mana yang ditautkan.
 - `422 SCHEDULE_NOT_FOUND`: "Jadwal yang dipilih sudah dihapus. Pilih lagi." dan daftar dimuat ulang.
 - Deadline dikirim sebagai UTC (`Z`) dari pilihan tanggal-jam WIB.
+- **v6 (KLH-04a):** pilihan jenis Tugas/Ujian di atas form, label dan teks ikut jenis. Wireframe dan aturannya di 15.4.
 
 ## 7. Komponen
 
@@ -1212,6 +1232,8 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `InviteCode` | Kode 6 huruf berjarak, salin & bagikan | P2, P4 |
 | `CodeInput` | 6 kotak, huruf besar otomatis | P3 |
 | `TaskCheckbox` | 48 dp, animasi centang, optimistis | K1 |
+| `KindBadge` (v6) | Lencana jenis item Kuliah. Hanya untuk `kind = ujian`: ikon ⬬ (bulatan LJK diarsir) + "Ujian", `caption`, teks `exam`, latar `examSoft`, `r-pill`, tanpa garis tepi. `null` untuk `tugas`. `importantForAccessibility="no"` (jenis dibacakan lewat label baris) | B1, K1 |
+| `TaskDeadlineBadge` (v6) | Yang sudah ada di `presentation/study/task-badge.tsx`; ditambah: jika `isPastExam` benar, render teks netral "Sudah lewat, centang kalau sudah ikut" (`label`, `inkMuted`, tanpa latar, tanpa ikon) | K1 |
 | `EmptyState` | Kalimat + satu tombol | Semua daftar |
 | `ErrorPanel` | Pesan + Coba lagi; varian bilah tipis | Semua |
 | `Skeleton` | Balok dan baris, menghormati reduce motion | Semua |
@@ -1235,6 +1257,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 12. **Buat lagi (v3)**: tombol punya label berisi judul tagihan dan hint akibatnya. Di form salinan, fokus pembaca layar mulai di `CopyRibbon`, keyboard tidak terbuka otomatis, dan setiap isian yang diubah aplikasi (judul, pembayar, tenggat) punya teks bantu yang terlihat dan ikut dibacakan sebagai bagian label field (WCAG 3.3.2), jadi perubahan tidak terjadi diam-diam. Catatan peserta keluar berupa teks biasa, bukan warna saja.
 13. **Ingatkan (v4)**: tombol 08a menyebut jumlah orang di labelnya, tombol 08b menyebut nama dan nominal, jadi tombol "Ingatkan" yang berulang di beberapa baris tetap bisa dibedakan saat dibaca berurutan (WCAG 2.4.6, 2.5.3: label yang terlihat "Ingatkan" ada di awal label aksesibel). Hint menjelaskan bahwa aplikasi lain akan terbuka dan tidak ada yang terkirim otomatis (WCAG 3.2.2, tidak ada perubahan konteks tanpa diberi tahu). Target sentuh 48 dp, jarak ke tombol sebelahnya 8 dp.
 14. **Pesan tagih aman (v5)**: (a) Error PRB-02 memakai pola error validasi bagian 5: teks di bawah kolom dengan ikon !, garis `statusUnpaid`, fokus pindah ke kolom, isi kolom **tidak** dihapus otomatis (pengguna yang memutuskan), dan pesan ikut dibacakan lewat `accessibilityHint` field yang sudah ada. Pesannya menyebut apa yang salah dan secara tersirat cara memperbaikinya (buang baris baru), sesuai WCAG 3.3.1 dan 3.3.3. (b) Isian lama yang dirapikan aplikasi (A3, P5 salinan) selalu disertai helper yang terlihat, jadi tidak ada perubahan diam-diam (WCAG 3.3.2, sama dengan prinsip v3). (c) Tombol Ingatkan yang nonaktif sementara tetap di urutan fokus dan diumumkan nonaktif; kontras teks tombol nonaktif dikecualikan WCAG 1.4.3 (komponen tidak aktif), tetapi `opacity 0.55` tetap menjaga label terbaca. Tidak ada pengumuman tambahan saat tombol aktif lagi, karena toast/aksi yang memicunya sudah diumumkan.
+15. **Tandai ujian (v6)**: (a) Jenis tidak pernah hanya warna: lencana berisi kata "Ujian" dan ikon bentuk lain (⬬ terisi) dari ikon tenggat (▭ ◔ !). (b) Label baris dibuka dengan jenis ("Ujian, UAS Kalkulus, …"), memakai kata "waktu ujian" alih-alih "deadline", dan ujian lewat dibacakan "sudah lewat, centang kalau sudah ikut" (9.8). (c) Pilihan jenis di K3 dan saringan di K1 berupa `radiogroup` dua opsi, masing-masing minimal 48 dp tinggi dan setengah lebar layar; pilihan terpilih ditandai centang ✓ + garis tebal, bukan warna saja. (d) Saat jenis diganti, label kolom waktu dan judul layar berubah tanpa memindahkan fokus; pembaca layar mengumumkan "Jenis: ujian" lewat `accessibilityState.checked`, cukup tanpa pengumuman tambahan (WCAG 3.2.2: perubahan hanya label, bukan konteks). (e) Ganti saringan mengumumkan saringan yang aktif lewat live region (tanpa angka, karena daftar berhalaman dan jumlah total tidak ada di kontrak): "Menampilkan ujian saja" / "Menampilkan semua".
 
 ## 9. Teks antarmuka
 
@@ -1400,6 +1423,39 @@ Transfer ke Raka ya, lalu ketuk "Aku sudah transfer" di KosKita. Makasih!
 Baris palsu tidak hilang, tetapi terjepit di antara "- " dan ": Rp…", jadi terbaca sebagai nama yang aneh, bukan instruksi transfer resmi. Desain sengaja **tidak** menyembunyikannya: penerima justru perlu melihat ada yang janggal di nama itu.
 
 - Kata tetap: **baris baru** dan **karakter tersembunyi** (bukan "karakter kontrol", "Unicode", atau "enter"). Pengguna tidak tahu istilah teknis; "tersembunyi" menjelaskan kenapa kolom bisa kelihatan normal padahal ditolak.
+
+### 9.8 Teks tandai ujian (v6, KLH-04)
+
+| Tempat | Tugas (`kind = tugas`) | Ujian (`kind = ujian`) |
+|---|---|---|
+| Pilihan jenis K3 (label grup) | Jenis | Jenis |
+| Opsi | Tugas | Ujian |
+| Judul layar K3 baru / ubah | Tugas baru / Ubah tugas | Ujian baru / Ubah ujian |
+| Label kolom waktu | Deadline | Waktu ujian |
+| Placeholder judul | Kuis Statistika | UAS Kalkulus |
+| Placeholder catatan | Bab 3–4 | Ruang, nomor kursi, bahan yang dibawa |
+| Teks bantu waktu lampau | Deadline sudah lewat, tugas akan berlabel Terlambat. | (tidak ada) |
+| Tombol simpan | Simpan tugas | Simpan ujian |
+| Tombol hapus | Hapus tugas | Hapus ujian |
+| Dialog hapus | Hapus tugas {judul}? | Hapus ujian {judul}? |
+| Toast simpan / hapus | Tugas disimpan / Tugas dihapus | Ujian disimpan / Ujian dihapus |
+| Lencana jenis | (tidak ada) | Ujian |
+| Ujian `belum`, waktu sudah lewat (K1) | (tidak berlaku, tugas tetap "Terlambat") | Sudah lewat, centang kalau sudah ikut |
+| Label pembaca layar baris | {judul}, {matkul}, deadline …, belum selesai (lama) | Ujian, {judul}, {matkul}, waktu ujian besok jam 08:00, belum selesai · lewat: Ujian, {judul}, sudah lewat, centang kalau sudah ikut |
+| Hint kotak centang | Tandai selesai | Tandai sudah ikut ujian |
+
+**Saringan K1:**
+
+| Tempat | Teks |
+|---|---|
+| Label grup saringan | Tampilkan |
+| Opsi | Semua · Ujian |
+| Pengumuman ganti saringan | Menampilkan semua / Menampilkan ujian saja |
+| Kosong, Ujian + Belum | Belum ada ujian yang dicatat. [+ Tambah ujian] |
+| Kosong, Ujian + Selesai | Ujian yang sudah kamu centang muncul di sini. |
+| Fab saat saringan Ujian | + Ujian |
+
+- Kata tetap: **Ujian** (bukan "UAS", "Exam", atau "Tes"), karena dipakai juga untuk UTS dan kuis besar; "UAS" cukup muncul di judul yang diketik pengguna. **Sudah lewat** (bukan "Terlambat" atau "Lewat tempo"), karena ujian tidak bisa "telat dikumpulkan"; tiga kata waktu tetap terpisah per modul: Terlambat (tugas), Lewat tempo/Telat (patungan), Sudah lewat (ujian).
 
 ## 10. Asumsi dan catatan untuk peran lain
 
@@ -1605,3 +1661,198 @@ Normal                               Error (Zod di HP atau 400 dari server)
 - **Hendra (Keamanan):** desain sengaja tidak menyembunyikan teks janggal di pesan (14.3 no. 5), jadi penerima tetap bisa melihat upaya sisipan. Perapian data lama di A3/P5 hanya terjadi di form HP; data di server baru bersih setelah pengguna menyimpan.
 - **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak. Usulan kecil untuk 02-arsitektur 13.4: sebut bahwa `prefillFromBill` memakai `safeText` untuk judul (desain 14.5), supaya Joko bisa mengeceknya saat review.
 - **Rina (PM):** sudah dicek 16 Des: contoh pesan di 01-produk dan 02-arsitektur sudah memakai "Aku sudah transfer", sama dengan 9.6. Catatan non-blok 8 Des no. 4 selesai dari sisi desain.
+
+## 15. Iterasi 2026-12-17: Tandai ujian (KLH-04)
+
+Ringkasan letak perubahan desain untuk KLH-04a/b/c dari [`01-produk.md`](01-produk.md) bagian 16 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 14. Kontrak naik ke 1.4.0, hanya penambahan. Tidak ada layar atau rute baru.
+
+| Fitur | Layar | Bagian dokumen ini | Sumber data |
+|---|---|---|---|
+| KLH-04a Pilih jenis | K3 | 15.4, 9.8 | `TaskInput.kind`, `TaskPatch.kind`, param rute `kind=ujian` (K71) |
+| KLH-04b Lencana dan waktu ujian | K1, B1 | 2.1 (`exam`), 15.2, 15.3, 15.5, 7 `KindBadge` | `StudyTask.kind`, `deadlineLabel` dari server, `isPastExam` (K68) |
+| KLH-04c Saringan Semua/Ujian | K1 | 15.2, 9.8 | `listTasks?kind=ujian` (K63, K70), query key K69 |
+
+Contoh di bagian ini memakai "sekarang" = **Kamis 17 Des 2026 pukul 10.00 WIB**, sama dengan contoh uji arsitektur 14.6.
+
+### 15.1 Alur pekan UAS
+
+```mermaid
+flowchart TD
+  K1["K1 Kuliah · segmen Tugas"] -->|"Fab '+ Tugas'"| F1["K3 jenis Tugas (bawaan)"]
+  K1 -->|"saringan Ujian aktif: Fab '+ Ujian'<br/>atau kosong: '+ Tambah ujian'"| F2["K3 jenis Ujian sudah terpilih<br/>tugas/baru?kind=ujian"]
+  F1 -->|"ketuk opsi Ujian"| F2
+  F2 -->|"Simpan ujian (createTask kind=ujian)"| L["Kembali ke K1<br/>toast 'Ujian disimpan'"]
+  L --> W{"Waktu ujian vs sekarang<br/>(deadlineLabel dari server)"}
+  W -->|"lebih dari 24 jam lagi · null"| A["Lencana Ujian + tanggal-jam<br/>ikut di Beranda kalau termasuk 3 terdekat"]
+  W -->|"24 jam ke depan · due_soon"| B["Lencana Ujian + Hari ini / Besok"]
+  W -->|"sudah lewat, masih belum"| C["K1: lencana Ujian + teks abu<br/>'Sudah lewat, centang kalau sudah ikut'<br/>Beranda: hilang"]
+  A -.->|"waktu berjalan"| B
+  B -.->|"waktu berjalan"| C
+  C -->|"ketuk kotak centang"| S["Tab Selesai<br/>(tanpa label waktu)"]
+  B -->|"ikut ujian, lalu centang"| S
+```
+
+Aturan yang dipegang:
+1. **Mobile tidak menghitung label tenggat.** Warna dan kata "Hari ini/Besok/Terlambat" tetap dari `deadlineLabel`. Satu-satunya hitungan di HP adalah `isPastExam` untuk teks netral, dan itu bukan lencana.
+2. **Ujian tidak pernah merah.** Item `ujian` tidak pernah mendapat warna bata, tanda margin, atau kata "Terlambat", apa pun waktunya. Kalau tugas terlambat diubah jadi ujian, label merah hilang setelah simpan (contoh arsitektur 14.6 no. 9).
+3. **Satu daftar, satu urutan.** Ujian dan tugas bercampur menurut waktu. Di saringan Semua tidak ada bagian "Ujian" terpisah.
+
+### 15.2 K1 · Segmen Tugas dengan ujian dan saringan
+
+```
+Saringan Semua (bawaan)                Saringan Ujian
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│  Kuliah                        │     │  Kuliah                        │
+│  ( Jadwal )( Tugas )           │     │  ( Jadwal )( Tugas )           │
+│  ( Belum )( Selesai )          │     │  ( Belum )( Selesai )          │
+│  Tampilkan                     │     │  Tampilkan                     │  ← label, inkMuted
+│  [✓ Semua    ][   Ujian      ] │     │  [   Semua   ][✓ Ujian       ] │  ← radiogroup, 48 dp
+│                                │     │                                │
+│  ☐ UAS Pancasila  (⬬ Ujian)    │     │  ☐ UAS Pancasila  (⬬ Ujian)    │
+│    Pancasila · 16 Des 13:00    │     │    Pancasila · 16 Des 13:00    │
+│    Sudah lewat, centang kalau  │     │    Sudah lewat, centang kalau  │  ← isPastExam: label 14,
+│    sudah ikut                  │     │    sudah ikut                  │    inkMuted, bukan lencana
+│  ☐ Laporan praktikum           │     │  ☐ UAS Kalkulus   (⬬ Ujian)    │
+│    Kimia Dasar · 16 Des 23:59  │     │    Kalkulus · 18 Des 08:00     │
+│    [! Terlambat]               │     │    [◔ Besok]                   │  ← due_soon dari server
+│  ☐ UAS Kalkulus   (⬬ Ujian)    │     │  ☐ UAS Statistika (⬬ Ujian)    │
+│    Kalkulus · 18 Des 08:00     │     │    Statistika · 21 Des 08:00   │  ← null: tanggal saja
+│    [◔ Besok]                   │     │                                │
+│  ☐ UAS Statistika (⬬ Ujian)    │     │                                │
+│    Statistika · 21 Des 08:00   │     │                                │
+│                    [ + Tugas ] │     │                    [ + Ujian ] │  ← Fab ikut saringan
+└────────────────────────────────┘     └────────────────────────────────┘
+
+Kosong, Ujian + Belum                  Kosong, Ujian + Selesai
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│  ( Belum )( Selesai )          │     │  ( Belum )( Selesai )          │
+│  [   Semua   ][✓ Ujian       ] │     │  [   Semua   ][✓ Ujian       ] │
+│                                │     │                                │
+│  Belum ada ujian yang dicatat. │     │  Ujian yang sudah kamu centang │
+│  [      + Tambah ujian      ]  │     │  muncul di sini.               │
+│                                │     │                                │
+└────────────────────────────────┘     └────────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- **Lencana jenis** (`KindBadge`) ada tepat setelah judul, di baris yang sama (flex-wrap). Kalau judulnya panjang atau huruf diperbesar, lencana turun ke baris berikut tanpa memotong judul. Item `tugas` tidak diberi lencana, jadi daftar pengguna lama tampil persis seperti v5.
+- **Baris lencana waktu** tetap di baris ketiga seperti sekarang. Untuk ujian yang `isPastExam`, posisi itu diisi teks netral (bukan lencana). Untuk ujian lain, `TaskDeadlineBadge` tampil seperti biasa (termasuk "Segera").
+- **Saringan** satu baris di bawah Belum/Selesai, berlaku di kedua tab. Mengganti saringan berarti memakai query `['study','tasks', status, kind ?? 'all']`. Data saringan lain tetap di cache, jadi bolak-balik terasa instan.
+- **Fab** berganti jadi "+ Ujian" saat saringan Ujian aktif dan membuka `tugas/baru?kind=ujian`. Alasannya, orang yang sedang melihat daftar ujian hampir pasti mau menambah ujian.
+- **Centang ujian** sama persis dengan tugas: satu ketukan, optimistis, baris memudar 220 ms.
+- Pilihan saringan diingat selama tab Kuliah hidup (state layar), tidak disimpan ke perangkat. Setelah aplikasi ditutup, saringan kembali ke Semua.
+
+**State:**
+
+| State | Tampilan |
+|---|---|
+| Memuat pertama / ganti saringan tanpa cache | Kerangka 3 baris di bawah saringan; segmen dan saringan tetap bisa diketuk |
+| Muat halaman berikutnya | "Memuat…" kecil di bawah daftar seperti sekarang; kursor dari saringan yang aktif |
+| Kosong, Semua | Teks lama ("Tidak ada tugas yang menunggu. Mantap." / "Tugas yang kamu centang muncul di sini.") |
+| Kosong, Ujian + Belum | "Belum ada ujian yang dicatat." + tombol primary "+ Tambah ujian" (ke `tugas/baru?kind=ujian`) |
+| Kosong, Ujian + Selesai | "Ujian yang sudah kamu centang muncul di sini." tanpa tombol (sejalan dengan kosong Selesai yang lama) |
+| Error jaringan | `ErrorPanel` di tempat daftar; segmen dan saringan tetap tampil supaya pengguna bisa pindah tanpa menunggu |
+| `400 VALIDATION_FAILED` (`kind` tidak dikenal) | Tidak mungkin terjadi dari UI (hanya `ujian` atau tidak dikirim, K70). Kalau tetap terjadi, tampil sebagai error umum |
+| Item diubah jenisnya saat saringan Ujian aktif | Setelah simpan, invalidasi prefix `['study','tasks']` (K69); item hilang dari daftar Ujian tanpa animasi khusus |
+
+### 15.3 B1 · Tugas terdekat dengan ujian
+
+```
+│  ────────────────────────────────── │
+│  Tugas terdekat                     │
+│  ○ Laporan praktikum  [! Terlambat] │  ← tugas terlambat tetap paling atas
+│  ○ UAS Kalkulus (⬬ Ujian) [◔ Besok] │  ← KindBadge lalu lencana tenggat
+│  ○ UAS Statistika (⬬ Ujian)  21 Des │
+│                         Semua tugas │
+```
+
+- Isinya dari `upcomingTasks` apa adanya (maksimal 3, urutan dari server). UAS Pancasila yang sudah lewat **tidak ada** karena server membuangnya (K61, K62), jadi Beranda tidak butuh teks "Sudah lewat".
+- Judul bagian tetap "Tugas terdekat", supaya pengguna yang tidak memakai ujian tidak melihat perubahan teks. Lencananya sudah cukup membedakan.
+- Di layar sempit atau huruf 200%, judul dipotong lebih dulu dengan elipsis (satu baris). Lencana jenis dan lencana waktu tidak dipotong dan boleh turun ke baris kedua.
+- Ketuk baris tetap membuka K1 tab Tugas dengan saringan **Semua**. Saringan tidak dibawa dari Beranda.
+
+### 15.4 K3 · Form dengan pilihan jenis
+
+```
+Jenis Tugas (bawaan)                   Jenis Ujian
+┌────────────────────────────────┐     ┌────────────────────────────────┐
+│ Batal         Tugas baru       │     │ Batal         Ujian baru       │  ← judul ikut jenis
+│  Jenis                         │     │  Jenis                         │
+│  [✓ Tugas     ][   Ujian     ] │     │  [   Tugas    ][✓ ⬬ Ujian    ] │  ← radiogroup 48 dp
+│  Judul                         │     │  Judul                         │
+│  Kuis Statistika_____ 16/80    │     │  UAS Kalkulus________ 12/80    │  ← placeholder ikut jenis
+│  Mata kuliah (boleh kosong)    │     │  Mata kuliah (boleh kosong)    │
+│  Statistika · Sen 08:00    ▾   │     │  Kalkulus · Jum 08:00      ▾   │
+│  Deadline                      │     │  Waktu ujian                   │  ← label ikut jenis
+│  Rab, 16 Des ▾    23:59 ▾      │     │  Jum, 18 Des ▾    08:00 ▾      │
+│  ◔ Deadline sudah lewat, tugas │     │                                │  ← teks bantu lampau
+│    akan berlabel Terlambat.    │     │                                │    hanya untuk tugas
+│  Catatan (boleh kosong)        │     │  Catatan (boleh kosong)        │
+│  Bab 3–4_____________ 7/300    │     │  R.301, kursi 24____ 16/300    │  ← ruang/kursi di catatan
+│  [       Simpan tugas       ]  │     │  [       Simpan ujian       ]  │
+│  Hapus tugas                   │     │  Hapus ujian                   │  ← mode ubah
+└────────────────────────────────┘     └────────────────────────────────┘
+```
+
+- **Letaknya paling atas**, sebelum Judul, karena jenis menentukan label dan teks di bawahnya. Pakai `ChipGroup` (radiogroup) dua opsi sama lebar, bukan `Segmented`, karena `Segmented` berperan tablist untuk ganti tampilan, bukan isian form.
+- **Nilai awal:** `tugas`. Jadi `ujian` kalau rute membawa `kind=ujian` (nilai lain diabaikan dan dianggap `tugas`, K71). Di mode ubah, nilainya dari `kind` item. `kind` selalu ikut dikirim saat simpan, jadi ujian tidak diam-diam kembali jadi tugas.
+- **Ganti jenis tidak menghapus isian apa pun.** Judul, mata kuliah, waktu, dan catatan tetap. Yang berubah hanya label, placeholder, judul layar, teks bantu, dan label tombol. Validasinya sama untuk kedua jenis (judul 3–80, catatan ≤ 300).
+- **Waktu lampau:** tugas tetap mendapat teks bantu kunyit. Ujian tidak mendapat teks bantu (sesuai produk 16.6). Mencatat ujian yang sudah lewat itu wajar (misalnya dicatat setelah ikut supaya rapi), dan hasilnya hanya teks netral di K1.
+- **Mode ubah** boleh mengganti jenis kapan saja, termasuk untuk item yang sudah selesai. Tidak ada dialog konfirmasi, karena ganti jenis tidak menghapus data dan bisa dibalik.
+- **State:** memuat (mode ubah) = kerangka form, termasuk baris jenis. Menyimpan = "Menyimpan…". `400 details.kind` tidak mungkin terjadi dari UI; kalau tetap terjadi, pesan server tampil di bawah baris Jenis. Error lain mengikuti K3 yang ada (`SCHEDULE_NOT_FOUND`, jaringan).
+
+### 15.5 Lencana: kenapa grafit, bukan warna status
+
+```
+Lencana di satu baris (mode terang, di atas bg #E9F0EC)
+
+ (⬬ Ujian)      latar examSoft #E3E5EA, teks/ikon exam #3D4250, tanpa garis tepi  → "jenis"
+ [◔ Besok]      latar statusPendingSoft, teks statusPending                       → "waktu, segera"
+ [! Terlambat]  latar statusUnpaidSoft, teks statusUnpaid                         → "waktu, masalah"
+ [▭ 25 Des]     tanpa latar, garis tepi line, teks inkMuted                       → "waktu, biasa" (patungan)
+```
+
+- **Grafit pensil 2B dan bulatan LJK.** Di pekan UAS, benda yang paling lekat adalah lembar jawaban komputer dan pensil 2B. Ikon ⬬ (bulatan yang diarsir penuh) diambil dari situ, dan warnanya warna grafit: abu kebiruan gelap yang **tidak berarti mendesak atau bermasalah**. Masih satu dunia dengan tema meja belajar (stabilo, tanda margin pulpen merah, kertas karbon), dan tidak menyaingi stabilo.
+- **Beda dari lencana waktu dengan tiga cara sekaligus:** hue (grafit, bukan kunyit/bata), isi ikon (bulatan terisi, bukan jam pasir/segitiga/kalender garis), dan bentuk (pil terisi tanpa garis tepi, bukan lencana netral bergaris tepi). Jadi tetap bisa dibedakan oleh pengguna buta warna dan di layar redup.
+- **Kenapa perlu token baru** (pertama kali sejak v1): kalau memakai `primary` biru, lencana terlihat seperti tautan yang bisa diketuk. Kalau memakai `inkMuted` + `line`, hasilnya sama persis dengan lencana tenggat netral di Patungan. Dua token khusus ini dikunci hanya untuk `KindBadge`.
+- **Mode gelap** sengaja tetap memakai latar soft (`examSoft` gelap `#2B3650`). Lencana status di mode gelap hanya teks + garis tepi, jadi bentuk "pil terisi = jenis" tetap konsisten di kedua mode.
+- Kontras (dihitung 17 Des dengan rumus WCAG 2.2): `exam` di atas `examSoft` 7,96:1 (terang) dan 8,42:1 (gelap). `inkMuted` untuk teks "Sudah lewat" 6,18:1 di atas `bg` dan 7,16:1 di atas `surface`. Semuanya ≥ 4,5:1 untuk `caption` 13 sp tebal dan `label` 14 sp.
+
+### 15.6 Keputusan desain dan alasannya
+
+1. **Tidak ada layar baru, hanya satu pasang token baru.** Semua perubahan masuk ke K1, K3, dan B1. Token `exam`/`examSoft` dibutuhkan karena tidak ada warna netral yang belum punya arti (15.5).
+2. **Ujian yang sudah lewat tampil sebagai kalimat abu, bukan lencana.** Lencana menandakan status yang perlu perhatian. Ujian yang sudah diikuti tidak butuh perhatian, cuma perlu dibereskan. Kalimat "centang kalau sudah ikut" sekaligus memberi tahu langkah berikutnya, dan tidak bikin panik seperti "Terlambat".
+3. **Saringan dua chip, bukan sakelar "Ujian saja".** Mengikuti produk KLH-04c (Semua/Ujian) dan pola `ChipGroup` yang sudah ada. Dua pilihan yang terlihat lebih jelas daripada satu sakelar yang statusnya harus ditebak.
+4. **Fab dan keadaan kosong ikut saringan.** Pengguna tidak perlu memilih jenis lagi di form, tepat saat mereka sedang memikirkan ujian.
+5. **Judul bagian Beranda tidak diubah.** Pengguna yang tidak pernah mencatat ujian tidak melihat perubahan apa pun.
+6. **Ruang ujian tetap di catatan, tapi placeholder menunjukkannya.** Produk tidak menambah field. Placeholder "Ruang, nomor kursi, bahan yang dibawa" mengarahkan kebiasaan tanpa mengubah kontrak.
+
+### 15.7 Asumsi
+
+1. Keadaan kosong saringan Ujian di tab Selesai memakai kalimatnya sendiri tanpa tombol. Produk hanya menulis satu keadaan kosong, dan "Belum ada ujian yang dicatat" terasa salah kalau pengguna punya ujian yang belum dicentang. Jadi kalimat produk dipakai untuk tab Belum.
+2. Teks netral "Sudah lewat" hanya tampil di K1. Detail item (K3 mode ubah) tidak menampilkan label waktu apa pun, sama seperti tugas sekarang.
+3. Toast, dialog hapus, judul layar, dan hint kotak centang ikut jenis (9.8). Ini perubahan teks kecil di layar yang sudah ada dan tidak menyentuh kontrak.
+4. `kind=tugas` di query tidak dipakai UI (K70); desain tidak menambah opsi "Tugas saja".
+5. Tanggal contoh sudah dicek ke kalender: 16 Des 2026 = Rabu, 17 Des = Kamis, 18 Des = Jumat, 21 Des = Senin.
+
+### 15.8 Catatan untuk peran lain
+
+- **Dimas (Mobile):**
+  - Tambahkan `exam`/`examSoft` ke `shared/theme` (terang dan gelap, 2.1). Buat `KindBadge` di `shared/ui`; ikon ⬬ cukup `View` bulat 10 dp berwarna `exam`, tanpa gambar.
+  - `TaskDeadlineBadge`: kalau `isPastExam(task, now)` benar, tampilkan teks netral 9.8; kalau tidak, pakai logika lama. `taskSpeech`: awali dengan "Ujian, " untuk `kind = ujian`, ganti kata "deadline" jadi "waktu ujian", dan kasus lewat sesuai 9.8.
+  - `study-screen.tsx`: baris saringan `ChipGroup` di bawah `Segmented` Belum/Selesai; Fab dan keadaan kosong ikut saringan; `useTasks(status, kind?)` sesuai K69.
+  - `task-form-screen.tsx`: `ChipGroup` jenis di atas Judul. Label "Deadline"/"Waktu ujian", placeholder, judul layar, tombol, toast, dan dialog hapus diambil dari 9.8. Teks bantu waktu lampau hanya untuk `tugas`. Baca param `kind` dari rute (K71).
+  - B1: `KindBadge` sebelum lencana tenggat di baris Tugas terdekat.
+- **Eko (Backend):** tidak ada kebutuhan desain baru. Beranda harus sudah membuang ujian yang lewat (K62), karena B1 tidak punya teks untuk kasus itu.
+- **Gilang (QA), skenario UI:**
+  - Pengguna lama tanpa ujian: K1 dan B1 tampil persis seperti v5.
+  - Tugas terlambat diubah jadi ujian: label merah hilang, teks abu muncul.
+  - Ujian lewat 1 menit: teks abu, tidak ada di Beranda. Ujian tepat +24 jam: "Besok".
+  - Saringan Ujian di tab Selesai yang kosong: kalimat tanpa tombol. "+ Tambah ujian" membuka form dengan Ujian sudah terpilih.
+  - Ubah ujian lalu simpan tanpa menyentuh jenis: tetap ujian. Ganti jenis tidak menghapus isian. Ubah jenis saat saringan Ujian aktif: item hilang dari daftar.
+  - Pembaca layar membuka label baris dengan "Ujian".
+  - Skala huruf 200%: lencana turun ke baris berikut, tidak terpotong.
+  - Mode gelap: lencana tetap berbentuk pil terisi.
+- **Bagus (Arsitek), bukan pemblokir:** tidak ada celah kontrak. Semua elemen layar bisa diisi dari `StudyTask.kind`, `deadlineLabel`, dan `deadline`.
+- **Hendra (Keamanan):** tidak ada teks bebas baru dan tidak ada data baru yang ditampilkan. Param rute `kind` hanya memilih nilai awal form dan divalidasi ke dua nilai (K71).
+- **Rina (PM):** ada satu tambahan kecil di luar teks produk, yaitu kalimat kosong untuk Ujian + Selesai (15.7 no. 1). Mohon dikoreksi kalau maksud produk berbeda.
