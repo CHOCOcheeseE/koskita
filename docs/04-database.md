@@ -1,7 +1,7 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.5 · 22 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026)
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.4.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Pemilik dokumen: Fitri (Database) · Versi 1.6 · 22 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026)
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.4.1 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
@@ -13,6 +13,8 @@
 **Perubahan versi 1.4 (Iterasi 16 Des 2026, paket perbaikan "Pesan tagih aman" PRB-01 s.d. PRB-04):** **struktur tabel tidak berubah** (tidak ada tabel, kolom, index, enum, atau constraint baru). Ada **satu migrasi data** `20261216000000_zero_share_settled` untuk PRB-03: bagian Rp0 lama yang masih `belum_bayar`/`menunggu_konfirmasi` jadi `lunas`, lalu tagihan `open` yang semua bagiannya `lunas` jadi `settled`. Isinya hanya `UPDATE`, idempoten. Di `schema.prisma` yang berubah hanya komentar acuan kontrak (1.2.0 → 1.3.0) dan daftar migrasi. Detail di bagian 15.
 
 **Perubahan versi 1.5 (Iterasi 17 Des 2026, KLH-04 "Tandai ujian"):** satu enum baru `TaskKind` (`tugas`, `ujian`) dan satu kolom baru `study_tasks.kind` (`NOT NULL DEFAULT 'tugas'`), lewat migrasi `20261217000000_task_kind`. Tidak ada tabel baru, tidak ada index atau CHECK baru, tidak ada kolom yang dihapus atau diganti tipe. Semua tugas lama otomatis `tugas` tanpa skrip data. Label tenggat tetap dihitung saat request (N12). Keputusan indeks K67: **tidak menambah index** (alasan di 16.3). Detail di bagian 3, 4, 6, 9, 12, dan 16.
+
+**Perubahan versi 1.6 (Iterasi 22 Des 2026, DPT-07 "Lanjut anggaran bulan lalu"):** **skema dan migrasi tidak berubah.** Tidak ada tabel, kolom, index, enum, constraint, atau migrasi baru, dan `schema.prisma` tidak disentuh sama sekali (komentar acuan tetap 1.4.0, sesuai arsitektur 15.6 Langkah B; kontrak 1.4.1 hanya berubah teks). Bagian 17 menjelaskan kenapa tabel `budgets` yang ada sudah cukup, query bulan lalu dan index yang menutupnya, apa yang terjadi di database saat bulan berganti, dan kenapa sengaja tidak ada kolom "disalin dari bulan" atau baris anggaran yang dibuat otomatis.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -197,7 +199,7 @@ Semua foreign key punya index (sendiri atau sebagai kolom pertama dari index gab
 | `refresh_tokens_expires_at_idx` | `expires_at` | Bersih-bersih token kedaluwarsa (`DELETE ... WHERE expires_at < now()`). |
 | `transactions_user_id_date_created_at_id_idx` | `user_id, date DESC, created_at DESC, id DESC` | `listTransactions` (filter bulan + urutan + kursor `(date, created_at, id)`), `getMonthSummary`, jatah harian (`spentBeforeToday`, `spentToday`), Beranda. Juga menutup FK `user_id`. |
 | `transactions_category_idx` | `category` | FK ke `wallet_categories.code`. |
-| `budgets_user_id_month_key` | `user_id, month` (unik) | `getBudgetStatus`, Beranda. Menutup FK `user_id`. |
+| `budgets_user_id_month_key` | `user_id, month` (unik) | `getBudgetStatus`, Beranda. Menutup FK `user_id`. (1.6) Juga `GET` anggaran bulan lalu untuk DPT-07: satu lookup unik per layar, lihat 17.2. |
 | `group_members_group_id_joined_at_idx` | `group_id, joined_at` | `getGroup` (anggota urut `joinedAt` menaik), `splitEqually` (urutan sisa Rp1), `assertMember`, `memberCount`. |
 | `group_members_user_id_joined_at_idx` | `user_id, joined_at DESC` | `listMyGroups` (urut `joinedAt` menurun), Beranda `hasGroups`. |
 | `bills_group_id_created_at_id_idx` | `group_id, created_at DESC, id DESC` | `listGroupBills` tanpa filter + kursor. Menutup FK `group_id`. |
@@ -305,6 +307,7 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 | `20261126000000_bill_due_date` | `ALTER TABLE bills ADD COLUMN due_date DATE` + `CREATE INDEX bills_status_due_date_created_at_idx` | Ya. Kolom nullable tanpa default, PostgreSQL menambahkannya tanpa menulis ulang tabel; semua tagihan lama jadi `NULL` (= `dueStatus: none`). |
 | `20261216000000_zero_share_settled` (1.4) | Migrasi data saja: `UPDATE bill_shares` (Rp0 → `lunas`) lalu `UPDATE bills` (`open` yang semua bagiannya `lunas` → `settled`). Tanpa DDL. | Ya. Hanya mengubah baris yang memang salah status menurut aturan PRB-03; idempoten (bagian 15.2). |
 | `20261217000000_task_kind` (1.5) | `CREATE TYPE "TaskKind"` + `ALTER TABLE study_tasks ADD COLUMN kind "TaskKind" NOT NULL DEFAULT 'tugas'` | Ya. Default konstan: PostgreSQL 11+ menambah kolom tanpa menulis ulang tabel, dan semua baris lama terbaca `tugas` (contoh uji arsitektur 14.6 no. 11). |
+| (1.6, tanpa migrasi) | DPT-07 hanya membaca `budgets` bulan lalu dan memakai `upsert` yang sudah ada (bagian 17). | - |
 
 SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.
 
@@ -632,3 +635,73 @@ npx prisma@6.19.0 migrate status --schema apps/backend/prisma/schema.prisma   # 
 16. (1.5) Nama migrasi memakai tanggal iterasi `20261217000000` (format K66), walau dikerjakan 22 Des, supaya urutan migrasi cocok dengan riwayat iterasi dan tetap setelah `20261216000000`.
 17. (1.5) Tidak menambah index (K67, keputusan di Fitri). Data per pengguna puluhan baris dan aplikasi berjalan lokal.
 18. (1.5) Default `tugas` ditaruh di database **dan** diisi use case (`kind ?? 'tugas'`). Dua-duanya memberi hasil sama; default DB menjaga baris lama dan insert dari kode lama.
+
+## 17. Iterasi 2026-12-22: Lanjut anggaran bulan lalu (DPT-07), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 17 (DPT-07a/b/c), `docs/02-arsitektur.md` bagian 15 (K72–K83, Langkah B), kontrak 1.4.1 (teks saja).
+
+**Ringkasnya:** tabel `budgets` sudah menyimpan satu baris per `(user_id, month)`. Anggaran Desember tetap ada saat Januari datang; yang "hilang" pada 1 Januari hanya karena belum ada baris untuk `2027-01`. Fitur ini cukup **membaca** baris bulan lalu (sudah bisa sejak 1.0) lalu **menulis** baris bulan berjalan lewat `setBudget` yang sudah ada. Tidak ada fakta baru yang perlu disimpan.
+
+### 17.1 Kenapa skema yang ada sudah pas
+
+| Kebutuhan DPT-07 | Dipenuhi oleh | Catatan |
+|---|---|---|
+| a. Isian awal D3 = nominal bulan lalu | `budgets.amount` baris `(user, bulanLalu)` | Dibaca lewat `getBudgetStatus`. Mobile yang memilih angkanya (K79), DB tidak menyimpan "saran". |
+| b. Kilas bulan lalu: keluar berapa dari berapa | `budgets.amount` + `SUM(transactions.amount)` pengeluaran di rentang tanggal bulan itu | Angka kilas dihitung saat request (sama seperti 1.0), jadi transaksi Desember yang dicatat telat di Januari ikut terhitung. Kalau disimpan, angka itu akan basi. |
+| c. Tombol "Pakai Rp… lagi" | `upsert` di `budgets_user_id_month_key` untuk bulan berjalan | Satu baris baru `(user, 2027-01)`. Baris Desember tidak disentuh. |
+| Bulan sudah berganti → tolak | Use case backend (`month !== monthWib(now)` → 422), bukan DB | Aturan ini bergantung pada jam sekarang, jadi tidak cocok sebagai CHECK (alasan sama dengan `bills.due_date`, bagian 7). |
+
+### 17.2 Query dan index yang dipakai
+
+Jalur baca (dipanggil hanya kalau bulan berjalan belum punya anggaran di Beranda/Dompet, dan selalu di D3, K77):
+
+| Langkah di `findBudgetStatus(userId, bulanLalu)` | Query | Index |
+|---|---|---|
+| Ambil anggaran | `budget.findUnique({ where: { userId_month } })` | `budgets_user_id_month_key` (satu lookup unik). Tidak ketemu → `404 BUDGET_NOT_FOUND`, berhenti di sini, tanpa query transaksi. |
+| Total pengeluaran sebulan | `transactions` `groupBy category` di `user_id = :me AND date BETWEEN first AND last` | `transactions_user_id_date_created_at_id_idx` (rentang `date` per user). |
+| Jatah harian | Tidak dijalankan untuk bulan lalu (`today = null`) | - |
+
+Jadi bulan lalu **lebih murah** daripada bulan berjalan: dua query, bukan empat. Jalur tulis tetap `upsert` satu baris lewat kunci unik yang sama.
+
+Isolasi data: kedua query selalu memakai `user_id` dari token (bukan dari URL), jadi bulan lalu milik orang lain tidak bisa terbaca. Tidak ada jalur baru di sini; Hendra cukup memastikan yang lama.
+
+### 17.3 Apa yang terjadi di database saat bulan berganti
+
+| Waktu (WIB) | Baris `budgets` milik pengguna | Hasil |
+|---|---|---|
+| 31 Des 23.59 | `(u, 2026-12, 1.500.000)` | Dompet/Beranda normal. |
+| 1 Jan 00.05, belum ketuk apa-apa | `(u, 2026-12, 1.500.000)` | `GET 2027-01` → 404; `GET 2026-12` → 200 `today: null`. Data Desember utuh. |
+| Ketuk "Pakai Rp1.500.000 lagi" | `(u, 2026-12, 1.500.000)`, `(u, 2027-01, 1.500.000)` | Dua baris terpisah: satu fakta per bulan. Mengubah Januari nanti tidak mengubah Desember. |
+| Ketuk dua kali / dua HP bersamaan | Tetap satu baris `2027-01` | Unik `(user_id, month)` + `upsert`: permintaan kedua jadi update dengan nilai yang sama. |
+| Form dibuka 31 Des, disimpan 1 Jan | Tidak ada baris yang berubah | `PUT 2026-12` → 422 sebelum `upsert` dipanggil (K74, K81). |
+
+### 17.4 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Kolom `copied_from_month` / `source_budget_id` di `budgets` | Tidak ada fitur yang membacanya. Asal angka hanya ditampilkan sebagai petunjuk di form (dari respons `GET` bulan lalu), tidak perlu diingat setelah disimpan. Kalau disimpan, `amount` bisa diubah pengguna lalu kolom asal jadi menyesatkan. Alasan serupa dengan 13.4 (tanpa `source_bill_id`). |
+| Baris anggaran yang dibuat otomatis tiap awal bulan (job/trigger) | Produk 17.3 dan arsitektur 15.9: pengguna harus sadar memakai angka lama. Baris otomatis juga mengubah arti `404` dan `HomeSummary.budget = null` diam-diam. Aplikasi lokal juga tidak punya penjadwal. |
+| Tabel "anggaran default per pengguna" atau kolom `users.default_budget` | Akan jadi fakta kedua yang bisa berbeda dari `budgets` (data dobel). "Anggaran terakhir" sudah bisa didapat dari baris bulan lalu. |
+| Index baru (misal `budgets(user_id, month DESC)` untuk "anggaran terakhir") | Fitur hanya membaca **tepat** bulan lalu (produk 17.5), jadi kunci unik sudah cukup. Index lain baru perlu kalau nanti ada endpoint "anggaran terakhir" (K73, backlog). |
+| Menyimpan angka kilas (`total_expense`, `over_budget_amount`) | Turunan dari `transactions`; menyimpannya melanggar 3NF dan basi saat transaksi lama diubah. |
+| CHECK "hanya bulan berjalan" | Bergantung pada `now()`, akan menolak data tes dengan jam tiruan dan restore backup. Sudah dijaga use case (422). |
+
+### 17.5 Penjaga "data tidak dobel" untuk DPT-07
+
+- **Satu fakta, satu tempat:** nominal tiap bulan hanya di `budgets.amount` baris bulan itu. Angka bulan lalu tidak disalin ke kolom lain; saat dipakai lagi, ia jadi fakta baru untuk bulan baru (memang beda bulan, beda fakta).
+- **Anggaran ganda di bulan yang sama:** mustahil karena `budgets_user_id_month_key`.
+- **Format bulan salah:** `budgets_month_chk` tetap menolak selain `YYYY-MM` yang sah.
+- **Nominal tidak sah:** `budgets_amount_chk` (1..100.000.000) tetap berlaku untuk nominal yang dipakai ulang.
+
+### 17.6 Bukti pengecekan (22 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error. Jumlah `CREATE TABLE` + `CREATE [UNIQUE] INDEX` + `FOREIGN KEY` + `CREATE TYPE` = **57**, sama persis dengan versi 1.5 (tidak ada drift). `budgets_user_id_month_key` dan FK `budgets_user_id_fkey` ada.
+- `git diff apps/backend/prisma` kosong: skema dan folder migrasi tidak berubah.
+- Query backend dicek ke kode: `prisma-wallet.repositories.ts` (`findUnique`/`upsert` lewat `userId_month`) dan `wallet.use-cases.ts` (`findBudgetStatus`: 404 tanpa query transaksi, `today` hanya dihitung untuk bulan berjalan; `setBudget` menolak bulan lain sebelum `upsert`).
+- Tidak ada migrasi baru, jadi tidak ada yang perlu diterapkan ke PostgreSQL. Cek opsional di DB lokal: setelah skenario 17.3, `SELECT month, amount FROM budgets WHERE user_id = :u ORDER BY month;` harus menampilkan dua baris terpisah (`2026-12`, `2027-01`).
+
+### 17.7 Asumsi
+
+19. (1.6) Komentar acuan kontrak di `schema.prisma` dibiarkan 1.4.0 (arsitektur 15.6 Langkah B mengizinkan). Kontrak 1.4.1 hanya mengubah teks, tidak ada yang menyentuh data, dan membiarkan file tanpa diff memudahkan cek Joko (`apps/backend/prisma` tidak berubah).
+20. (1.6) "Bulan lalu" selalu `shiftMonth(bulanBerjalan, -1)` di mobile (K76). DB tidak perlu tahu urutan bulan: string `YYYY-MM` sudah urut leksikal kalau nanti diperlukan.
