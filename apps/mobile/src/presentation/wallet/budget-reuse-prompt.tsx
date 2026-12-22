@@ -11,6 +11,7 @@ import { Txt } from '@/shared/ui/text';
 
 import { errorMessage } from '../shared/error-messages';
 import {
+  clearAllowanceFocus,
   createSingleFlight,
   isMonthChanged,
   MONTH_CHANGED_TOAST,
@@ -38,7 +39,7 @@ export function NoBudgetSection({
   /** Teks ajakan lama bila tidak ada anggaran bulan lalu. */
   emptyMessage: string;
 }) {
-  const previous = usePreviousBudget(month, true);
+  const previous = usePreviousBudget(month);
   if (previous.isPending) {
     return (
       <View style={styles.block} accessibilityLabel="Memuat anggaran" testID="kerangka-ajakan-anggaran">
@@ -75,12 +76,13 @@ export function BudgetReusePrompt({
   const reuse = () => {
     guard.run(() => {
       // Judul jatah baru tergambar sebelum mutateAsync selesai (invalidasi menunggu refetch),
-      // jadi permintaan fokus dipasang dulu dan dibatalkan bila gagal.
+      // jadi permintaan fokus dipasang dulu. Gagal → dibuang; PUT sukses tapi refetch gagal →
+      // kedaluwarsa sendiri (ALLOWANCE_FOCUS_TTL_MS), jadi tidak tertinggal.
       requestAllowanceFocus(target);
       return save.mutateAsync({ month, amount: offer.amount }).then(
         (status) => toast.show(savedBudgetToast(status)),
         (error: unknown) => {
-          takeAllowanceFocus(target);
+          clearAllowanceFocus();
           if (isMonthChanged(error)) toast.show(MONTH_CHANGED_TOAST);
         },
       );

@@ -12,6 +12,9 @@ import {
 } from '../src/domain/wallet/wallet';
 import { formatMonthName } from '../src/shared/format';
 import {
+  ALLOWANCE_FOCUS_TTL_MS,
+  clearAllowanceFocus,
+  previousBudgetView,
   createSingleFlight,
   isMonthChanged,
   MONTH_CHANGED_TOAST,
@@ -232,10 +235,49 @@ describe('simpan anggaran: Pakai lagi / D3 (K81, K83)', () => {
 });
 
 describe('fokus judul jatah setelah Pakai lagi', () => {
+  afterEach(() => clearAllowanceFocus());
+
   it('sekali pakai dan per layar', () => {
     requestAllowanceFocus('home');
     expect(takeAllowanceFocus('wallet')).toBe(false);
     expect(takeAllowanceFocus('home')).toBe(true);
     expect(takeAllowanceFocus('home')).toBe(false);
+  });
+
+  it('sukses normal: bagian jatah tergambar dalam masa berlaku → fokus pindah (desain 16.7)', () => {
+    requestAllowanceFocus('wallet', 0);
+    expect(takeAllowanceFocus('wallet', ALLOWANCE_FOCUS_TTL_MS)).toBe(true);
+  });
+
+  it('lewat masa berlaku → dibuang, tidak dipakai layar mana pun', () => {
+    requestAllowanceFocus('home', 0);
+    expect(takeAllowanceFocus('wallet', ALLOWANCE_FOCUS_TTL_MS + 1)).toBe(false);
+    expect(takeAllowanceFocus('home', 1)).toBe(false);
+  });
+
+  it('logout/sesi berakhir membersihkan permintaan (N1)', () => {
+    requestAllowanceFocus('home');
+    clearAllowanceFocus();
+    expect(takeAllowanceFocus('home')).toBe(false);
+  });
+});
+
+describe('previousBudgetView (K78, K80)', () => {
+  it('error tanpa fetch → tidak ada data, tidak menunggu', () => {
+    expect(previousBudgetView({ isPending: false, isError: true, isFetching: false, data: DES_OVER })).toEqual({
+      data: undefined,
+      isPending: false,
+    });
+  });
+
+  it('error sedang refetch → masih menunggu', () => {
+    expect(previousBudgetView({ isPending: false, isError: true, isFetching: true, data: DES_OVER }).isPending).toBe(true);
+  });
+
+  it('sukses sedang refetch di latar → tidak menunggu, data dipakai', () => {
+    expect(previousBudgetView({ isPending: false, isError: false, isFetching: true, data: DES_OVER })).toEqual({
+      data: DES_OVER,
+      isPending: false,
+    });
   });
 });

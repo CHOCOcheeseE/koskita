@@ -5,6 +5,7 @@ import { container, onSessionExpired } from '@/data/container';
 import type { User } from '@/domain/auth/auth';
 
 import { queryKeys } from '../shared/query-keys';
+import { clearAllowanceFocus } from '../wallet/budget-save';
 
 type SessionStatus = 'loading' | 'signed-in' | 'signed-out';
 
@@ -39,6 +40,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       onSessionExpired(() => {
         queryClient.clear();
+        clearAllowanceFocus();
         setExpiredNotice(true);
         setStatus('signed-out');
       }),
@@ -48,6 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signedIn = useCallback(
     (user: User) => {
       queryClient.clear();
+      clearAllowanceFocus();
       queryClient.setQueryData(queryKeys.me, user);
       setExpiredNotice(false);
       setStatus('signed-in');
@@ -58,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await container.auth.logout();
     queryClient.clear();
+    clearAllowanceFocus();
     setStatus('signed-out');
   }, [queryClient]);
 

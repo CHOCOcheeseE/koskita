@@ -25,7 +25,7 @@ export function BudgetScreen() {
   // Bulan dibekukan saat layar dibuka (K75): lewat tengah malam judul tidak berubah, server yang menolak (422).
   const [month] = useState(() => container.wallet.currentMonth());
   const budget = useBudget(month);
-  const previous = usePreviousBudget(month, true);
+  const previous = usePreviousBudget(month);
   const header = (
     <ScreenHeader title={`Anggaran ${formatMonthName(month)}`} left={{ label: 'Batal', onPress: () => router.back() }} />
   );

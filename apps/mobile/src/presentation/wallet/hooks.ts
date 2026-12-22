@@ -5,7 +5,7 @@ import { previousMonth } from '@/domain/shared/wib';
 import type { LoadedBudget, TransactionInput } from '@/domain/wallet/wallet';
 
 import { queryKeys } from '../shared/query-keys';
-import { invalidateWalletAndHome, setBudgetMutationOptions } from './budget-save';
+import { invalidateWalletAndHome, previousBudgetView, setBudgetMutationOptions } from './budget-save';
 
 const wallet = container.wallet;
 
@@ -62,18 +62,15 @@ export function useDeleteTransaction() {
  * Anggaran bulan lalu (DPT-07, K77). Key sama dengan `useBudget`, jadi cache dipakai bersama dan ikut
  * terinvalidasi setelah simpan. Tanpa retry: fitur ini hanya bantuan, gagal = "tidak ada data" (K78).
  */
-export function usePreviousBudget(month: string, enabled: boolean) {
+export function usePreviousBudget(month: string): { data: LoadedBudget; isPending: boolean } {
   const previous = previousMonth(month);
   const query = useQuery({
     queryKey: queryKeys.wallet.budget(previous),
     queryFn: () => wallet.getBudgetStatus(previous),
-    enabled,
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
-  /** `undefined` saat gagal/belum ada data; `null` saat 404. */
-  const data: LoadedBudget = query.isError ? undefined : query.data;
-  return { data, isPending: enabled && query.isPending };
+  return previousBudgetView(query);
 }
 
 /** Simpan anggaran `{ month, amount }` (K74, K83). `422` ikut memuat ulang (K81). */

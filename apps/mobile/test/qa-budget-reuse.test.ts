@@ -15,6 +15,7 @@ import { formatMonthName } from '../src/shared/format';
 import {
   createSingleFlight,
   isMonthChanged,
+  previousBudgetView,
   requestAllowanceFocus,
   savedBudgetToast,
   setBudgetMutationOptions,
@@ -73,9 +74,9 @@ function firstRender(qc: QueryClient, options: ReturnType<typeof previousQueryOp
   return { observer, result: observer.getOptimisticResult(defaulted) };
 }
 
-/** Turunan `data` persis seperti `usePreviousBudget`. */
-function hookData(result: { isError: boolean; data: BudgetStatus | null | undefined }): LoadedBudget {
-  return result.isError ? undefined : result.data;
+/** Turunan `data` persis seperti `usePreviousBudget` (lewat `previousBudgetView`). */
+function hookData(result: Parameters<typeof previousBudgetView>[0]): LoadedBudget {
+  return previousBudgetView(result).data;
 }
 
 describe('previousMonth: semua bulan dan batas tahun', () => {
@@ -264,10 +265,11 @@ describe('fokus judul jatah: permintaan yang tidak terpakai', () => {
   // QA-DPT07-04 (rendah): permintaan fokus dipasang sebelum PUT dan hanya dibatalkan saat PUT gagal.
   // Kalau PUT sukses tapi refetch Beranda gagal (bagian jatah tidak tergambar), permintaan tertinggal
   // dan "mencuri" fokus pembaca layar saat bagian jatah tergambar lama kemudian (mis. tarik muat ulang).
-  it.failing('permintaan fokus tidak tertinggal setelah alur Pakai lagi selesai', () => {
-    requestAllowanceFocus('home'); // reuse() → PUT sukses, tapi refetch home gagal
+  it('permintaan fokus tidak tertinggal setelah alur Pakai lagi selesai', () => {
+    const t0 = 1_000_000;
+    requestAllowanceFocus('home', t0); // reuse() → PUT sukses, tapi refetch home gagal
     // ... beberapa menit kemudian pengguna tarik muat ulang, AllowanceBlock baru tergambar:
-    expect(takeAllowanceFocus('home')).toBe(false);
+    expect(takeAllowanceFocus('home', t0 + 3 * 60 * 1000)).toBe(false);
   });
 });
 
@@ -326,7 +328,7 @@ describe('usePreviousBudget di atas query-core asli (K77, K78, K80)', () => {
   // Query berstatus error DENGAN data. Saat D3 dibuka, refetch-on-mount tidak mengembalikan status ke
   // pending (karena data ada), jadi `isPending` false dan form langsung dipasang tanpa isian awal.
   // Begitu refetch sukses, kilas muncul tapi kolom tetap kosong tanpa petunjuk (defaultValues sudah dibaca).
-  it.failing('D3 menunggu refetch bulan lalu bila cache dalam status error (isian awal tidak hilang)', async () => {
+  it('D3 menunggu refetch bulan lalu bila cache dalam status error (isian awal tidak hilang)', async () => {
     const qc = new QueryClient();
     let fail = false;
     const fetcher = async () => {
@@ -343,9 +345,15 @@ describe('usePreviousBudget di atas query-core asli (K77, K78, K80)', () => {
     unsub();
 
     fail = false;
-    const { result: atMount } = firstRender(qc, previousQueryOptions('2027-01', fetcher));
-    // Yang terjadi sekarang: isPending false dan data hook undefined → form dipasang kosong.
-    const mountedEmpty = !atMount.isPending && hookData(atMount) === undefined;
+    const { observer: d3, result: atMount } = firstRender(qc, previousQueryOptions('2027-01', fetcher));
+    // Hook melaporkan isPending selama refetch dari status error, jadi form belum dipasang kosong.
+    const view = previousBudgetView(atMount);
+    const mountedEmpty = !view.isPending && view.data === undefined;
     expect(mountedEmpty).toBe(false);
+    expect(view.isPending).toBe(true);
+    const unsub2 = d3.subscribe(() => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(previousBudgetView(d3.getCurrentResult())).toEqual({ data: DES, isPending: false });
+    unsub2();
   });
 });

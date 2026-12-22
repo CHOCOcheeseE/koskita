@@ -75,15 +75,50 @@ export function createSingleFlight() {
 /** Layar yang perlu memindahkan fokus pembaca layar ke judul jatah setelah "Pakai lagi" berhasil. */
 export type FocusTarget = 'home' | 'wallet';
 
-let pendingFocus: FocusTarget | null = null;
+/**
+ * Masa berlaku permintaan fokus. Cukup untuk PUT + refetch Beranda/Dompet di jaringan lokal.
+ * Lewat dari ini (mis. PUT sukses tapi refetch gagal), permintaan dibuang supaya tidak "mencuri"
+ * fokus pembaca layar saat bagian jatah tergambar jauh kemudian.
+ */
+export const ALLOWANCE_FOCUS_TTL_MS = 8_000;
 
-export function requestAllowanceFocus(target: FocusTarget) {
-  pendingFocus = target;
+let pendingFocus: { target: FocusTarget; expiresAt: number } | null = null;
+
+export function requestAllowanceFocus(target: FocusTarget, now: number = Date.now()) {
+  pendingFocus = { target, expiresAt: now + ALLOWANCE_FOCUS_TTL_MS };
 }
 
-/** Ambil permintaan fokus sekali pakai untuk layar ini. */
-export function takeAllowanceFocus(target: FocusTarget): boolean {
-  if (pendingFocus !== target) return false;
+/** Ambil permintaan fokus sekali pakai untuk layar ini. Permintaan kedaluwarsa ikut dibuang. */
+export function takeAllowanceFocus(target: FocusTarget, now: number = Date.now()): boolean {
+  if (!pendingFocus) return false;
+  if (now > pendingFocus.expiresAt) {
+    pendingFocus = null;
+    return false;
+  }
+  if (pendingFocus.target !== target) return false;
   pendingFocus = null;
   return true;
+}
+
+/** Buang permintaan fokus: alur gagal, alur selesai tanpa bagian jatah tergambar, atau sesi berakhir. */
+export function clearAllowanceFocus() {
+  pendingFocus = null;
+}
+
+/**
+ * Turunan hasil query anggaran bulan lalu untuk layar (K77, K78, K80).
+ * - `data`: `undefined` saat gagal/belum ada data, `null` saat 404.
+ * - `isPending`: juga `true` saat query berstatus error tapi sedang mengambil ulang. Tanpa ini D3
+ *   memasang form kosong dari cache error, lalu isian awal tidak pernah muncul (defaultValues dibaca sekali).
+ */
+export function previousBudgetView(query: {
+  isPending: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  data: BudgetStatus | null | undefined;
+}): { data: BudgetStatus | null | undefined; isPending: boolean } {
+  return {
+    data: query.isError ? undefined : query.data,
+    isPending: query.isPending || (query.isError && query.isFetching),
+  };
 }
