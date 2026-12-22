@@ -179,6 +179,39 @@ Cara cepat mengecek perbaikannya di HP:
 
 Lupa migrasi? Aplikasi tetap jalan, tapi bagian Rp0 lama masih terlihat "belum bayar" sampai `npm run db:migrate` dijalankan.
 
+### Update iterasi 2026-12-17 ("Tandai ujian", KLH-04)
+
+Iterasi ini menambah jenis **Tugas/Ujian** di modul Kuliah. Yang berubah: backend, mobile, kontrak API (1.4.0, hanya bertambah dan tetap kompatibel), dan **satu migrasi struktur** `20261217000000_task_kind`. Tidak ada dependensi baru atau variabel `.env` baru. Jadi:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm run db:migrate                             # terapkan migrasi KLH-04
+npm run doctor                                 # harus muncul "semua migrasi database sudah diterapkan"
+npm run dev:backend                            # restart backend (Ctrl+C dulu kalau sedang jalan)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Apa yang dilakukan migrasinya:
+
+1. Membuat enum `TaskKind` (`tugas`, `ujian`).
+2. Menambah kolom `study_tasks.kind` NOT NULL DEFAULT `'tugas'`. Semua tugas lama otomatis jadi **tugas**, tanpa skrip data. PostgreSQL 11 ke atas menyimpan default ini di metadata, jadi tabel tidak ditulis ulang dan migrasinya cepat walau datanya banyak.
+
+Migrasi ini berjalan satu kali (Prisma mencatatnya di `_prisma_migrations`). Kalau mau cek hasilnya di SQL Shell (psql) yang tersambung ke database `koskita`:
+
+```sql
+SELECT kind, count(*) FROM study_tasks GROUP BY kind;
+```
+
+Cara cepat mengecek fiturnya di HP:
+
+1. Buka tab **Kuliah**, ketuk **+ Ujian** (atau tambah tugas lalu pilih jenis **Ujian**). Label kolom waktu berubah jadi "Waktu ujian".
+2. Simpan ujian dengan waktu yang sudah lewat. Ujian itu **tidak** berlabel "Terlambat" (tugas biasa tetap berlabel "Terlambat" seperti sebelumnya).
+3. Pakai saringan **Semua/Ujian** di daftar Kuliah. Saringan Ujian hanya menampilkan ujian.
+4. Di **Beranda**, ujian yang akan datang muncul di "Tugas terdekat" dengan lencana **Ujian**, sedangkan ujian yang sudah lewat tidak ikut tampil.
+5. Ubah sebuah tugas jadi ujian (atau sebaliknya) lewat form ubah. Jenisnya bisa diganti kapan saja.
+
+Lupa migrasi? Backend error saat membuka daftar Kuliah atau Beranda (Prisma mengeluh kolom `kind` atau tipe `TaskKind` tidak ada). Jalankan `npm run db:migrate` lalu restart backend.
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -255,6 +288,9 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | Menu bagikan tidak muncul saat ketuk **Ingatkan** | Muncul toast "Menu bagikan tidak bisa dibuka". Coba di HP sungguhan lewat Expo Go, bukan emulator tanpa aplikasi chat. |
 | Simpan nama/judul ditolak: "Tidak boleh berisi baris baru atau karakter tersembunyi" | Teks yang ditempel membawa baris baru atau karakter tak terlihat. Ketik ulang di satu baris. Ini perilaku yang disengaja (PRB-02). |
 | Bagian Rp0 dari tagihan lama masih "belum bayar" | Migrasi `20261216000000_zero_share_settled` belum diterapkan. Jalankan `npm run db:migrate`. |
+| Error `column "kind" does not exist` / `type "TaskKind" does not exist` / `P2022` di Kuliah atau Beranda | Migrasi `20261217000000_task_kind` belum diterapkan. Jalankan `npm run db:migrate`, lalu restart backend. |
+| Pilihan **Ujian** atau saringan Semua/Ujian tidak muncul di HP | Expo masih memakai bundel lama. Hentikan Expo lalu `npm --prefix apps/mobile run start -- -c`. |
+| Simpan ujian ditolak: "Field kind tidak dikenal" | Backend yang jalan masih versi lama (belum kenal `kind`). Restart backend setelah `git pull` dan `npm run db:migrate`. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
