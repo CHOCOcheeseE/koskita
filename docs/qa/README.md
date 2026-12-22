@@ -27,3 +27,4 @@ Catatan:
 
 - [2026-11-24: review mobile dan backend](./2026-11-24-review.md)
 - [2026-11-26: review PTG-06 tenggat patungan](./2026-11-26-review.md) (tes: `apps/backend/test/qa-due-date.e2e-spec.ts`, `apps/mobile/test/qa-due.test.ts`)
+- [2026-12-22: review KLH-04 tandai ujian](./2026-12-22-review.md) (tes: `apps/backend/test/qa-exam-kind.e2e-spec.ts`, `apps/backend/src/study/data/qa-prisma-study.repositories.spec.ts`, `apps/mobile/test/qa-exam-kind.test.ts`)
