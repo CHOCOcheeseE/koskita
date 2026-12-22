@@ -216,11 +216,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Anggaran bulan, sisa, dan jatah harian (DPT-03)
+         * Anggaran bulan, sisa, dan jatah harian (DPT-03, DPT-07)
          * @description Jatah harian (`today`) hanya diisi untuk bulan berjalan; bulan lain bernilai `null`.
+         *     Bulan yang sudah lewat boleh dibaca. Mobile memakainya untuk membaca anggaran bulan lalu
+         *     (DPT-07: isian awal form, kilas bulan lalu, dan tombol "Pakai Rp… lagi"). Angka kilas
+         *     (`amount`, `totalExpense`, `remainingBudget`, `overBudgetAmount`) dipakai apa adanya, tidak dihitung ulang klien.
          */
         get: operations["getBudgetStatus"];
-        /** Tetapkan atau ubah anggaran bulan berjalan (DPT-03) */
+        /**
+         * Tetapkan atau ubah anggaran bulan berjalan (DPT-03, DPT-07)
+         * @description `{month}` adalah bulan yang sedang tampil di layar klien (bulan saat data dimuat), bukan bulan
+         *     yang dihitung ulang saat tombol diketuk. Server membandingkannya dengan bulan berjalan WIB.
+         *     Kalau bulan sudah berganti sejak layar dimuat, server membalas `422 MONTH_NOT_EDITABLE` dan tidak
+         *     menyimpan apa pun; klien memuat ulang data bulan yang baru. Nominal untuk tombol "Pakai Rp… lagi"
+         *     (DPT-07) dikirim lewat endpoint ini juga, sama dengan form anggaran.
+         */
         put: operations["setBudget"];
         post?: never;
         delete?: never;
@@ -1610,7 +1620,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description Belum ada anggaran untuk bulan itu (`BUDGET_NOT_FOUND`). Mobile menampilkan ajakan "Atur anggaran bulan ini". */
+            /** @description Belum ada anggaran untuk bulan itu (`BUDGET_NOT_FOUND`). Untuk bulan berjalan, mobile menampilkan ajakan "Atur anggaran bulan ini". Untuk bulan lalu (DPT-07), mobile membacanya sebagai "tidak ada anggaran bulan lalu" dan tidak mencari ke bulan sebelumnya. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1648,7 +1658,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description Hanya bulan berjalan yang bisa diatur (`MONTH_NOT_EDITABLE`) */
+            /** @description Hanya bulan berjalan yang bisa diatur (`MONTH_NOT_EDITABLE`). Juga terjadi bila bulan sudah berganti sejak layar dimuat; klien memuat ulang, tidak mengulang request ke bulan lain secara otomatis. */
             422: {
                 headers: {
                     [name: string]: unknown;

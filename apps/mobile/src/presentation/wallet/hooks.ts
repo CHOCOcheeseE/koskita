@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { container } from '@/data/container';
-import type { TransactionInput } from '@/domain/wallet/wallet';
+import { previousMonth } from '@/domain/shared/wib';
+import type { LoadedBudget, TransactionInput } from '@/domain/wallet/wallet';
 
 import { queryKeys } from '../shared/query-keys';
+import { invalidateWalletAndHome, setBudgetMutationOptions } from './budget-save';
 
 const wallet = container.wallet;
 
@@ -39,11 +41,7 @@ export function useBudget(month: string) {
 /** Setelah mutasi transaksi/anggaran: muat ulang Dompet dan Beranda. */
 function useInvalidateWallet() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: queryKeys.wallet.all }),
-      qc.invalidateQueries({ queryKey: queryKeys.home }),
-    ]);
+  return () => invalidateWalletAndHome(qc);
 }
 
 export function useSaveTransaction(id?: string) {
@@ -60,7 +58,26 @@ export function useDeleteTransaction() {
   return useMutation({ mutationFn: (id: string) => wallet.deleteTransaction(id), onSuccess: invalidate });
 }
 
+/**
+ * Anggaran bulan lalu (DPT-07, K77). Key sama dengan `useBudget`, jadi cache dipakai bersama dan ikut
+ * terinvalidasi setelah simpan. Tanpa retry: fitur ini hanya bantuan, gagal = "tidak ada data" (K78).
+ */
+export function usePreviousBudget(month: string, enabled: boolean) {
+  const previous = previousMonth(month);
+  const query = useQuery({
+    queryKey: queryKeys.wallet.budget(previous),
+    queryFn: () => wallet.getBudgetStatus(previous),
+    enabled,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+  /** `undefined` saat gagal/belum ada data; `null` saat 404. */
+  const data: LoadedBudget = query.isError ? undefined : query.data;
+  return { data, isPending: enabled && query.isPending };
+}
+
+/** Simpan anggaran `{ month, amount }` (K74, K83). `422` ikut memuat ulang (K81). */
 export function useSetBudget() {
-  const invalidate = useInvalidateWallet();
-  return useMutation({ mutationFn: (amount: number) => wallet.setBudget(amount), onSuccess: invalidate });
+  const qc = useQueryClient();
+  return useMutation(setBudgetMutationOptions(wallet, qc));
 }

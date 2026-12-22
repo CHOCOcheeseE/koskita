@@ -95,8 +95,11 @@ export function createWalletUseCases(repo: WalletRepository, clock: Clock) {
     deleteTransaction: (id: string) => repo.deleteTransaction(id),
     getMonthSummary: (month: string) => repo.getMonthSummary(month),
     getBudgetStatus: (month: string) => repo.getBudgetStatus(month),
-    /** Anggaran hanya bisa diatur untuk bulan berjalan (aturan `MONTH_NOT_EDITABLE`). */
-    setBudget: (amount: number) => repo.setBudget(monthWib(clock.now()), amount),
+    /**
+     * `month` = bulan yang tampil di layar, bukan dihitung ulang saat diketuk (DPT-07c).
+     * Kalau bulan sudah berganti, server membalas 422 `MONTH_NOT_EDITABLE` dan tidak menyimpan apa pun.
+     */
+    setBudget: (month: string, amount: number) => repo.setBudget(month, amount),
     isCurrentMonth: (month: string) => month === monthWib(clock.now()),
   };
 }
@@ -117,6 +120,52 @@ export function groupByDate(items: Transaction[]): { date: string; items: Transa
     else groups.push({ date: item.date, items: [item] });
   }
   return groups;
+}
+
+/**
+ * Hasil memuat anggaran satu bulan: `BudgetStatus` jika ada, `null` jika 404 (belum diatur),
+ * `undefined` jika gagal dimuat atau belum ada data.
+ */
+export type LoadedBudget = BudgetStatus | null | undefined;
+
+/** Isian awal form anggaran D3 (DPT-07a). `fromMonth` terisi hanya jika angkanya dari bulan lalu. */
+export function budgetPrefill(
+  current: LoadedBudget,
+  previous: LoadedBudget,
+): { amount: number | null; fromMonth: string | null } {
+  if (current) return { amount: current.amount, fromMonth: null };
+  if (previous) return { amount: previous.amount, fromMonth: previous.month };
+  return { amount: null, fromMonth: null };
+}
+
+export type LastMonthRecap = {
+  month: string;
+  amount: number;
+  totalExpense: number;
+  tone: 'over' | 'under';
+  difference: number;
+};
+
+/** Kilas bulan lalu (DPT-07b). Angka diambil apa adanya dari server. */
+export function lastMonthRecap(previous: LoadedBudget): LastMonthRecap | null {
+  if (!previous) return null;
+  const over = previous.overBudgetAmount > 0;
+  return {
+    month: previous.month,
+    amount: previous.amount,
+    totalExpense: previous.totalExpense,
+    tone: over ? 'over' : 'under',
+    difference: over ? previous.overBudgetAmount : previous.remainingBudget,
+  };
+}
+
+/**
+ * Tawaran "Pakai Rp… lagi" (DPT-07c). Hanya jika bulan berjalan pasti belum punya anggaran (`null`)
+ * dan bulan lalu ada. Status bulan ini tidak diketahui (`undefined`) → tidak menawarkan simpan.
+ */
+export function reuseOffer(current: LoadedBudget, previous: LoadedBudget): { amount: number; fromMonth: string } | null {
+  if (current !== null || !previous) return null;
+  return { amount: previous.amount, fromMonth: previous.month };
 }
 
 /** Porsi bilah anggaran 0..1 untuk tampilan (bukan rumus jatah harian). */

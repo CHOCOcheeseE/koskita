@@ -4,8 +4,9 @@ import Reanimated, { FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import { clock } from '@/data/container';
 import { initialsOf } from '@/domain/auth/auth';
-import { allowanceState, splitState, type HomeSummary } from '@/domain/home/home';
+import { allowanceState, splitState, type AllowanceState, type HomeSummary } from '@/domain/home/home';
 import { homeUpcomingTasks } from '@/domain/study/study';
+import type { BudgetStatus } from '@/domain/wallet/wallet';
 import { formatLongDate, formatRupiah } from '@/shared/format';
 import { motion, spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
@@ -20,6 +21,7 @@ import { useMe } from '../auth/hooks';
 import { errorMessage } from '../shared/error-messages';
 import { studyOpenParams, type Segment } from '../study/open-request';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from '../study/task-badge';
+import { NoBudgetSection, useAllowanceFocus } from '../wallet/budget-reuse-prompt';
 import { useHomeToday } from './hooks';
 
 /** Baris yang hilang (sudah transfer) memudar 220 ms; diam jika kurangi gerakan aktif. */
@@ -81,24 +83,32 @@ function HomeContent({ data }: { data: HomeSummary }) {
   );
 }
 
+const NO_BUDGET_MESSAGE = 'Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu.';
+
 function AllowanceSection({ data }: { data: HomeSummary }) {
   const state = allowanceState(data.budget);
-  if (state.kind === 'no-budget' || !data.budget?.today) {
+  if (data.budget === null) {
+    // DPT-07c: bulan diambil dari tanggal WIB server, bukan jam HP (K75).
+    return <NoBudgetSection month={data.date.slice(0, 7)} target="home" emptyMessage={NO_BUDGET_MESSAGE} />;
+  }
+  if (state.kind === 'no-budget' || !data.budget.today) {
     return (
-      <EmptyState
-        message="Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu."
-        actionLabel="Atur anggaran"
-        onAction={() => router.push('/anggaran')}
-      />
+      <EmptyState message={NO_BUDGET_MESSAGE} actionLabel="Atur anggaran" onAction={() => router.push('/anggaran')} />
     );
   }
-  const { budget } = data;
+  return <AllowanceBlock budget={data.budget} state={state} />;
+}
+
+function AllowanceBlock({ budget, state }: { budget: BudgetStatus; state: AllowanceState }) {
+  const titleRef = useAllowanceFocus('home');
   const today = budget.today!;
   return (
     <View style={styles.block}>
-      <Txt variant="label" color="inkMuted">
-        Sisa jajan hari ini
-      </Txt>
+      <View ref={titleRef} accessible accessibilityRole="header">
+        <Txt variant="label" color="inkMuted">
+          Sisa jajan hari ini
+        </Txt>
+      </View>
       {state.kind === 'over-budget' ? (
         <>
           <HighlightAmount value={0} highlighted={false} label="Sisa jajan hari ini" />

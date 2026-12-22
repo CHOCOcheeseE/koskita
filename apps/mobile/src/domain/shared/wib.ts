@@ -60,6 +60,11 @@ export function shiftMonth(month: string, delta: number): string {
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`;
 }
 
+/** Bulan sebelumnya dari `YYYY-MM`, termasuk pindah tahun (`2027-01` → `2026-12`). */
+export function previousMonth(month: string): string {
+  return shiftMonth(month, -1);
+}
+
 /** Hari ISO (1 = Senin) dari tanggal `YYYY-MM-DD`. */
 export function isoDayOfWeekOfDate(date: string): number {
   const [y, m, d] = date.split('-').map(Number);

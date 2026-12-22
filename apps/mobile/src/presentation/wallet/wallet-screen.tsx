@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
@@ -15,6 +15,7 @@ import { ListRow } from '@/shared/ui/misc';
 import { Txt } from '@/shared/ui/text';
 
 import { errorMessage } from '../shared/error-messages';
+import { NoBudgetSection, useAllowanceFocus } from './budget-reuse-prompt';
 import { useBudget, useCategories, useMonthSummary, useTransactions } from './hooks';
 import { MonthSwitcher } from './month-switcher';
 
@@ -24,6 +25,15 @@ export function WalletScreen() {
   const today = container.wallet.today();
   const [month, setMonth] = useState(currentMonth);
   const isCurrent = month === currentMonth;
+
+  // Bulan berganti saat Dompet menampilkan bulan berjalan (mis. setelah 422 bulan berganti):
+  // ikut pindah ke bulan baru supaya ajakan digambar untuk bulan itu (desain 16.3).
+  const lastCurrent = useRef(currentMonth);
+  useEffect(() => {
+    if (lastCurrent.current === currentMonth) return;
+    if (month === lastCurrent.current) setMonth(currentMonth);
+    lastCurrent.current = currentMonth;
+  }, [currentMonth, month]);
 
   const budget = useBudget(month);
   const summary = useMonthSummary(month);
@@ -68,10 +78,10 @@ export function WalletScreen() {
         <ErrorPanel message={errorMessage(budget.error)} onRetry={() => budget.refetch()} />
       ) : budget.data === null ? (
         isCurrent ? (
-          <EmptyState
-            message="Atur anggaran bulan ini supaya jatah harian bisa dihitung."
-            actionLabel="Atur anggaran"
-            onAction={() => router.push('/anggaran')}
+          <NoBudgetSection
+            month={month}
+            target="wallet"
+            emptyMessage="Atur anggaran bulan ini supaya jatah harian bisa dihitung."
           />
         ) : (
           <EmptyState message="Tidak ada anggaran di bulan ini." />
@@ -148,13 +158,16 @@ export function WalletScreen() {
 function BudgetBlock({ budget, editable }: { budget: BudgetStatus; editable: boolean }) {
   const over = budget.overBudgetAmount > 0;
   const percent = Math.round(budgetUsageRatio(budget) * 100);
+  const titleRef = useAllowanceFocus('wallet');
   return (
     <View style={styles.budget}>
       {budget.today ? (
         <View>
-          <Txt variant="label" color="inkMuted">
-            Jatah hari ini
-          </Txt>
+          <View ref={titleRef} accessible accessibilityRole="header">
+            <Txt variant="label" color="inkMuted">
+              Jatah hari ini
+            </Txt>
+          </View>
           <View style={styles.inline}>
             <HighlightAmount value={budget.today.remainingToday} label="Sisa jatah hari ini" />
             <Txt variant="body" color="inkMuted">
