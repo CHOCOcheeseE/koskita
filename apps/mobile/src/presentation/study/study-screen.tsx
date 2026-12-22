@@ -16,11 +16,15 @@ import { Txt } from '@/shared/ui/text';
 
 import { errorMessage } from '../shared/error-messages';
 import { useSchedules, useTasks, useToggleTask } from './hooks';
+import {
+  applyOpenRequest,
+  parseOpenRequest,
+  type KindFilter,
+  type Segment,
+  type StudyViewState,
+} from './open-request';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from './task-badge';
 
-type Segment = 'jadwal' | 'tugas';
-/** Saringan K1: Semua (tanpa `kind`) atau Ujian (`kind=ujian`), K70. */
-type KindFilter = 'semua' | 'ujian';
 
 // Segmen terakhir diingat selama aplikasi terbuka.
 let lastSegment: Segment = 'jadwal';
@@ -33,18 +37,23 @@ const newTask = (kind: TaskKind) =>
 
 /** K1 · Kuliah (Jadwal / Tugas) */
 export function StudyScreen() {
-  const params = useLocalSearchParams<{ segmen?: string }>();
-  const requested: Segment | null = params.segmen === 'jadwal' || params.segmen === 'tugas' ? params.segmen : null;
-  const [segment, setSegment] = useState<Segment>(requested ?? lastSegment);
-  const [seenRequest, setSeenRequest] = useState(requested);
-  // Dari Beranda selalu mulai di saringan Semua; saringan tidak dibawa dari Beranda (desain 15.3).
-  const [filter, setFilter] = useState<KindFilter>(requested === 'tugas' ? 'semua' : lastKindFilter);
+  const params = useLocalSearchParams<{ segmen?: string; buka?: string }>();
+  const request = parseOpenRequest(params);
+  const [initial] = useState<StudyViewState>(() => {
+    const remembered: StudyViewState = { segment: lastSegment, filter: lastKindFilter };
+    return request ? applyOpenRequest(remembered, request) : remembered;
+  });
+  const [segment, setSegment] = useState<Segment>(initial.segment);
+  const [filter, setFilter] = useState<KindFilter>(initial.filter);
+  const [seenKey, setSeenKey] = useState(request?.key ?? null);
 
-  // Dibuka dari Beranda dengan ?segmen=…: ikuti permintaan itu.
-  if (requested !== seenRequest) {
-    setSeenRequest(requested);
-    if (requested) setSegment(requested);
-    if (requested === 'tugas') setFilter('semua');
+  // Tiap pembukaan dari Beranda membawa token `buka` baru, jadi terdeteksi walau tab Kuliah
+  // tetap ter-mount dan `segmen` sama dengan sebelumnya. Ke Tugas selalu mulai dari saringan Semua.
+  if (request && request.key !== seenKey) {
+    setSeenKey(request.key);
+    const next = applyOpenRequest({ segment, filter }, request);
+    setSegment(next.segment);
+    setFilter(next.filter);
   }
 
   useEffect(() => {
@@ -253,7 +262,7 @@ function TaskView({
                     </View>
                   ) : undefined
                 }
-                onPress={() => router.push({ pathname: '/tugas/[id]', params: { id: t.id } })}
+                onPress={() => router.push({ pathname: '/tugas/[id]', params: { id: t.id, kind: t.kind } })}
                 accessibilityLabel={`${taskSpeech(t, today, now)}. Ketuk untuk ubah`}
               />
             </View>

@@ -19,43 +19,10 @@ import { Txt } from '@/shared/ui/text';
 import { errorMessage } from '../shared/error-messages';
 import { taskSchema, type TaskForm } from './forms';
 import { useDeleteTask, useSaveTask, useSchedules, useTask } from './hooks';
+import { pendingEditText, TASK_FORM_TEXT } from './task-form-text';
 
 const NO_COURSE = '__none__';
-
-type KindText = {
-  noun: string;
-  newTitle: string;
-  editTitle: string;
-  timeLabel: string;
-  titlePlaceholder: string;
-  notePlaceholder: string;
-  saved: string;
-  deleted: string;
-};
-
-/** Teks K3 yang ikut jenis (desain 9.8). */
-const TEXT: Record<TaskKind, KindText> = {
-  tugas: {
-    noun: 'tugas',
-    newTitle: 'Tugas baru',
-    editTitle: 'Ubah tugas',
-    timeLabel: 'Deadline',
-    titlePlaceholder: 'Kuis Statistika',
-    notePlaceholder: 'Bab 3–4',
-    saved: 'Tugas disimpan',
-    deleted: 'Tugas dihapus',
-  },
-  ujian: {
-    noun: 'ujian',
-    newTitle: 'Ujian baru',
-    editTitle: 'Ubah ujian',
-    timeLabel: 'Waktu ujian',
-    titlePlaceholder: 'UAS Kalkulus',
-    notePlaceholder: 'Ruang, nomor kursi, bahan yang dibawa',
-    saved: 'Ujian disimpan',
-    deleted: 'Ujian dihapus',
-  },
-};
+const TEXT = TASK_FORM_TEXT;
 
 /** K3 · Form tugas (tambah / ubah) */
 export function TaskFormScreen() {
@@ -65,20 +32,21 @@ export function TaskFormScreen() {
   const close = () => router.back();
   // Nilai awal jenis: dari item (mode ubah) atau parameter rute `kind=ujian`; selain itu `tugas` (K71).
   const startKind: TaskKind = existing.data?.kind ?? kindFromParam(params.kind);
-  const title = id ? TEXT[startKind].editTitle : TEXT[startKind].newTitle;
+  // Selagi item belum termuat, jenisnya belum pasti: pakai `kind` dari K1 atau teks netral.
+  const pending = pendingEditText(params.kind);
 
   if (id && existing.isPending) {
     return (
-      <Screen header={<ScreenHeader title={title} left={{ label: 'Batal', onPress: close }} />}>
+      <Screen header={<ScreenHeader title={pending.editTitle} left={{ label: 'Batal', onPress: close }} />}>
         <ScreenSkeleton label="tugas" rows={5} />
       </Screen>
     );
   }
   if (id && existing.isError) {
     return (
-      <Screen header={<ScreenHeader title={title} left={{ label: 'Kembali', onPress: close }} />}>
+      <Screen header={<ScreenHeader title={pending.editTitle} left={{ label: 'Kembali', onPress: close }} />}>
         {hasCode(existing.error, 'NOT_FOUND') ? (
-          <EmptyState message="Tugas ini sudah tidak ada." actionLabel="Kembali" onAction={close} />
+          <EmptyState message={pending.notFound} actionLabel="Kembali" onAction={close} />
         ) : (
           <ErrorPanel message={errorMessage(existing.error)} onRetry={() => existing.refetch()} />
         )}

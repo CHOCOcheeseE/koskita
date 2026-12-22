@@ -130,6 +130,11 @@ export function isPastExam(task: Pick<StudyTask, 'kind' | 'status' | 'deadline'>
   return task.kind === 'ujian' && task.status === 'belum' && Date.parse(task.deadline) < Date.parse(nowIso);
 }
 
+/** Isi "Tugas terdekat" di Beranda: ujian yang sudah lewat tidak pernah tampil, walau dari cache basi. */
+export function homeUpcomingTasks<T extends Pick<StudyTask, 'kind' | 'status' | 'deadline'>>(tasks: T[], nowIso: string): T[] {
+  return tasks.filter((t) => !isPastExam(t, nowIso));
+}
+
 /** Nilai jenis dari parameter rute: hanya `ujian` yang dikenali, selain itu `tugas` (K71). */
 export function kindFromParam(value: string | string[] | undefined): TaskKind {
   return value === 'ujian' ? 'ujian' : 'tugas';

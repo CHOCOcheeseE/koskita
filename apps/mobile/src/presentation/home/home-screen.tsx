@@ -5,6 +5,7 @@ import Reanimated, { FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { clock } from '@/data/container';
 import { initialsOf } from '@/domain/auth/auth';
 import { allowanceState, splitState, type HomeSummary } from '@/domain/home/home';
+import { homeUpcomingTasks } from '@/domain/study/study';
 import { formatLongDate, formatRupiah } from '@/shared/format';
 import { motion, spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
@@ -17,11 +18,16 @@ import { Txt } from '@/shared/ui/text';
 
 import { useMe } from '../auth/hooks';
 import { errorMessage } from '../shared/error-messages';
+import { studyOpenParams, type Segment } from '../study/open-request';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from '../study/task-badge';
 import { useHomeToday } from './hooks';
 
 /** Baris yang hilang (sudah transfer) memudar 220 ms; diam jika kurangi gerakan aktif. */
 const fadeOut = FadeOut.duration(motion.base).reduceMotion(ReduceMotion.System);
+
+/** Buka K1 dengan token unik, supaya tiap ketukan terdeteksi walau tab Kuliah tetap ter-mount. */
+const openStudy = (segment: Segment) =>
+  router.push({ pathname: '/kuliah', params: studyOpenParams(segment, clock.now().getTime()) });
 
 const addExpense = () => router.push({ pathname: '/transaksi/baru', params: { dari: 'beranda' } });
 
@@ -181,7 +187,7 @@ function ClassesSection({ data }: { data: HomeSummary }) {
           <Txt variant="body" color="inkMuted">
             Tidak ada kelas hari ini.
           </Txt>
-          <Button label="Atur jadwal" variant="text" onPress={() => router.push({ pathname: '/kuliah', params: { segmen: 'jadwal' } })} />
+          <Button label="Atur jadwal" variant="text" onPress={() => openStudy('jadwal')} />
         </View>
       ) : (
         data.classesToday.map((c) => (
@@ -196,7 +202,7 @@ function ClassesSection({ data }: { data: HomeSummary }) {
               ) : undefined
             }
             accessibilityLabel={`${c.courseName}, jam ${c.startTime} sampai ${c.endTime}${c.room ? `, ruang ${c.room}` : ''}`}
-            onPress={() => router.push({ pathname: '/kuliah', params: { segmen: 'jadwal' } })}
+            onPress={() => openStudy('jadwal')}
           />
         ))
       )}
@@ -206,11 +212,13 @@ function ClassesSection({ data }: { data: HomeSummary }) {
 
 function TasksSection({ data }: { data: HomeSummary }) {
   const now = clock.now().toISOString();
-  const openTasks = () => router.push({ pathname: '/kuliah', params: { segmen: 'tugas' } });
+  // Server sudah membuang ujian lewat (K62), tapi data cache bisa basi: saring lagi di sini (desain 15.3).
+  const tasks = homeUpcomingTasks(data.upcomingTasks, now);
+  const openTasks = () => openStudy('tugas');
   return (
     <>
       <SectionDivider title="Tugas terdekat" />
-      {data.upcomingTasks.length === 0 ? (
+      {tasks.length === 0 ? (
         <View style={styles.inline}>
           <Txt variant="body" color="inkMuted">
             Belum ada tugas yang menunggu.
@@ -219,7 +227,7 @@ function TasksSection({ data }: { data: HomeSummary }) {
         </View>
       ) : (
         <>
-          {data.upcomingTasks.map((t) => (
+          {tasks.map((t) => (
             <ListRow
               key={t.id}
               title={`○ ${t.title}`}
