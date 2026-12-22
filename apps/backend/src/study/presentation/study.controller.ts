@@ -60,7 +60,13 @@ export class StudyController {
 
   @Get('tasks')
   async listTasks(@CurrentUser() userId: string, @Query() query: ListTasksQueryDto): Promise<Schemas['TaskPage']> {
-    const page = await this.study.listTasks(userId, query.status ?? 'belum', query.cursor, query.limit ?? DEFAULT_LIMIT);
+    const page = await this.study.listTasks(
+      userId,
+      query.status ?? 'belum',
+      query.kind,
+      query.cursor,
+      query.limit ?? DEFAULT_LIMIT,
+    );
     return { items: page.items.map(toTaskResponse), nextCursor: page.nextCursor };
   }
 

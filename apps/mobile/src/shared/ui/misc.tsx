@@ -31,6 +31,10 @@ export function Avatar({ initials, onPress, accessibilityLabel }: { initials: st
 
 type ListRowProps = {
   title: string;
+  /** Lencana tepat setelah judul; turun ke baris berikut bila tidak muat. */
+  titleBadge?: ReactNode;
+  /** Batas baris judul (bawaan 2). */
+  titleLines?: number;
   subtitle?: string;
   right?: ReactNode;
   below?: ReactNode;
@@ -41,15 +45,36 @@ type ListRowProps = {
 };
 
 /** Baris daftar: area sentuh penuh, judul, subjudul, nilai kanan. */
-export function ListRow({ title, subtitle, right, below, onPress, accessibilityLabel, muted, testID }: ListRowProps) {
+export function ListRow({
+  title,
+  titleBadge,
+  titleLines = 2,
+  subtitle,
+  right,
+  below,
+  onPress,
+  accessibilityLabel,
+  muted,
+  testID,
+}: ListRowProps) {
   const colors = useColors();
+  const titleText = (
+    <Txt variant="body" color={muted ? 'inkMuted' : 'ink'} style={titleBadge ? styles.shrink : styles.flex} numberOfLines={titleLines}>
+      {title}
+    </Txt>
+  );
   const content = (
     <View style={styles.row}>
       <View style={styles.rowMain}>
         <View style={styles.rowTop}>
-          <Txt variant="body" color={muted ? 'inkMuted' : 'ink'} style={styles.flex} numberOfLines={2}>
-            {title}
-          </Txt>
+          {titleBadge ? (
+            <View style={styles.titleWrap}>
+              {titleText}
+              {titleBadge}
+            </View>
+          ) : (
+            titleText
+          )}
           {right}
         </View>
         {subtitle ? (
@@ -215,6 +240,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: touchTarget + 8, paddingVertical: spacing.md, gap: spacing.md },
   rowMain: { flex: 1, gap: 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  titleWrap: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: spacing.xs },
+  shrink: { flexShrink: 1 },
   invite: { gap: spacing.lg, alignItems: 'flex-start', paddingVertical: spacing.md },
   inviteActions: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },

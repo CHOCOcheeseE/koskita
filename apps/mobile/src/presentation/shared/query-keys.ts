@@ -22,7 +22,9 @@ export const queryKeys = {
     all: ['study'] as const,
     schedules: ['study', 'schedules'] as const,
     schedule: (id: string) => ['study', 'schedule', id] as const,
-    tasks: (status: string) => ['study', 'tasks', status] as const,
+    /** Prefix semua daftar tugas; invalidasi lewat prefix ini supaya saringan lain ikut segar (K69). */
+    taskLists: ['study', 'tasks'] as const,
+    tasks: (status: string, kind?: string) => ['study', 'tasks', status, kind ?? 'all'] as const,
     task: (id: string) => ['study', 'task', id] as const,
   },
 };

@@ -24,6 +24,7 @@ export function toScheduleResponse(s: ScheduleView): Schemas['ClassSchedule'] {
 export function toTaskResponse(t: TaskView): Schemas['StudyTask'] {
   return {
     id: t.id,
+    kind: t.kind,
     title: t.title,
     scheduleId: t.scheduleId,
     courseName: t.courseName,

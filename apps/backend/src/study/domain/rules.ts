@@ -2,6 +2,9 @@ import { AppError } from '../../common/domain/app-error';
 
 export type TaskStatus = 'belum' | 'selesai';
 export type DeadlineLabel = 'overdue' | 'due_soon';
+/** KLH-04. `ujian`: `deadline` berarti waktu mulai ujian. */
+export type TaskKind = 'tugas' | 'ujian';
+export const TASK_KINDS: readonly TaskKind[] = ['tugas', 'ujian'];
 
 export interface ScheduleSlot {
   id: string;
@@ -54,15 +57,24 @@ export function findConflicts(target: ScheduleSlot, others: ScheduleSlot[]): Sch
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Hanya untuk tugas `belum`:
- * - overdue: deadline < sekarang
- * - due_soon: sekarang <= deadline <= sekarang + 24 jam
+ * Hanya untuk item `belum`:
+ * - overdue: hanya `tugas`, deadline < sekarang. Ujian yang sudah lewat -> null (KLH-04b).
+ * - due_soon: kedua jenis, sekarang <= deadline <= sekarang + 24 jam
  */
-export function deadlineLabel(deadline: Date, status: TaskStatus, now: Date): DeadlineLabel | null {
+export function deadlineLabel(deadline: Date, status: TaskStatus, kind: TaskKind, now: Date): DeadlineLabel | null {
   if (status !== 'belum') return null;
   const d = deadline.getTime();
   const n = now.getTime();
-  if (d < n) return 'overdue';
+  if (d < n) return kind === 'tugas' ? 'overdue' : null;
   if (d <= n + DAY_MS) return 'due_soon';
   return null;
+}
+
+/**
+ * Item yang boleh tampil di Beranda (`upcomingTasks`): status `belum`, kecuali ujian yang waktunya sudah lewat.
+ * Repository `listUpcoming` memakai `where` yang setara dengan fungsi ini.
+ */
+export function isUpcomingOnHome(task: { status: TaskStatus; kind: TaskKind; deadline: Date }, now: Date): boolean {
+  if (task.status !== 'belum') return false;
+  return !(task.kind === 'ujian' && task.deadline.getTime() < now.getTime());
 }

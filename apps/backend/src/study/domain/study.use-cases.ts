@@ -10,6 +10,7 @@ import {
   findConflicts,
   minutesToTime,
   ScheduleConflict,
+  TaskKind,
   TaskStatus,
   timeToMinutes,
 } from './rules';
@@ -27,6 +28,8 @@ export interface ScheduleView extends ClassSchedule {
 }
 
 export interface TaskInput {
+  /** Tanpa `kind` item disimpan sebagai `tugas`. */
+  kind?: TaskKind;
   title: string;
   scheduleId?: string | null;
   deadline: string;
@@ -90,10 +93,16 @@ export class StudyUseCases {
 
   // ------------------------------------------------------------ tugas
 
-  async listTasks(userId: string, status: TaskStatus, cursor: string | undefined, limit: number): Promise<Page<TaskView>> {
+  async listTasks(
+    userId: string,
+    status: TaskStatus,
+    kind: TaskKind | undefined,
+    cursor: string | undefined,
+    limit: number,
+  ): Promise<Page<TaskView>> {
     const decoded = decodeCursor(cursor);
     const after: TaskCursor | null = decoded ? { value: parseCursorDate(decoded.v), id: decoded.i } : null;
-    const rows = await this.tasks.list(userId, status, after, limit + 1);
+    const rows = await this.tasks.list(userId, status, kind, after, limit + 1);
     const page = toPage(rows, limit, (t) => ({
       v: (status === 'belum' ? t.deadline : (t.completedAt ?? t.deadline)).toISOString(),
       i: t.id,
@@ -101,15 +110,19 @@ export class StudyUseCases {
     return { items: page.items.map((t) => this.taskView(t)), nextCursor: page.nextCursor };
   }
 
-  /** Maksimal 3 tugas `belum`, deadline terdekat (yang terlambat paling atas). */
+  /**
+   * Maksimal 3 item `belum`, deadline terdekat (tugas terlambat paling atas).
+   * Ujian yang sudah lewat dibuang di query, jadi Beranda tetap 3 item bila masih ada.
+   */
   async upcomingTasks(userId: string): Promise<TaskView[]> {
-    const rows = await this.tasks.list(userId, 'belum', null, 3);
+    const rows = await this.tasks.listUpcoming(userId, this.clock.now(), 3);
     return rows.map((t) => this.taskView(t));
   }
 
   async createTask(userId: string, input: TaskInput): Promise<TaskView> {
     const scheduleId = await this.checkSchedule(userId, input.scheduleId ?? null);
     const created = await this.tasks.create(userId, {
+      kind: input.kind ?? 'tugas',
       title: input.title.trim(),
       scheduleId,
       deadline: new Date(input.deadline),
@@ -131,6 +144,7 @@ export class StudyUseCases {
     let completedAt: Date | null = null;
     if (status === 'selesai') completedAt = current.status === 'selesai' ? current.completedAt : this.clock.now();
     const updated = await this.tasks.update(id, {
+      kind: patch.kind ?? current.kind,
       title: patch.title !== undefined ? patch.title.trim() : current.title,
       scheduleId,
       deadline: patch.deadline !== undefined ? new Date(patch.deadline) : current.deadline,
@@ -187,6 +201,6 @@ export class StudyUseCases {
   }
 
   private taskView(task: StudyTask): TaskView {
-    return { ...task, deadlineLabel: deadlineLabel(task.deadline, task.status, this.clock.now()) };
+    return { ...task, deadlineLabel: deadlineLabel(task.deadline, task.status, task.kind, this.clock.now()) };
   }
 }

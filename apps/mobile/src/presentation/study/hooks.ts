@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 
 import { container } from '@/data/container';
 import type { Page } from '@/domain/shared/page';
-import type { ScheduleInput, StudyTask, TaskInput, TaskStatus } from '@/domain/study/study';
+import type { ScheduleInput, StudyTask, TaskInput, TaskKind, TaskStatus } from '@/domain/study/study';
 
 import { queryKeys } from '../shared/query-keys';
 
@@ -20,10 +20,11 @@ export function useSchedule(id: string | undefined) {
   });
 }
 
-export function useTasks(status: TaskStatus) {
+/** Daftar tugas per status; `kind` diisi hanya saat saringan Ujian aktif (K69, K70). */
+export function useTasks(status: TaskStatus, kind?: TaskKind) {
   return useInfiniteQuery({
-    queryKey: queryKeys.study.tasks(status),
-    queryFn: ({ pageParam }) => study.listTasks(status, pageParam),
+    queryKey: queryKeys.study.tasks(status, kind),
+    queryFn: ({ pageParam }) => study.listTasks(status, kind, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -72,10 +73,10 @@ export function useDeleteTask() {
 type TaskPages = InfiniteData<Page<StudyTask>, string | null>;
 
 /** Centang tugas dengan pembaruan optimistis: baris keluar dari daftar, kembali jika gagal. */
-export function useToggleTask(listStatus: TaskStatus) {
+export function useToggleTask(listStatus: TaskStatus, listKind?: TaskKind) {
   const qc = useQueryClient();
   const invalidate = useInvalidateStudy();
-  const key = queryKeys.study.tasks(listStatus);
+  const key = queryKeys.study.tasks(listStatus, listKind);
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: TaskStatus }) => study.setTaskStatus(id, status),
     onMutate: async ({ id }) => {

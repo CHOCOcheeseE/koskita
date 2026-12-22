@@ -10,7 +10,7 @@ import {
   TaskData,
   TaskRepository,
 } from '../domain/ports';
-import type { TaskStatus } from '../domain/rules';
+import type { TaskKind, TaskStatus } from '../domain/rules';
 
 function toSchedule(row: ScheduleRow): ClassSchedule {
   return {
@@ -61,6 +61,7 @@ function toTask(row: TaskRow): StudyTask {
   return {
     id: row.id,
     userId: row.userId,
+    kind: row.kind as TaskKind,
     title: row.title,
     scheduleId: row.scheduleId,
     courseName: row.schedule?.courseName ?? null,
@@ -93,8 +94,14 @@ export class PrismaTaskRepository implements TaskRepository {
     await this.prisma.studyTask.delete({ where: { id } });
   }
 
-  async list(userId: string, status: TaskStatus, after: TaskCursor | null, take: number): Promise<StudyTask[]> {
-    const where: Prisma.StudyTaskWhereInput = { userId, status };
+  async list(
+    userId: string,
+    status: TaskStatus,
+    kind: TaskKind | undefined,
+    after: TaskCursor | null,
+    take: number,
+  ): Promise<StudyTask[]> {
+    const where: Prisma.StudyTaskWhereInput = { userId, status, ...(kind ? { kind } : {}) };
     let orderBy: Prisma.StudyTaskOrderByWithRelationInput[];
     if (status === 'belum') {
       orderBy = [{ deadline: 'asc' }, { id: 'asc' }];
@@ -104,6 +111,17 @@ export class PrismaTaskRepository implements TaskRepository {
       if (after) where.OR = [{ completedAt: { lt: after.value } }, { completedAt: after.value, id: { lt: after.id } }];
     }
     const rows = await this.prisma.studyTask.findMany({ where, orderBy, take, include: taskInclude });
+    return rows.map(toTask);
+  }
+
+  /** Setara `isUpcomingOnHome`: `belum`, kecuali ujian dengan deadline < now. */
+  async listUpcoming(userId: string, now: Date, take: number): Promise<StudyTask[]> {
+    const rows = await this.prisma.studyTask.findMany({
+      where: { userId, status: 'belum', NOT: { kind: 'ujian', deadline: { lt: now } } },
+      orderBy: [{ deadline: 'asc' }, { id: 'asc' }],
+      take,
+      include: taskInclude,
+    });
     return rows.map(toTask);
   }
 }

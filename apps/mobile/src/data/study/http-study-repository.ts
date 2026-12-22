@@ -5,6 +5,7 @@ import type {
   StudyRepository,
   StudyTask,
   TaskInput,
+  TaskKind,
   TaskStatus,
 } from '@/domain/study/study';
 
@@ -42,9 +43,10 @@ export class HttpStudyRepository implements StudyRepository {
     await this.api.request<void>('DELETE', `/v1/study/schedules/${enc(id)}`);
   }
 
-  async listTasks(status: TaskStatus, cursor?: string | null): Promise<Page<StudyTask>> {
+  async listTasks(status: TaskStatus, kind?: TaskKind, cursor?: string | null): Promise<Page<StudyTask>> {
+    // `kind` hanya dikirim bila ada; tanpa `kind` = semua jenis (K63, K70).
     const res = await this.api.request<Schemas['TaskPage']>('GET', '/v1/study/tasks', {
-      query: { status, cursor, limit: 20 },
+      query: { status, kind, cursor, limit: 20 },
     });
     return { items: res.items.map(toTask), nextCursor: res.nextCursor };
   }

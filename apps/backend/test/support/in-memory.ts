@@ -29,7 +29,7 @@ import type {
   TaskData,
   TaskRepository,
 } from '../../src/study/domain/ports';
-import type { TaskStatus } from '../../src/study/domain/rules';
+import { isUpcomingOnHome, type TaskKind, type TaskStatus } from '../../src/study/domain/rules';
 import type { Category } from '../../src/wallet/domain/categories';
 import type { BudgetRepository, Transaction, TransactionCursor, TransactionRepository } from '../../src/wallet/domain/ports';
 
@@ -397,9 +397,25 @@ export class MemoryTaskRepository implements TaskRepository {
     this.db.tasks.delete(id);
   }
 
-  async list(userId: string, status: TaskStatus, after: TaskCursor | null, take: number): Promise<StudyTask[]> {
+  async listUpcoming(userId: string, now: Date, take: number): Promise<StudyTask[]> {
+    return [...this.db.tasks.values()]
+      .filter((t) => t.userId === userId && isUpcomingOnHome(t, now))
+      .sort((a, b) => a.deadline.getTime() - b.deadline.getTime() || a.id.localeCompare(b.id))
+      .slice(0, take)
+      .map((t) => this.view(t));
+  }
+
+  async list(
+    userId: string,
+    status: TaskStatus,
+    kind: TaskKind | undefined,
+    after: TaskCursor | null,
+    take: number,
+  ): Promise<StudyTask[]> {
     const value = (t: Omit<StudyTask, 'courseName'>) => (status === 'belum' ? t.deadline : t.completedAt!).toISOString();
-    const rows = [...this.db.tasks.values()].filter((t) => t.userId === userId && t.status === status);
+    const rows = [...this.db.tasks.values()].filter(
+      (t) => t.userId === userId && t.status === status && (kind === undefined || t.kind === kind),
+    );
     const asc = status === 'belum';
     const key = (t: Omit<StudyTask, 'courseName'>) => `${value(t)}|${t.id}`;
     const afterKey = after ? `${after.value.toISOString()}|${after.id}` : null;

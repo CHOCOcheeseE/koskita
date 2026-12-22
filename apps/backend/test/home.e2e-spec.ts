@@ -65,5 +65,37 @@ describe('home (e2e)', () => {
     expect(res.body.classesToday.map((x: { courseName: string }) => x.courseName)).toEqual(['Jaringan', 'Basis Data']);
     expect(res.body.upcomingTasks.map((x: { title: string }) => x.title)).toEqual(['Tugas 1 terlambat', 'Tugas 2', 'Tugas 3']);
     expect(res.body.upcomingTasks[0].deadlineLabel).toBe('overdue');
+    expect(res.body.upcomingTasks.map((x: { kind: string }) => x.kind)).toEqual(['tugas', 'tugas', 'tugas']);
+  });
+
+  it('KLH-04b: ujian yang sudah lewat dibuang, Beranda tetap 3 item; ujian mendatang ikut', async () => {
+    const s = await registerUser(t);
+    const post = (body: Record<string, unknown>) => t.http.post('/v1/study/tasks').set(s.auth).send(body).expect(201);
+    // Sekarang Selasa 24 Nov 10.00 WIB. Dua ujian lewat paling awal, lalu 4 item mendatang.
+    await post({ kind: 'ujian', title: 'UTS lewat 1', deadline: '2026-11-20T01:00:00Z' });
+    await post({ kind: 'ujian', title: 'UTS lewat 2', deadline: '2026-11-24T02:59:00Z' });
+    await post({ title: 'Tugas terlambat', deadline: '2026-11-21T01:00:00Z' });
+    await post({ kind: 'ujian', title: 'UAS tepat sekarang', deadline: '2026-11-24T03:00:00Z' });
+    await post({ title: 'Tugas besok', deadline: '2026-11-25T01:00:00Z' });
+    await post({ title: 'Tugas lusa', deadline: '2026-11-26T01:00:00Z' });
+
+    const res = await t.http.get('/v1/home/today').set(s.auth).expect(200);
+    expect(res.body.upcomingTasks.map((x: { title: string }) => x.title)).toEqual(['Tugas terlambat', 'UAS tepat sekarang', 'Tugas besok']);
+    expect(res.body.upcomingTasks[1]).toMatchObject({ kind: 'ujian', deadlineLabel: 'due_soon' });
+
+    // Ujian lewat tetap ada di daftar Kuliah (tidak hilang), hanya tidak di Beranda.
+    const list = await t.http.get('/v1/study/tasks?kind=ujian').set(s.auth).expect(200);
+    expect(list.body.items.map((x: { title: string; deadlineLabel: unknown }) => [x.title, x.deadlineLabel])).toEqual([
+      ['UTS lewat 1', null],
+      ['UTS lewat 2', null],
+      ['UAS tepat sekarang', 'due_soon'],
+    ]);
+  });
+
+  it('KLH-04b: hanya ujian lewat -> upcomingTasks kosong', async () => {
+    const s = await registerUser(t);
+    await t.http.post('/v1/study/tasks').set(s.auth).send({ kind: 'ujian', title: 'UTS lewat', deadline: '2026-11-20T01:00:00Z' }).expect(201);
+    const res = await t.http.get('/v1/home/today').set(s.auth).expect(200);
+    expect(res.body.upcomingTasks).toEqual([]);
   });
 });

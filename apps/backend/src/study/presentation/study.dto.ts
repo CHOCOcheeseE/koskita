@@ -2,11 +2,10 @@ import { Type } from 'class-transformer';
 import { IsDefined, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { PageQueryDto } from '../../common/presentation/pagination.dto';
 import { IsDateTime, isPresent, TIME_RE, Trim } from '../../common/presentation/validation';
-import type { TaskStatus } from '../domain/rules';
+import { TASK_KINDS, type TaskKind, type TaskStatus } from '../domain/rules';
 
 const TIME_MESSAGE = (field: string) => ({ message: `${field} harus jam format HH:mm, contoh 08:00` });
 const TASK_STATUSES: TaskStatus[] = ['belum', 'selesai'];
-
 export class ScheduleInputDto {
   @IsDefined()
   @Trim()
@@ -77,6 +76,10 @@ export class ListSchedulesQueryDto {
 }
 
 export class TaskInputDto {
+  @ValidateIf(isPresent('kind'))
+  @IsIn(TASK_KINDS)
+  kind?: TaskKind;
+
   @IsDefined()
   @Trim()
   @IsString()
@@ -99,6 +102,10 @@ export class TaskInputDto {
 }
 
 export class TaskPatchDto {
+  @ValidateIf(isPresent('kind'))
+  @IsIn(TASK_KINDS)
+  kind?: TaskKind;
+
   @ValidateIf(isPresent('title'))
   @Trim()
   @IsString()
@@ -128,4 +135,9 @@ export class ListTasksQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(TASK_STATUSES)
   status?: TaskStatus;
+
+  /** `?kind=` (kosong) dan `?kind=a&kind=b` (array) juga ditolak 400. */
+  @IsOptional()
+  @IsIn(TASK_KINDS)
+  kind?: TaskKind;
 }

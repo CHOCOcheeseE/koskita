@@ -23,10 +23,13 @@ export type ScheduleInput = {
 
 export type TaskStatus = 'belum' | 'selesai';
 export type DeadlineLabel = 'overdue' | 'due_soon';
+/** Jenis item berwaktu di modul Kuliah (KLH-04). */
+export type TaskKind = 'tugas' | 'ujian';
 
 export type StudyTask = {
   id: string;
   title: string;
+  kind: TaskKind;
   scheduleId: string | null;
   courseName: string | null;
   deadline: string;
@@ -39,6 +42,7 @@ export type StudyTask = {
 
 export type TaskInput = {
   title: string;
+  kind?: TaskKind;
   scheduleId?: string | null;
   deadline: string;
   note?: string | null;
@@ -50,7 +54,7 @@ export interface StudyRepository {
   createSchedule(input: ScheduleInput): Promise<ClassSchedule>;
   updateSchedule(id: string, input: Partial<ScheduleInput>): Promise<ClassSchedule>;
   deleteSchedule(id: string): Promise<void>;
-  listTasks(status: TaskStatus, cursor?: string | null): Promise<Page<StudyTask>>;
+  listTasks(status: TaskStatus, kind?: TaskKind, cursor?: string | null): Promise<Page<StudyTask>>;
   getTask(id: string): Promise<StudyTask>;
   createTask(input: TaskInput): Promise<StudyTask>;
   updateTask(id: string, patch: Partial<TaskInput> & { status?: TaskStatus }): Promise<StudyTask>;
@@ -80,7 +84,7 @@ export function createStudyUseCases(repo: StudyRepository) {
     createSchedule: (input: ScheduleInput) => repo.createSchedule(cleanSchedule(input)),
     updateSchedule: (id: string, input: ScheduleInput) => repo.updateSchedule(id, cleanSchedule(input)),
     deleteSchedule: (id: string) => repo.deleteSchedule(id),
-    listTasks: (status: TaskStatus, cursor?: string | null) => repo.listTasks(status, cursor),
+    listTasks: (status: TaskStatus, kind?: TaskKind, cursor?: string | null) => repo.listTasks(status, kind, cursor),
     getTask: (id: string) => repo.getTask(id),
     createTask: (input: TaskInput) => repo.createTask(cleanTask(input)),
     updateTask: (id: string, input: TaskInput) => repo.updateTask(id, cleanTask(input)),
@@ -116,4 +120,17 @@ export function deadlineBadge(task: Pick<StudyTask, 'deadline' | 'deadlineLabel'
   if (deadlineDate === todayWibDate) return 'today';
   if (deadlineDate === addDays(todayWibDate, 1)) return 'tomorrow';
   return 'soon';
+}
+
+/**
+ * Ujian yang belum dicentang dan waktunya sudah lewat (K68).
+ * Dipakai hanya untuk teks netral, bukan lencana: server tidak pernah memberi `overdue` untuk ujian.
+ */
+export function isPastExam(task: Pick<StudyTask, 'kind' | 'status' | 'deadline'>, nowIso: string): boolean {
+  return task.kind === 'ujian' && task.status === 'belum' && Date.parse(task.deadline) < Date.parse(nowIso);
+}
+
+/** Nilai jenis dari parameter rute: hanya `ujian` yang dikenali, selain itu `tugas` (K71). */
+export function kindFromParam(value: string | string[] | undefined): TaskKind {
+  return value === 'ujian' ? 'ujian' : 'tugas';
 }

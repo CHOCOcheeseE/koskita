@@ -175,7 +175,16 @@ describe('kepatuhan kontrak OpenAPI (e2e)', () => {
     });
     await call('post', '/v1/study/tasks', 201, { token: A, body: { title: 'Kuis', deadline: '2026-11-20T01:00:00Z' } });
     await call('post', '/v1/study/tasks', 422, { token: B, body: { title: 'Nyontek', scheduleId: sched.id, deadline: '2026-11-25T01:00:00Z' } });
+    const exam = await call('post', '/v1/study/tasks', 201, {
+      token: A,
+      body: { kind: 'ujian', title: 'UAS Kalkulus', deadline: '2026-11-20T01:00:00Z' },
+    });
+    expect(exam).toMatchObject({ kind: 'ujian', deadlineLabel: null });
+    await call('post', '/v1/study/tasks', 400, { token: A, body: { kind: 'kuis', title: 'Kuis', deadline: '2026-11-25T01:00:00Z' } });
     await call('get', '/v1/study/tasks', 200, { token: A });
+    await call('get', '/v1/study/tasks', 200, { token: A, query: 'kind=ujian' });
+    await call('get', '/v1/study/tasks', 400, { token: A, query: 'kind=UJIAN' });
+    await call('patch', '/v1/study/tasks/{taskId}', 200, { token: A, params: { taskId: exam.id }, body: { kind: 'tugas' } });
     await call('get', '/v1/study/tasks/{taskId}', 200, { token: A, params: { taskId: task.id } });
     await call('patch', '/v1/study/tasks/{taskId}', 200, { token: A, params: { taskId: task.id }, body: { status: 'selesai' } });
     await call('get', '/v1/study/tasks', 200, { token: A, query: 'status=selesai' });

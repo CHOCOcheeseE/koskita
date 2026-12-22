@@ -1,10 +1,23 @@
-import { deadlineBadge, type StudyTask } from '@/domain/study/study';
+import { deadlineBadge, isPastExam, type StudyTask } from '@/domain/study/study';
 import { dateWibOf, timeWibOf } from '@/domain/shared/wib';
 import { formatShortDate } from '@/shared/format';
 import { StatusBadge } from '@/shared/ui/feedback';
+import { Txt } from '@/shared/ui/text';
 
-/** Lencana deadline: "Terlambat" / "Hari ini" / "Besok", atau null (tampil tanggal saja). */
-export function TaskDeadlineBadge({ task, today }: { task: StudyTask; today: string }) {
+export const PAST_EXAM_TEXT = 'Sudah lewat, centang kalau sudah ikut';
+
+/**
+ * Lencana deadline: "Terlambat" / "Hari ini" / "Besok", atau null (tampil tanggal saja).
+ * Ujian yang sudah lewat diganti teks netral abu, bukan lencana (K68).
+ */
+export function TaskDeadlineBadge({ task, today, now }: { task: StudyTask; today: string; now: string }) {
+  if (isPastExam(task, now)) {
+    return (
+      <Txt variant="label" color="inkMuted">
+        {PAST_EXAM_TEXT}
+      </Txt>
+    );
+  }
   const badge = deadlineBadge(task, today);
   if (badge === 'overdue') return <StatusBadge kind="overdue" label="Terlambat" />;
   if (badge === 'today') return <StatusBadge kind="due_soon" label="Hari ini" />;
@@ -17,17 +30,21 @@ export function deadlineText(task: StudyTask): string {
   return `${formatShortDate(dateWibOf(task.deadline))} ${timeWibOf(task.deadline)}`;
 }
 
-/** Label baris tugas untuk pembaca layar. */
-export function taskSpeech(task: StudyTask, today: string): string {
+/** Label baris tugas/ujian untuk pembaca layar (teks 9.8). */
+export function taskSpeech(task: StudyTask, today: string, now: string): string {
+  const exam = task.kind === 'ujian';
+  const prefix = exam ? 'Ujian, ' : '';
+  if (isPastExam(task, now)) return `${prefix}${task.title}, ${PAST_EXAM_TEXT.toLowerCase()}`;
+  const word = exam ? 'waktu ujian' : 'deadline';
   const badge = deadlineBadge(task, today);
   const when =
     badge === 'overdue'
       ? 'terlambat'
       : badge === 'today'
-        ? `deadline hari ini jam ${timeWibOf(task.deadline)}`
+        ? `${word} hari ini jam ${timeWibOf(task.deadline)}`
         : badge === 'tomorrow'
-          ? `deadline besok jam ${timeWibOf(task.deadline)}`
-          : `deadline ${deadlineText(task)}`;
+          ? `${word} besok jam ${timeWibOf(task.deadline)}`
+          : `${word} ${deadlineText(task)}`;
   const course = task.courseName ? `, ${task.courseName}` : '';
-  return `${task.title}${course}, ${when}, ${task.status === 'selesai' ? 'selesai' : 'belum selesai'}`;
+  return `${prefix}${task.title}${course}, ${when}, ${task.status === 'selesai' ? 'selesai' : 'belum selesai'}`;
 }

@@ -1,6 +1,6 @@
 # KosKita Backend
 
-API NestJS untuk KosKita. Acuan tunggal: `contracts/openapi.yaml` (v1.1.0). Semua rute diawali `/v1`.
+API NestJS untuk KosKita. Acuan tunggal: `contracts/openapi.yaml` (v1.4.0). Semua rute diawali `/v1`.
 
 ## Menjalankan
 
@@ -60,6 +60,7 @@ test/
 - **Kode undangan** dibuat dengan `crypto.randomInt` (CSPRNG), bukan `Math.random`.
 - **Teks satu baris** (kontrak 1.3.0, PRB-02): nama daftar akun, nama profil, nama grup, dan judul tagihan ditolak 400 `VALIDATION_FAILED` ("Tidak boleh berisi baris baru atau karakter tersembunyi") jika berisi baris baru, tab, kontrol C0/C1, U+2028/2029, atau karakter arah teks. Dicek setelah trim. Daftar karakternya ada di `src/common/domain/text.ts` dan dites sama persis dengan `pattern` kontrak.
 - **Bagian Rp0** (kontrak 1.3.0, PRB-03): bagian ber-`amount` 0 langsung `lunas` saat tagihan dibuat, tidak menghalangi hapus tagihan, dan tidak muncul di `dueShares` Beranda. Data lama dibereskan migrasi `20261216000000_zero_share_settled`.
+- **Jenis tugas/ujian** (kontrak 1.4.0, KLH-04): `kind` = `tugas` (bawaan bila tidak dikirim) atau `ujian`; nilai lain di body atau query → 400 `details.kind`. Label tenggat dihitung satu fungsi `deadlineLabel` di `src/study/domain/rules.ts`: ujian tidak pernah `overdue`. `GET /study/tasks?kind=` menyaring tanpa mengubah urutan atau bentuk kursor. Beranda memakai `listUpcoming` yang membuang ujian `belum` yang waktunya sudah lewat di query (setara `isUpcomingOnHome`), jadi tetap 3 item bila masih ada.
 - **Env**: backend menolak start kalau `JWT_ACCESS_SECRET` kurang dari 32 karakter atau masih nilai contoh dari `.env.example` (mengandung "ganti"). Buat nilai acak dengan `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 ## Tes

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { FadeOut, ReduceMotion } from 'react-native-reanimated';
 
+import { clock } from '@/data/container';
 import { initialsOf } from '@/domain/auth/auth';
 import { allowanceState, splitState, type HomeSummary } from '@/domain/home/home';
 import { formatLongDate, formatRupiah } from '@/shared/format';
@@ -9,7 +10,7 @@ import { motion, spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
 import { Button, Fab } from '@/shared/ui/button';
 import { DueShareRow } from '@/shared/ui/due';
-import { EmptyState, ErrorPanel, ScreenSkeleton } from '@/shared/ui/feedback';
+import { EmptyState, ErrorPanel, KindBadge, ScreenSkeleton } from '@/shared/ui/feedback';
 import { Screen, SectionDivider } from '@/shared/ui/layout';
 import { Avatar, ListRow } from '@/shared/ui/misc';
 import { Txt } from '@/shared/ui/text';
@@ -204,6 +205,7 @@ function ClassesSection({ data }: { data: HomeSummary }) {
 }
 
 function TasksSection({ data }: { data: HomeSummary }) {
+  const now = clock.now().toISOString();
   const openTasks = () => router.push({ pathname: '/kuliah', params: { segmen: 'tugas' } });
   return (
     <>
@@ -221,9 +223,11 @@ function TasksSection({ data }: { data: HomeSummary }) {
             <ListRow
               key={t.id}
               title={`○ ${t.title}`}
-              right={<TaskDeadlineBadge task={t} today={data.date} />}
+              titleLines={1}
+              titleBadge={t.kind === 'ujian' ? <KindBadge kind={t.kind} /> : undefined}
+              right={<TaskDeadlineBadge task={t} today={data.date} now={now} />}
               subtitle={deadlineText(t)}
-              accessibilityLabel={taskSpeech(t, data.date)}
+              accessibilityLabel={taskSpeech(t, data.date, now)}
               onPress={openTasks}
             />
           ))}

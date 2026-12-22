@@ -146,6 +146,27 @@ export function StatusBadge({ kind, label }: { kind: BadgeKind; label: string })
   );
 }
 
+/**
+ * Lencana jenis item Kuliah (v6): pil grafit terisi tanpa garis tepi, ikon bulatan LJK.
+ * Hanya untuk ujian; jenis dibacakan lewat label baris, jadi lencana ini disembunyikan dari pembaca layar.
+ */
+export function KindBadge({ kind }: { kind: 'tugas' | 'ujian' }) {
+  const colors = useColors();
+  if (kind !== 'ujian') return null;
+  return (
+    <View
+      style={[styles.kindBadge, { backgroundColor: colors.examSoft }]}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
+      <View style={[styles.kindDot, { backgroundColor: colors.exam }]} />
+      <Txt variant="caption" style={{ color: colors.exam }}>
+        Ujian
+      </Txt>
+    </View>
+  );
+}
+
 /** Bilah horizontal anggaran/kategori; varian `over` penuh merah. */
 export function ProgressBar({ ratio, over, accessibilityLabel }: { ratio: number; over?: boolean; accessibilityLabel?: string }) {
   const colors = useColors();
@@ -240,6 +261,16 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderWidth: 1,
   },
+  kindBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+  },
+  kindDot: { width: 10, height: 10, borderRadius: 5 },
   bar: { height: 10, borderRadius: radius.pill, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radius.pill },
   toastWrap: { position: 'absolute', left: 0, right: 0, bottom: 96, alignItems: 'center', paddingHorizontal: 20 },

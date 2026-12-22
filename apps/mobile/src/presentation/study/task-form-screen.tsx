@@ -5,8 +5,9 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { clock } from '@/data/container';
-import { hasCode } from '@/domain/shared/errors';
+import { hasCode, isAppError } from '@/domain/shared/errors';
 import { addDays, dateWibOf, timeWibOf, todayWib, wibToUtcIso } from '@/domain/shared/wib';
+import { kindFromParam, type TaskKind } from '@/domain/study/study';
 import { DAY_SHORT, formatDayShortDate } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
@@ -21,18 +22,55 @@ import { useDeleteTask, useSaveTask, useSchedules, useTask } from './hooks';
 
 const NO_COURSE = '__none__';
 
+type KindText = {
+  noun: string;
+  newTitle: string;
+  editTitle: string;
+  timeLabel: string;
+  titlePlaceholder: string;
+  notePlaceholder: string;
+  saved: string;
+  deleted: string;
+};
+
+/** Teks K3 yang ikut jenis (desain 9.8). */
+const TEXT: Record<TaskKind, KindText> = {
+  tugas: {
+    noun: 'tugas',
+    newTitle: 'Tugas baru',
+    editTitle: 'Ubah tugas',
+    timeLabel: 'Deadline',
+    titlePlaceholder: 'Kuis Statistika',
+    notePlaceholder: 'Bab 3–4',
+    saved: 'Tugas disimpan',
+    deleted: 'Tugas dihapus',
+  },
+  ujian: {
+    noun: 'ujian',
+    newTitle: 'Ujian baru',
+    editTitle: 'Ubah ujian',
+    timeLabel: 'Waktu ujian',
+    titlePlaceholder: 'UAS Kalkulus',
+    notePlaceholder: 'Ruang, nomor kursi, bahan yang dibawa',
+    saved: 'Ujian disimpan',
+    deleted: 'Ujian dihapus',
+  },
+};
+
 /** K3 · Form tugas (tambah / ubah) */
 export function TaskFormScreen() {
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; kind?: string }>();
   const id = params.id;
   const existing = useTask(id);
   const close = () => router.back();
-  const title = id ? 'Ubah tugas' : 'Tugas baru';
+  // Nilai awal jenis: dari item (mode ubah) atau parameter rute `kind=ujian`; selain itu `tugas` (K71).
+  const startKind: TaskKind = existing.data?.kind ?? kindFromParam(params.kind);
+  const title = id ? TEXT[startKind].editTitle : TEXT[startKind].newTitle;
 
   if (id && existing.isPending) {
     return (
       <Screen header={<ScreenHeader title={title} left={{ label: 'Batal', onPress: close }} />}>
-        <ScreenSkeleton label="tugas" rows={4} />
+        <ScreenSkeleton label="tugas" rows={5} />
       </Screen>
     );
   }
@@ -51,25 +89,32 @@ export function TaskFormScreen() {
   const today = todayWib(clock.now());
   const initial: TaskForm = existing.data
     ? {
+        kind: existing.data.kind,
         title: existing.data.title,
         scheduleId: existing.data.scheduleId,
         date: dateWibOf(existing.data.deadline),
         time: timeWibOf(existing.data.deadline),
         note: existing.data.note ?? '',
       }
-    : { title: '', scheduleId: null, date: addDays(today, 1), time: '23:59', note: '' };
+    : { kind: startKind, title: '', scheduleId: null, date: addDays(today, 1), time: '23:59', note: '' };
 
-  return <TaskFormBody id={id} title={title} initial={initial} />;
+  return <TaskFormBody id={id} initial={initial} />;
 }
 
-function TaskFormBody({ id, title, initial }: { id?: string; title: string; initial: TaskForm }) {
+function TaskFormBody({ id, initial }: { id?: string; initial: TaskForm }) {
   const toast = useToast();
   const schedules = useSchedules();
   const save = useSaveTask(id);
   const remove = useDeleteTask();
   const form = useForm<TaskForm>({ resolver: zodResolver(taskSchema), defaultValues: initial });
-  const [date, time] = useWatch({ control: form.control, name: ['date', 'time'] });
+  const [kind, date, time] = useWatch({ control: form.control, name: ['kind', 'date', 'time'] });
   const isPast = new Date(wibToUtcIso(date, time)).getTime() < clock.now().getTime();
+  const text = TEXT[kind];
+  const title = id ? text.editTitle : text.newTitle;
+  // Item di server (untuk dialog dan tombol hapus) memakai jenis yang tersimpan.
+  const stored = TEXT[initial.kind];
+  // `400 details.kind` tidak mungkin dari UI; kalau tetap terjadi, pesan server tampil di bawah baris Jenis.
+  const kindServerError = isAppError(save.error) ? save.error.details?.kind : undefined;
 
   const refetchSchedules = schedules.refetch;
   useEffect(() => {
@@ -83,6 +128,7 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
   const submit = form.handleSubmit((values) =>
     save.mutate(
       {
+        kind: values.kind,
         title: values.title,
         scheduleId: values.scheduleId,
         deadline: wibToUtcIso(values.date, values.time),
@@ -90,7 +136,7 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
       },
       {
         onSuccess: () => {
-          toast.show('Tugas disimpan');
+          toast.show(text.saved);
           router.back();
         },
       },
@@ -98,11 +144,11 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
   );
 
   const onDelete = async () => {
-    const ok = await confirmAction({ title: `Hapus tugas ${initial.title}?`, confirmLabel: 'Hapus', destructive: true });
+    const ok = await confirmAction({ title: `Hapus ${stored.noun} ${initial.title}?`, confirmLabel: 'Hapus', destructive: true });
     if (!ok || !id) return;
     remove.mutate(id, {
       onSuccess: () => {
-        toast.show('Tugas dihapus');
+        toast.show(stored.deleted);
         router.back();
       },
     });
@@ -118,6 +164,26 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
 
   return (
     <Screen header={<ScreenHeader title={title} left={{ label: 'Batal', onPress: () => router.back() }} />}>
+      <Txt variant="label" color="inkMuted" style={styles.label}>
+        Jenis
+      </Txt>
+      <Controller
+        control={form.control}
+        name="kind"
+        render={({ field, fieldState }) => (
+          <ChipGroup<TaskKind>
+            accessibilityLabel="Jenis"
+            value={field.value}
+            onChange={field.onChange}
+            options={[
+              { value: 'tugas', label: 'Tugas' },
+              { value: 'ujian', label: 'Ujian' },
+            ]}
+            error={fieldState.error?.message ?? kindServerError}
+          />
+        )}
+      />
+      <View style={styles.kindGap} />
       <Controller
         control={form.control}
         name="title"
@@ -129,6 +195,7 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
             onBlur={field.onBlur}
             inputRef={field.ref}
             error={fieldState.error?.message}
+            placeholder={text.titlePlaceholder}
             maxLength={80}
             showCounter
           />
@@ -163,7 +230,7 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
             name="date"
             render={({ field }) => (
               <PickerField
-                label="Deadline"
+                label={text.timeLabel}
                 mode="date"
                 value={field.value}
                 display={formatDayShortDate(field.value)}
@@ -189,7 +256,7 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
           />
         </View>
       </View>
-      {isPast ? (
+      {isPast && kind === 'tugas' ? (
         <Txt variant="label" color="statusPending" style={styles.pastHint}>
           Deadline sudah lewat, tugas akan berlabel Terlambat.
         </Txt>
@@ -204,20 +271,21 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
             onChangeText={field.onChange}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
+            placeholder={text.notePlaceholder}
             maxLength={300}
             showCounter
             multiline
           />
         )}
       />
-      {save.isError && !hasCode(save.error, 'SCHEDULE_NOT_FOUND') ? (
+      {save.isError && !hasCode(save.error, 'SCHEDULE_NOT_FOUND') && !kindServerError ? (
         <InfoBar message={errorMessage(save.error)} tone="unpaid" />
       ) : null}
-      <Button label="Simpan tugas" onPress={submit} loading={save.isPending} />
+      <Button label={`Simpan ${text.noun}`} onPress={submit} loading={save.isPending} />
       {id ? (
         <View style={styles.delete}>
           {remove.isError ? <InfoBar message={errorMessage(remove.error)} tone="unpaid" /> : null}
-          <Button label="Hapus tugas" variant="danger-text" onPress={onDelete} loading={remove.isPending} loadingLabel="Menghapus…" />
+          <Button label={`Hapus ${stored.noun}`} variant="danger-text" onPress={onDelete} loading={remove.isPending} loadingLabel="Menghapus…" />
         </View>
       ) : null}
     </Screen>
@@ -227,6 +295,7 @@ function TaskFormBody({ id, title, initial }: { id?: string; title: string; init
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   label: { marginBottom: spacing.xs },
+  kindGap: { height: spacing.lg },
   deadline: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   pastHint: { marginTop: -spacing.sm, marginBottom: spacing.md },
   delete: { marginTop: spacing.xl },

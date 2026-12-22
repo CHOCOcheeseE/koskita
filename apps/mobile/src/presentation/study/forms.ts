@@ -23,6 +23,8 @@ export const scheduleSchema = z
 export type ScheduleForm = z.infer<typeof scheduleSchema>;
 
 export const taskSchema = z.object({
+  // Jenis selalu bagian dari form dan selalu dikirim saat simpan (K71).
+  kind: z.enum(['tugas', 'ujian']),
   title: z
     .string()
     .trim()

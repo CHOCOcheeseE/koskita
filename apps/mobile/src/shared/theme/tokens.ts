@@ -16,6 +16,10 @@ export type ColorTokens = {
   statusPaidSoft: string;
   statusPendingSoft: string;
   statusUnpaidSoft: string;
+  /** Grafit pensil 2B: teks dan ikon lencana "Ujian" saja (v6). */
+  exam: string;
+  /** Kertas LJK: latar lencana "Ujian" saja (v6). */
+  examSoft: string;
 };
 
 export const lightColors: ColorTokens = {
@@ -35,6 +39,8 @@ export const lightColors: ColorTokens = {
   statusPaidSoft: '#DCEFE3',
   statusPendingSoft: '#F6EAD2',
   statusUnpaidSoft: '#F7DEDA',
+  exam: '#3D4250',
+  examSoft: '#E3E5EA',
 };
 
 export const darkColors: ColorTokens = {
@@ -54,6 +60,8 @@ export const darkColors: ColorTokens = {
   statusPaidSoft: '#1B3A2B',
   statusPendingSoft: '#3D2F14',
   statusUnpaidSoft: '#45211E',
+  exam: '#D4D8E0',
+  examSoft: '#2B3650',
 };
 
 export const fonts = {

@@ -1,14 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
 import { clock } from '@/data/container';
 import { isoDayOfWeekWib, todayWib } from '@/domain/shared/wib';
-import { conflictText, schedulesOfDay, type StudyTask, type TaskStatus } from '@/domain/study/study';
+import { conflictText, schedulesOfDay, type StudyTask, type TaskKind, type TaskStatus } from '@/domain/study/study';
 import { DAY_NAMES, DAY_SHORT } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Fab } from '@/shared/ui/button';
-import { EmptyState, ErrorPanel, ScreenSkeleton, useToast } from '@/shared/ui/feedback';
+import { EmptyState, ErrorPanel, KindBadge, ScreenSkeleton, useToast } from '@/shared/ui/feedback';
 import { ChipGroup, Segmented } from '@/shared/ui/fields';
 import { Gap, Screen } from '@/shared/ui/layout';
 import { ListRow, TaskCheckbox } from '@/shared/ui/misc';
@@ -19,10 +19,17 @@ import { useSchedules, useTasks, useToggleTask } from './hooks';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from './task-badge';
 
 type Segment = 'jadwal' | 'tugas';
+/** Saringan K1: Semua (tanpa `kind`) atau Ujian (`kind=ujian`), K70. */
+type KindFilter = 'semua' | 'ujian';
 
 // Segmen terakhir diingat selama aplikasi terbuka.
 let lastSegment: Segment = 'jadwal';
 let lastTaskStatus: TaskStatus = 'belum';
+// Saringan diingat selama tab Kuliah hidup, tidak disimpan ke perangkat.
+let lastKindFilter: KindFilter = 'semua';
+
+const newTask = (kind: TaskKind) =>
+  kind === 'ujian' ? router.push({ pathname: '/tugas/baru', params: { kind: 'ujian' } }) : router.push('/tugas/baru');
 
 /** K1 · Kuliah (Jadwal / Tugas) */
 export function StudyScreen() {
@@ -30,21 +37,27 @@ export function StudyScreen() {
   const requested: Segment | null = params.segmen === 'jadwal' || params.segmen === 'tugas' ? params.segmen : null;
   const [segment, setSegment] = useState<Segment>(requested ?? lastSegment);
   const [seenRequest, setSeenRequest] = useState(requested);
+  // Dari Beranda selalu mulai di saringan Semua; saringan tidak dibawa dari Beranda (desain 15.3).
+  const [filter, setFilter] = useState<KindFilter>(requested === 'tugas' ? 'semua' : lastKindFilter);
 
   // Dibuka dari Beranda dengan ?segmen=…: ikuti permintaan itu.
   if (requested !== seenRequest) {
     setSeenRequest(requested);
     if (requested) setSegment(requested);
+    if (requested === 'tugas') setFilter('semua');
   }
 
   useEffect(() => {
     lastSegment = segment;
   }, [segment]);
+  useEffect(() => {
+    lastKindFilter = filter;
+  }, [filter]);
 
   return segment === 'jadwal' ? (
     <ScheduleView segment={segment} onSegment={setSegment} />
   ) : (
-    <TaskView segment={segment} onSegment={setSegment} />
+    <TaskView segment={segment} onSegment={setSegment} filter={filter} onFilter={setFilter} />
   );
 }
 
@@ -130,21 +143,40 @@ function ScheduleView({ segment, onSegment }: { segment: Segment; onSegment: (s:
   );
 }
 
-function TaskView({ segment, onSegment }: { segment: Segment; onSegment: (s: Segment) => void }) {
+function TaskView({
+  segment,
+  onSegment,
+  filter,
+  onFilter,
+}: {
+  segment: Segment;
+  onSegment: (s: Segment) => void;
+  filter: KindFilter;
+  onFilter: (f: KindFilter) => void;
+}) {
   const [status, setStatus] = useState<TaskStatus>(lastTaskStatus);
   useEffect(() => {
     lastTaskStatus = status;
   }, [status]);
-  const tasks = useTasks(status);
-  const toggle = useToggleTask(status);
+  const kind: TaskKind | undefined = filter === 'ujian' ? 'ujian' : undefined;
+  const tasks = useTasks(status, kind);
+  const toggle = useToggleTask(status, kind);
   const toast = useToast();
-  const today = todayWib(clock.now());
+  const nowDate = clock.now();
+  const today = todayWib(nowDate);
+  const now = nowDate.toISOString();
+  const examOnly = filter === 'ujian';
+
+  const changeFilter = (next: KindFilter) => {
+    onFilter(next);
+    AccessibilityInfo.announceForAccessibility(next === 'ujian' ? 'Menampilkan ujian saja' : 'Menampilkan semua');
+  };
   const items = tasks.data?.pages.flatMap((p) => p.items) ?? [];
 
   const onToggle = (task: StudyTask) =>
     toggle.mutate(
       { id: task.id, status: task.status === 'belum' ? 'selesai' : 'belum' },
-      { onError: () => toast.show('Gagal menandai tugas, coba lagi') },
+      { onError: () => toast.show(task.kind === 'ujian' ? 'Gagal menandai ujian, coba lagi' : 'Gagal menandai tugas, coba lagi') },
     );
 
   return (
@@ -153,7 +185,13 @@ function TaskView({ segment, onSegment }: { segment: Segment; onSegment: (s: Seg
       refreshing={tasks.isRefetching}
       onRefresh={() => tasks.refetch()}
       onEndReached={() => tasks.hasNextPage && !tasks.isFetchingNextPage && tasks.fetchNextPage()}
-      floating={<Fab label="+ Tugas" onPress={() => router.push('/tugas/baru')} />}
+      floating={
+        examOnly ? (
+          <Fab label="+ Ujian" onPress={() => newTask('ujian')} />
+        ) : (
+          <Fab label="+ Tugas" onPress={() => newTask('tugas')} />
+        )
+      }
     >
       <Top segment={segment} onSegment={onSegment} />
       <Segmented<TaskStatus>
@@ -166,35 +204,57 @@ function TaskView({ segment, onSegment }: { segment: Segment; onSegment: (s: Seg
         ]}
       />
       <Gap />
+      <Txt variant="label" color="inkMuted" style={styles.filterLabel}>
+        Tampilkan
+      </Txt>
+      <ChipGroup<KindFilter>
+        accessibilityLabel="Tampilkan"
+        value={filter}
+        onChange={changeFilter}
+        options={[
+          { value: 'semua', label: 'Semua' },
+          { value: 'ujian', label: 'Ujian' },
+        ]}
+      />
+      <Gap />
       {tasks.isPending ? (
-        <ScreenSkeleton label="tugas" rows={5} />
+        <ScreenSkeleton label={examOnly ? 'ujian' : 'tugas'} rows={3} />
       ) : tasks.isError ? (
         <ErrorPanel message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState
-          message={status === 'belum' ? 'Tidak ada tugas yang menunggu. Mantap.' : 'Tugas yang kamu centang muncul di sini.'}
-        />
+        examOnly ? (
+          status === 'belum' ? (
+            <EmptyState message="Belum ada ujian yang dicatat." actionLabel="+ Tambah ujian" onAction={() => newTask('ujian')} />
+          ) : (
+            <EmptyState message="Ujian yang sudah kamu centang muncul di sini." />
+          )
+        ) : (
+          <EmptyState
+            message={status === 'belum' ? 'Tidak ada tugas yang menunggu. Mantap.' : 'Tugas yang kamu centang muncul di sini.'}
+          />
+        )
       ) : (
         items.map((t) => (
           <View key={t.id} style={styles.taskRow}>
             <TaskCheckbox
               checked={t.status === 'selesai'}
               onPress={() => onToggle(t)}
-              label={`${t.status === 'selesai' ? 'Kembalikan ke belum' : 'Tandai selesai'}: ${t.title}`}
+              label={`${t.status === 'selesai' ? 'Kembalikan ke belum' : t.kind === 'ujian' ? 'Tandai sudah ikut ujian' : 'Tandai selesai'}: ${t.title}`}
             />
             <View style={styles.flex}>
               <ListRow
                 title={t.title}
+                titleBadge={t.kind === 'ujian' ? <KindBadge kind={t.kind} /> : undefined}
                 subtitle={`${t.courseName ? `${t.courseName} · ` : ''}${deadlineText(t)}`}
                 below={
                   t.status === 'belum' ? (
                     <View style={styles.badge}>
-                      <TaskDeadlineBadge task={t} today={today} />
+                      <TaskDeadlineBadge task={t} today={today} now={now} />
                     </View>
                   ) : undefined
                 }
                 onPress={() => router.push({ pathname: '/tugas/[id]', params: { id: t.id } })}
-                accessibilityLabel={`${taskSpeech(t, today)}. Ketuk untuk ubah`}
+                accessibilityLabel={`${taskSpeech(t, today, now)}. Ketuk untuk ubah`}
               />
             </View>
           </View>
@@ -215,4 +275,5 @@ const styles = StyleSheet.create({
   taskRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
   badge: { marginTop: spacing.xs },
   center: { textAlign: 'center', marginTop: spacing.md },
+  filterLabel: { marginBottom: spacing.xs },
 });

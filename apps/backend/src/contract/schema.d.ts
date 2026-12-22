@@ -504,8 +504,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Daftar tugas (KLH-02)
+         * Daftar tugas dan ujian (KLH-02, KLH-04c)
          * @description `status=belum` (bawaan) urut `deadline` menaik. `status=selesai` urut `completedAt` menurun.
+         *     `kind` opsional menyaring jenis item; tanpa `kind` semua jenis tampil (sama seperti 1.3.0).
+         *     Saringan tidak mengubah urutan. Kursor `nextCursor` dipakai bersama `status` dan `kind` yang sama
+         *     dengan request yang menghasilkannya.
          */
         get: operations["listTasks"];
         put?: never;
@@ -640,7 +643,10 @@ export interface components {
             split: components["schemas"]["SplitTotals"];
             /** @description Kelas hari ini (WIB), urut jam mulai. Kosong = tampilkan ajakan. */
             classesToday: components["schemas"]["ClassSchedule"][];
-            /** @description Maksimal 3 tugas `belum`, urut deadline terdekat (yang terlambat ikut, paling atas). */
+            /**
+             * @description Maksimal 3 item `belum` (tugas dan ujian), urut deadline terdekat. Tugas yang terlambat ikut,
+             *     paling atas. Ujian (`kind = ujian`) yang `deadline`-nya sudah lewat (< sekarang) **tidak** ikut (KLH-04b).
+             */
             upcomingTasks: components["schemas"]["StudyTask"][];
             /**
              * @description PTG-06c "Patungan jatuh tempo". Maksimal 3 bagian tagihan **milik pengguna sendiri** dengan syarat:
@@ -983,14 +989,24 @@ export interface components {
         /** @enum {string} */
         TaskStatus: "belum" | "selesai";
         /**
-         * @description Dihitung backend saat request, hanya untuk tugas `belum`:
-         *     - overdue: deadline < sekarang (tampil merah "Terlambat").
-         *     - due_soon: sekarang <= deadline <= sekarang + 24 jam (tampil "Hari ini" atau "Besok" sesuai tanggal WIB deadline).
+         * @description KLH-04. Jenis item di daftar tugas. `tugas` = tugas biasa (bawaan, termasuk semua data sebelum 1.4.0).
+         *     `ujian` = ujian (UTS/UAS/kuis); `deadline` berarti waktu mulai ujian.
+         * @enum {string}
+         */
+        TaskKind: "tugas" | "ujian";
+        /**
+         * @description Dihitung backend saat request, hanya untuk item `belum`:
+         *     - overdue: hanya `kind = tugas`, deadline < sekarang (tampil merah "Terlambat").
+         *       Ujian **tidak pernah** `overdue`; ujian `belum` yang waktunya sudah lewat berlabel `null`
+         *       (mobile menampilkan teks netral "Sudah lewat, centang kalau sudah ikut").
+         *     - due_soon: kedua jenis, sekarang <= deadline <= sekarang + 24 jam (tampil "Hari ini" atau "Besok" sesuai tanggal WIB deadline).
+         *     Item `selesai` selalu `null`.
          * @enum {string}
          */
         DeadlineLabel: "overdue" | "due_soon";
         StudyTask: {
             id: components["schemas"]["Uuid"];
+            kind: components["schemas"]["TaskKind"];
             title: string;
             /** Format: uuid */
             scheduleId: string | null;
@@ -1007,6 +1023,11 @@ export interface components {
             createdAt: string;
         };
         TaskInput: {
+            /**
+             * @description KLH-04a. Opsional; tanpa field ini item disimpan sebagai `tugas` (bawaan server).
+             *     Sengaja tanpa `default` di skema supaya tipe hasil `openapi-typescript` tetap opsional.
+             */
+            kind?: components["schemas"]["TaskKind"];
             title: string;
             /** Format: uuid */
             scheduleId?: string | null;
@@ -1018,6 +1039,8 @@ export interface components {
             note?: string | null;
         };
         TaskPatch: {
+            /** @description KLH-04a. Ubah jenis kapan saja, termasuk untuk item `selesai`. */
+            kind?: components["schemas"]["TaskKind"];
             title?: string;
             /** Format: uuid */
             scheduleId?: string | null;
@@ -2180,6 +2203,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["TaskStatus"];
+                /** @description KLH-04c. `ujian` = saringan "Ujian". Nilai lain → `400 VALIDATION_FAILED` dengan `details.kind`. */
+                kind?: components["schemas"]["TaskKind"];
                 /** @description Kursor buram dari `nextCursor` halaman sebelumnya. Kosong = halaman pertama. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
