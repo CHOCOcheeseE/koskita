@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: KosKita API
-  version: 1.4.0
+  version: 1.4.1
   description: |
     Kontrak API KosKita, satu-satunya acuan untuk apps/mobile dan apps/backend.
 
@@ -27,6 +27,11 @@ info:
       jadi klien yang menyalin teks ke luar aplikasi tetap wajib menetralkannya.
 
     Riwayat versi (semua perubahan sejak 1.0.0 kompatibel, bentuk request/respons klien lama tetap jalan):
+    - 1.4.1 (22 Des 2026, DPT-07 "Lanjut anggaran bulan lalu"): perubahan teks saja, tidak ada field, endpoint,
+      tipe, kode error, atau perilaku server yang berubah. Deskripsi `getBudgetStatus` dan `setBudget`
+      menegaskan dua hal yang sudah berlaku: anggaran bulan lalu boleh dibaca (dengan `today = null`), dan
+      `{month}` di `setBudget` adalah bulan yang tampil di layar, sehingga `422 MONTH_NOT_EDITABLE` juga
+      berarti "bulan sudah berganti, muat ulang".
     - 1.4.0 (17 Des 2026, KLH-04 "Tandai ujian"): skema baru `TaskKind` (`tugas`, `ujian`);
       `TaskInput.kind` (opsional, bawaan `tugas`), `TaskPatch.kind` (opsional), `StudyTask.kind` (selalu ada);
       parameter query opsional `kind` di `listTasks`. Ujian tidak pernah berlabel `overdue`
@@ -52,7 +57,7 @@ tags:
   - name: home
     description: BRD-01, PTG-06c. Ringkasan hari ini.
   - name: wallet
-    description: DPT-01 s.d. DPT-04. Transaksi, anggaran, jatah harian, ringkasan kategori.
+    description: DPT-01 s.d. DPT-04, DPT-07. Transaksi, anggaran, jatah harian, ringkasan kategori, lanjut anggaran bulan lalu.
   - name: split-bill
     description: PTG-01 s.d. PTG-04, PTG-06. Grup kos, tagihan bersama, tenggat, status bayar, saldo.
   - name: study
@@ -416,8 +421,12 @@ paths:
     get:
       tags: [wallet]
       operationId: getBudgetStatus
-      summary: Anggaran bulan, sisa, dan jatah harian (DPT-03)
-      description: Jatah harian (`today`) hanya diisi untuk bulan berjalan; bulan lain bernilai `null`.
+      summary: Anggaran bulan, sisa, dan jatah harian (DPT-03, DPT-07)
+      description: |
+        Jatah harian (`today`) hanya diisi untuk bulan berjalan; bulan lain bernilai `null`.
+        Bulan yang sudah lewat boleh dibaca. Mobile memakainya untuk membaca anggaran bulan lalu
+        (DPT-07: isian awal form, kilas bulan lalu, dan tombol "Pakai Rp… lagi"). Angka kilas
+        (`amount`, `totalExpense`, `remainingBudget`, `overBudgetAmount`) dipakai apa adanya, tidak dihitung ulang klien.
       responses:
         '200':
           description: Status anggaran
@@ -430,7 +439,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: 'Belum ada anggaran untuk bulan itu (`BUDGET_NOT_FOUND`). Mobile menampilkan ajakan "Atur anggaran bulan ini".'
+          description: 'Belum ada anggaran untuk bulan itu (`BUDGET_NOT_FOUND`). Untuk bulan berjalan, mobile menampilkan ajakan "Atur anggaran bulan ini". Untuk bulan lalu (DPT-07), mobile membacanya sebagai "tidak ada anggaran bulan lalu" dan tidak mencari ke bulan sebelumnya.'
           content:
             application/json:
               schema:
@@ -438,7 +447,13 @@ paths:
     put:
       tags: [wallet]
       operationId: setBudget
-      summary: Tetapkan atau ubah anggaran bulan berjalan (DPT-03)
+      summary: Tetapkan atau ubah anggaran bulan berjalan (DPT-03, DPT-07)
+      description: |
+        `{month}` adalah bulan yang sedang tampil di layar klien (bulan saat data dimuat), bukan bulan
+        yang dihitung ulang saat tombol diketuk. Server membandingkannya dengan bulan berjalan WIB.
+        Kalau bulan sudah berganti sejak layar dimuat, server membalas `422 MONTH_NOT_EDITABLE` dan tidak
+        menyimpan apa pun; klien memuat ulang data bulan yang baru. Nominal untuk tombol "Pakai Rp… lagi"
+        (DPT-07) dikirim lewat endpoint ini juga, sama dengan form anggaran.
       requestBody:
         required: true
         content:
@@ -457,7 +472,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
-          description: 'Hanya bulan berjalan yang bisa diatur (`MONTH_NOT_EDITABLE`)'
+          description: 'Hanya bulan berjalan yang bisa diatur (`MONTH_NOT_EDITABLE`). Juga terjadi bila bulan sudah berganti sejak layar dimuat; klien memuat ulang, tidak mengulang request ke bulan lain secara otomatis.'
           content:
             application/json:
               schema:

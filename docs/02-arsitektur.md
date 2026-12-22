@@ -1,11 +1,12 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.6 · 17 Desember 2026 · Kontrak `info.version` 1.4.0 (kompatibel, hanya penambahan)
+> Pemilik dokumen: Bagus (Architect) · Versi 1.7 · 22 Desember 2026 · Kontrak `info.version` 1.4.1 (kompatibel, perubahan teks saja)
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
 > Versi 1.5: paket perbaikan PRB "Pesan tagih aman" (PRB-01 s.d. PRB-04), kontrak 1.3.0, lihat [bagian 13](#13-iterasi-2026-12-16-prb-pesan-tagih-aman).
 > Versi 1.6: iterasi KLH-04 "Tandai ujian" di daftar tugas, kontrak 1.4.0, lihat [bagian 14](#14-iterasi-2026-12-17-klh-04-tandai-ujian).
+> Versi 1.7: iterasi DPT-07 "Lanjut anggaran bulan lalu", mobile saja, kontrak 1.4.1 (teks), lihat [bagian 15](#15-iterasi-2026-12-22-dpt-07-lanjut-anggaran-bulan-lalu).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -1056,3 +1057,190 @@ Lapisan tetap: `presentation` (DTO, controller, layar) → `domain` (use case, a
 2. Versi minor 1.4.0 karena ada field dan parameter baru (aturan K45).
 3. `kind=tugas` di query diterima dan menyaring tugas saja, walau UI belum memakainya (K70).
 4. Indeks tambahan tidak wajib (K67); data per pengguna kecil dan aplikasi berjalan lokal.
+
+---
+
+## 15. Iterasi 2026-12-22: DPT-07 Lanjut anggaran bulan lalu
+
+> Acuan produk: `docs/01-produk.md` bagian 17 (DPT-07a, DPT-07b, DPT-07c). **Kontrak naik ke 1.4.1, hanya teks.** Tidak ada field, endpoint, kode error, tabel, migrasi, atau kode backend baru. Tidak ada layar, rute, atau modul baru.
+
+**Tujuan:** di bulan tanpa anggaran, pengguna bisa melanjutkan anggaran bulan lalu dengan satu ketukan (Beranda/Dompet) atau dari form D3 yang sudah terisi, sambil melihat kilas bulan lalu: keluar berapa dari berapa.
+
+**Arsitektur singkat:** semua di `apps/mobile`. Data bulan lalu dibaca lewat `getBudgetStatus` yang sudah ada (`404` → `null` lewat repository yang sudah ada). Keputusan isian awal, kilas, dan tawaran "Pakai lagi" ditulis sebagai **fungsi murni** di `domain/wallet/wallet.ts`. Penyimpanan tetap `setBudget`, tetapi **bulan dikirim dari layar**, bukan dihitung ulang saat ketuk. Ini menutup celah yang sudah ada di kode: `createWalletUseCases().setBudget(amount)` sekarang memakai `monthWib(clock.now())` saat dipanggil, jadi form yang dibuka 31 Des 23.59 lalu disimpan 1 Jan 00.01 akan diam-diam tersimpan ke Januari.
+
+### 15.1 Perubahan kontrak 1.4.0 → 1.4.1 (teks saja)
+
+| Lokasi di `openapi.yaml` | Perubahan | Kompatibel karena |
+|---|---|---|
+| `info.version`, riwayat versi | 1.4.1 + satu entri riwayat | Teks saja. |
+| `tags[wallet]` | Menyebut DPT-07 | Teks saja. |
+| `getBudgetStatus` `summary` + `description` | Bulan lalu boleh dibaca (`today = null`); angka kilas dipakai apa adanya | Menegaskan perilaku server yang sudah ada sejak 1.0.0. |
+| `getBudgetStatus` `404` | Arti `BUDGET_NOT_FOUND` untuk bulan lalu; klien tidak mencari ke bulan sebelumnya | Teks saja. |
+| `setBudget` `summary` + `description` baru | `{month}` = bulan yang tampil di layar; bulan berganti → `422`, tidak ada yang tersimpan | Server memang sudah membandingkan `{month}` dengan bulan berjalan WIB (`wallet.use-cases.ts:111-113`). |
+| `setBudget` `422` | `MONTH_NOT_EDITABLE` juga berarti "bulan sudah berganti, muat ulang" | Kode error sama, hanya penjelasan. |
+
+Sudah dicek 22 Des: `npx @redocly/cli lint contracts/openapi.yaml` valid (3 warning bawaan yang sama seperti 1.4.0). `npx openapi-typescript contracts/openapi.yaml` menghasilkan tipe yang sama; bedanya hanya baris komentar JSDoc `getBudgetStatus`/`setBudget`.
+
+### 15.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K72 | Versi kontrak **1.4.1** (patch), bukan tetap 1.4.0 | Aturan K45: perubahan teks saja = patch. Isi kontrak berubah, jadi versinya ikut berubah supaya `gen:api`/`gen:contract` bisa dilacak. Tidak ada perubahan tipe atau perilaku. |
+| K73 | **Tidak** menambah endpoint "anggaran terakhir" atau field `previousBudget` di `HomeSummary` | Produk 17.6: tanpa perubahan kontrak/backend. Satu `GET` tambahan per layar, dan hanya saat bulan berjalan belum punya anggaran (K77), cukup murah untuk aplikasi lokal. |
+| K74 | Use case mobile berubah: `setBudget(month, amount)` meneruskan `month` dari pemanggil ke `repo.setBudget(month, amount)`. Tidak ada lagi `monthWib(clock.now())` di dalamnya | Bulan yang disimpan harus bulan yang **dilihat** pengguna (produk DPT-07c: jangan diam-diam menyimpan ke bulan yang tidak dimaksud). Server menolak bulan selain bulan berjalan dengan `422`, jadi celah ini tertutup tanpa logika baru. |
+| K75 | Sumber "bulan berjalan" per layar: **Beranda** = `HomeSummary.date.slice(0, 7)` (tanggal WIB dari server). **Dompet** = state `month` yang sudah ada. **D3** = `currentMonth()` yang **dibekukan saat layar dibuka** (`useState(() => wallet.currentMonth())`) | Beranda memakai bulan yang sama dengan data yang tampil, jadi jam HP yang salah tidak membuat nama bulan dan data berbeda. D3 sekarang menghitung `currentMonth()` di setiap render, jadi judulnya bisa berganti di tengah pengisian setelah tengah malam. |
+| K76 | `previousMonth(month)` di `domain/shared/wib.ts` = `shiftMonth(month, -1)` | `shiftMonth` sudah ada dan sudah benar untuk perpindahan tahun. Nama khusus membuat maksud jelas dan bisa dites dengan contoh produk no. 7. |
+| K77 | Query bulan lalu memakai key yang sudah ada `queryKeys.wallet.budget(bulanLalu)` lewat hook baru `usePreviousBudget(month, enabled)` dengan `retry: false` dan `staleTime` 5 menit. Beranda/Dompet: `enabled` hanya jika anggaran bulan berjalan `null`. D3: selalu aktif (kilas juga tampil saat sudah ada anggaran) | Key yang sama dengan Dompet bulan lampau berarti cache dipakai bersama, dan invalidasi `wallet.all` setelah simpan otomatis ikut. `retry: false` mencegah D3 menunggu beberapa detik retry bawaan saat server bermasalah, padahal fitur ini hanya bantuan. |
+| K78 | Error apa pun saat membaca bulan lalu dianggap **"tidak ada data bulan lalu"** di presentasi: tanpa isian awal, tanpa kilas, ajakan biasa. Tidak ada `ErrorPanel` untuk query ini | Produk DPT-07a/b/c: kegagalan tidak boleh memblokir pengguna (contoh uji no. 6). |
+| K79 | Fungsi murni baru di `domain/wallet/wallet.ts` (15.4): `budgetPrefill`, `lastMonthRecap`, `reuseOffer`. Semuanya menerima `BudgetStatus \| null \| undefined` (`undefined` = gagal/belum dimuat) | Aturan tampilan bisa dites tanpa React. Mobile tidak menghitung angka kilas sendiri (produk DPT-07b), cukup memilih field mana yang ditampilkan. |
+| K80 | D3 menunggu **dua** query selesai (bulan ini dan bulan lalu) sebelum memasang form; form diberi `key={month}` | `react-hook-form` hanya membaca `defaultValues` sekali. Kalau form dipasang sebelum data bulan lalu datang, isian awal tidak akan pernah muncul. Dengan `retry: false`, waktu tunggu tambahan cuma satu request. |
+| K81 | `422 MONTH_NOT_EDITABLE` dari `setBudget` (D3 maupun tombol "Pakai lagi") ditangani sama: invalidasi `wallet.all` + `home`, toast "Bulan sudah berganti. Cek lagi anggaranmu." (teks final dari Citra). Di D3 lalu `router.back()`; di Beranda/Dompet ajakan langsung digambar ulang untuk bulan baru. **Tidak** mengulang otomatis ke bulan baru | Produk DPT-07c: muat ulang dan tampilkan ajakan bulan baru, bukan menyimpan ke bulan yang tidak dimaksud. Error lain tetap memakai `errorMessage`, dan ajakan/form tetap ada untuk dicoba lagi. |
+| K82 | Satu komponen presentasi baru `presentation/wallet/budget-reuse-prompt.tsx` dipakai Beranda dan Dompet: teks + tombol utama "Pakai Rp… lagi" (`loading`, abaikan ketukan saat `isPending`) + tombol kedua "Atur sendiri" → `/anggaran` | Satu tempat untuk perilaku ketuk dua kali, toast, dan `422`, supaya Beranda dan Dompet tidak beda perilaku. Beranda sudah mengimpor dari presentasi modul lain (`../study/...`), jadi polanya sama. |
+| K83 | Mutasi `useSetBudget` menerima `{ month, amount }`. Invalidasi setelah sukses tetap `wallet.all` + `home` | Beranda dan Dompet langsung memuat ulang, jadi jatah harian muncul tanpa tarik untuk muat ulang (kasus QA produk 17.6). |
+
+### 15.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph M["apps/mobile"]
+    H["home-screen<br/>bulan = HomeSummary.date"] --> P["budget-reuse-prompt<br/>Pakai Rp… lagi | Atur sendiri"]
+    W["wallet-screen<br/>bulan = state month"] --> P
+    D3["budget-screen (D3)<br/>bulan dibekukan saat dibuka"] --> F["fungsi murni<br/>budgetPrefill · lastMonthRecap"]
+    P --> O["fungsi murni<br/>reuseOffer · previousMonth"]
+    P -->|"setBudget(month, amount)"| UC["wallet use cases"]
+    D3 -->|"setBudget(month, amount)"| UC
+    H -->|"usePreviousBudget"| UC
+    W -->|"usePreviousBudget"| UC
+    D3 -->|"usePreviousBudget"| UC
+    UC --> R["http-wallet-repository<br/>404 → null"]
+  end
+  R -->|"GET /v1/wallet/budgets/{bulanLalu}"| API
+  R -->|"PUT /v1/wallet/budgets/{bulanTampil}"| API
+  subgraph B["apps/backend (tidak berubah)"]
+    API["wallet.controller"] --> BU["wallet.use-cases<br/>bukan bulan berjalan → 422"]
+  end
+  CT["contracts/openapi.yaml 1.4.1<br/>teks saja"] -.-> R
+  CT -.-> API
+```
+
+Lapisan tetap: `presentation` (layar, hook, komponen) → `domain` (use case, fungsi murni) → `data` (HTTP). Tidak ada import framework di `domain/`.
+
+### 15.4 Fungsi domain mobile (TS murni, tanpa import React/Expo)
+
+```ts
+// domain/shared/wib.ts
+export function previousMonth(month: string): string; // shiftMonth(month, -1)
+
+// domain/wallet/wallet.ts
+// `undefined` = gagal dimuat / belum ada data; `null` = 404 (tidak ada anggaran).
+type Loaded = BudgetStatus | null | undefined;
+
+/** Isian awal D3 (DPT-07a). */
+export function budgetPrefill(current: Loaded, previous: Loaded):
+  { amount: number | null; fromMonth: string | null };
+// current ada → { current.amount, null }
+// current null/undefined dan previous ada → { previous.amount, previous.month }
+// selain itu → { null, null }
+
+/** Kilas bulan lalu (DPT-07b). Angka diambil apa adanya dari server. */
+export function lastMonthRecap(previous: Loaded):
+  | { month: string; amount: number; totalExpense: number; tone: 'over' | 'under'; difference: number }
+  | null;
+// previous null/undefined → null
+// overBudgetAmount > 0 → tone 'over', difference = overBudgetAmount
+// selain itu → tone 'under', difference = remainingBudget (boleh 0: "sisa Rp0")
+
+/** Tawaran tombol "Pakai lagi" (DPT-07c). */
+export function reuseOffer(current: Loaded, previous: Loaded):
+  { amount: number; fromMonth: string } | null;
+// hanya jika current === null (404 bulan berjalan) dan previous ada
+// current undefined (gagal/memuat) → null: jangan menawarkan simpan saat status bulan ini tidak diketahui
+```
+
+Format teks (nama bulan lewat `formatMonthName`, nominal lewat `formatRupiah`) tetap di presentasi.
+
+### 15.5 Rincian per lapisan (mobile)
+
+| Lapisan | Berkas | Perubahan |
+|---|---|---|
+| domain | `domain/shared/wib.ts` | `previousMonth` (K76). |
+| domain | `domain/wallet/wallet.ts` | `setBudget(month, amount)` (K74); `budgetPrefill`, `lastMonthRecap`, `reuseOffer` (K79). |
+| data | `data/wallet/http-wallet-repository.ts` | Tidak berubah (sudah `setBudget(month, amount)` dan `404 → null`). |
+| data | `data/api/schema.d.ts` | `npm --prefix apps/mobile run gen:api` (hanya komentar berubah). |
+| presentation | `presentation/wallet/hooks.ts` | `usePreviousBudget` (K77); `useSetBudget` menerima `{ month, amount }` (K83). |
+| presentation | `presentation/wallet/budget-screen.tsx` | Bulan dibekukan (K75), tunggu dua query + `key` (K80), teks petunjuk "Diisi dari anggaran {Bulan}. Ubah kalau perlu.", baris kilas dua nada, penanganan `422` (K81). |
+| presentation | `presentation/wallet/budget-reuse-prompt.tsx` (baru) | K82. |
+| presentation | `presentation/wallet/wallet-screen.tsx` | Ajakan bulan berjalan memakai `budget-reuse-prompt` bila `reuseOffer` tidak `null`; selain itu ajakan lama. Tampilan bulan lampau tidak berubah. |
+| presentation | `presentation/home/home-screen.tsx` | `AllowanceSection`: sama seperti Dompet, bulan dari `data.date` (K75). Bagian Beranda lain tidak disentuh. |
+
+**Backend:** tidak ada perubahan kode. `npm --prefix apps/backend run gen:contract` (hanya komentar berubah) dan README menyebut kontrak 1.4.1.
+
+### 15.6 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Teks petunjuk di bawah kolom D3, baris kilas (nada lebih/sisa), ajakan dua tombol di Beranda dan Dompet (ukuran sentuh minimal 44 pt), status memuat tombol utama.
+- [ ] Teks toast bulan berganti (usulan K81) dan teks netral K3 "Ubah item" / "Item ini sudah tidak ada." di desain 9.8 (catatan non-blok Joko).
+
+**Langkah B: Fitri (Database)**
+- [ ] Tidak ada perubahan skema atau migrasi. Komentar acuan versi di `schema.prisma` **boleh tetap 1.4.0**, karena tidak ada perubahan yang menyentuh data. Cukup sebutkan di laporan.
+
+**Langkah C: Eko (Backend)** · `apps/backend/`
+- [ ] `npm --prefix apps/backend run gen:contract`; README backend → kontrak 1.4.1.
+- [ ] Opsional (disarankan): tes e2e dengan jam tiruan 1 Jan 2027 00.05 WIB (`2026-12-31T17:05:00Z`): `GET /v1/wallet/budgets/2026-12` → 200 dengan `today: null`; `PUT /v1/wallet/budgets/2026-12` → `422 MONTH_NOT_EDITABLE` dan anggaran Desember tidak berubah; `PUT /v1/wallet/budgets/2027-01` → 200.
+- [ ] Bukti: `npm --prefix apps/backend run test` dan e2e hijau (294 tes lama tetap hijau).
+
+**Langkah D: Dimas (Mobile)** · `apps/mobile/`
+- [ ] `npm --prefix apps/mobile run gen:api`, lalu 15.5.
+- [ ] Tes domain: `previousMonth` (contoh 15.7 no. 3 dan 7), `budgetPrefill`/`lastMonthRecap`/`reuseOffer` (no. 1, 2, 4, 5, 6, 8, 9), dan tes use case: `setBudget('2026-12', …)` memanggil repository dengan `2026-12` walau jam tiruan sudah Januari (no. 10).
+- [ ] Tes presentasi/hook: "Pakai lagi" sukses (invalidasi `wallet.all` + `home`, toast), gagal (pesan error, ajakan tetap), `422` (toast bulan berganti, tanpa mengulang request), dan ketuk dua kali (satu request).
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau (218 tes lama tetap hijau).
+
+**Langkah E: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Gilang: kasus tepi produk 17.6, ditambah jam HP bukan WIB di Beranda (bulan tetap ikut `HomeSummary.date`).
+- [ ] Hendra: isolasi `userId` di `GET` bulan lalu (sudah ada). Tidak ada input baru.
+- [ ] Indah: tidak ada skrip/migrasi baru.
+- [ ] Joko: `git diff contracts/` hanya teks yang tertulis di 15.1, dan tidak ada perubahan di `apps/backend/src` atau `apps/backend/prisma` selain `schema.d.ts` hasil generate, README, dan tes.
+
+### 15.7 Contoh uji bersama
+
+Jam dalam WIB; jam tiruan di tes memakai instan UTC di kolom kedua. "Des" = anggaran Desember 2026. Baris 1–7 sama dengan contoh wajib produk 17.5 (DPT-07b no. 1–7).
+
+| # | Sekarang (WIB → UTC) | Data | Hasil yang diharapkan |
+|---|---|---|---|
+| 1 | 1 Jan 2027 00.05 → `2026-12-31T17:05:00Z` | Des: amount 1.500.000, totalExpense 1.620.000, over 120.000; Jan `null` | bulan berjalan `2027-01`, bulan lalu `2026-12`; prefill `{1.500.000, '2026-12'}`; recap `over` 120.000; offer `{1.500.000, '2026-12'}` |
+| 2 | sama | Des: 1.500.000, keluar 1.380.000, remaining 120.000; Jan `null` | recap `under` 120.000 |
+| 3 | 31 Des 2026 23.59 → `2026-12-31T16:59:00Z` | (tidak relevan) | bulan berjalan `2026-12`, bulan lalu **`2026-11`** |
+| 4 | 1 Jan 2027 | Des `null` (404), Nov ada | prefill `{null, null}`; recap `null`; offer `null`; **tidak** ada request ke `2026-11` |
+| 5 | 10 Jan 2027 | Jan 1.700.000, Des ada | prefill `{1.700.000, null}` (tanpa petunjuk); recap Desember tetap ada; offer `null` |
+| 6 | 1 Jan 2027 | `GET` Des 500/timeout (`undefined`), Jan `null` | prefill `{null, null}`; recap `null`; offer `null`; form tetap bisa dipakai, tanpa `ErrorPanel` |
+| 7 | (fungsi `previousMonth`) | `2027-01`, `2027-03` | `2026-12`, `2027-02` |
+| 8 | 1 Jan 2027 | Des: amount 1.500.000, keluar 1.500.000 | recap `under`, difference 0 ("sisa Rp0") |
+| 9 | 1 Jan 2027 | `GET` Jan gagal (`undefined`), Des ada | offer `null` (status bulan ini tidak diketahui, jadi tidak menawarkan simpan) |
+| 10 | Beranda dimuat 31 Des 23.59 (`date` 2026-12-31), diketuk 1 Jan 00.01 | Des `null`, Nov 1.000.000 | `PUT /budgets/2026-12` → `422`; toast bulan berganti; tidak ada `PUT` kedua; Beranda dimuat ulang untuk Januari dan menawarkan anggaran Desember (kalau ada) |
+
+### 15.8 Titik rawan untuk direview
+
+1. **Bulan di `setBudget`.** Tidak boleh ada `monthWib(clock.now())` atau `currentMonth()` di jalur simpan. Bulan selalu datang dari layar (K74, K75).
+2. **D3 dan `defaultValues`.** Form baru dipasang setelah query bulan lalu selesai (sukses, 404, atau gagal). Kalau tidak, isian awal tidak pernah muncul (K80).
+3. **Tidak ada request tambahan saat anggaran sudah ada** di Beranda dan Dompet (`enabled`, K77).
+4. **`422` tidak diulang otomatis** ke bulan baru (K81).
+5. **Ketuk dua kali** → satu `PUT`.
+6. **`gen:api`/`gen:contract`**: diff di `schema.d.ts` hanya komentar. Kalau ada tipe yang berubah, berarti kontraknya salah edit.
+
+### 15.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Anggaran terbawa otomatis di backend (opsi C produk) | Produk 17.3: pengguna harus sadar memakai angka lama. Mengubah arti `404` dan `HomeSummary.budget = null` juga akan mengubah perilaku kontrak diam-diam. |
+| Endpoint "anggaran terakhir" atau `HomeSummary.previousBudget` | K73. Bisa dipertimbangkan nanti kalau DPT-06 membutuhkannya. |
+| Mencari ke bulan-bulan sebelum bulan lalu | Produk 17.5. |
+| Mengatur anggaran bulan depan lebih awal | Produk 17.5; `setBudget` tetap hanya bulan berjalan. |
+| Anggaran per kategori/minggu, notifikasi bulan baru, rekap tahunan | Produk 17.5. |
+| Backlog kerapian dan keputusan karakter tambahan (U+061C, U+200B, U+2060, U+FEFF) | Produk 17.7 butir 1–2; tidak disentuh supaya iterasi tetap kecil. |
+
+### 15.10 Asumsi iterasi
+
+1. "Bulan berjalan" di Beranda diambil dari `HomeSummary.date` (server, WIB). Di Dompet dan D3 tetap jam HP yang dikonversi ke WIB seperti sekarang. Kalau jam HP meleset jauh, server tetap menolak lewat `422` (K81).
+2. `staleTime` 5 menit untuk anggaran bulan lalu cukup aman: data bulan lampau hanya berubah lewat mutasi di aplikasi ini, dan mutasi itu sudah menginvalidasi `wallet.all`.
+3. Versi patch 1.4.1 tidak mewajibkan perubahan apa pun di klien lama (K72).
+4. Teks toast bulan berganti di K81 baru usulan; teks finalnya mengikuti desain Citra.
