@@ -1,8 +1,8 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.4 · 16 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026)
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.3.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
-> Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql)
+> Pemilik dokumen: Fitri (Database) · Versi 1.5 · 22 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026)
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.4.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
 
@@ -11,6 +11,8 @@
 **Perubahan versi 1.3 (Iterasi 8 Des 2026, PTG-08 pesan tagih siap kirim):** **skema dan migrasi tidak berubah lagi.** Pesan tagih disusun di mobile dari `getBill` + `getGroup` lalu dikirim lewat menu bagikan HP; tidak ada yang tersimpan. Bagian 14 menjelaskan kolom sumber tiap isi pesan, index yang menutup query-nya, kenapa sengaja tidak ada tabel log pengingat, dan konfirmasi dari sisi database untuk keputusan QA-03 (K44: panjang judul dihitung per code point).
 
 **Perubahan versi 1.4 (Iterasi 16 Des 2026, paket perbaikan "Pesan tagih aman" PRB-01 s.d. PRB-04):** **struktur tabel tidak berubah** (tidak ada tabel, kolom, index, enum, atau constraint baru). Ada **satu migrasi data** `20261216000000_zero_share_settled` untuk PRB-03: bagian Rp0 lama yang masih `belum_bayar`/`menunggu_konfirmasi` jadi `lunas`, lalu tagihan `open` yang semua bagiannya `lunas` jadi `settled`. Isinya hanya `UPDATE`, idempoten. Di `schema.prisma` yang berubah hanya komentar acuan kontrak (1.2.0 → 1.3.0) dan daftar migrasi. Detail di bagian 15.
+
+**Perubahan versi 1.5 (Iterasi 17 Des 2026, KLH-04 "Tandai ujian"):** satu enum baru `TaskKind` (`tugas`, `ujian`) dan satu kolom baru `study_tasks.kind` (`NOT NULL DEFAULT 'tugas'`), lewat migrasi `20261217000000_task_kind`. Tidak ada tabel baru, tidak ada index atau CHECK baru, tidak ada kolom yang dihapus atau diganti tipe. Semua tugas lama otomatis `tugas` tanpa skrip data. Label tenggat tetap dihitung saat request (N12). Keputusan indeks K67: **tidak menambah index** (alasan di 16.3). Detail di bagian 3, 4, 6, 9, 12, dan 16.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -134,6 +136,7 @@ erDiagram
     timestamptz deadline
     varchar note "nullable"
     TaskStatus status
+    TaskKind kind "default tugas, KLH-04"
     timestamptz completed_at "nullable"
   }
 ```
@@ -150,6 +153,7 @@ erDiagram
 | `BillStatus` | `open`, `settled` | `BillStatus` |
 | `ShareStatus` | `belum_bayar`, `menunggu_konfirmasi`, `lunas` | `ShareStatus` |
 | `TaskStatus` | `belum`, `selesai` | `TaskStatus` |
+| `TaskKind` (1.5) | `tugas`, `ujian` | `TaskKind` (kontrak 1.4.0) |
 
 Nilai enum sama persis dengan kontrak, jadi mapper cukup meneruskan nilainya tanpa tabel konversi. Bahasa nilai mengikuti K17 di arsitektur.
 
@@ -168,6 +172,7 @@ Nilai enum sama persis dengan kontrak, jadi mapper cukup meneruskan nilainya tan
 | N9 | **Email disimpan huruf kecil** (CHECK `email = lower(email)`). | Unique `users.email` jadi tidak bisa diakali dengan `Ani@x.id` vs `ani@x.id`. Backend wajib `toLowerCase()` + trim sebelum simpan dan sebelum cari saat login. |
 | N10 | **Tenggat disimpan sekali di `bills.due_date`; `dueStatus` dan `daysLeft` tidak disimpan.** | Tenggat milik tagihan, bukan milik tiap bagian, jadi tidak diulang di `bill_shares` (satu tagihan, satu tanggal; `DueShare.dueDate` diambil lewat join). `dueStatus`/`daysLeft` tergantung "hari ini WIB", jadi kalau disimpan akan basi tiap tengah malam; dihitung `computeDueStatus` saat request (K24). Kolom nullable tanpa default: tagihan lama otomatis `NULL` = tanpa tenggat, sesuai `Bill.dueDate: null` di kontrak. |
 | N11 | **`DueShare.groupName`, `billTitle`, `amount` tidak disalin** ke tabel lain. | Semua sudah ada di `groups.name`, `bills.title`, `bill_shares.amount`. `HomeSummary.dueShares` cuma hasil query gabungan, tidak ada tabel "pengingat". |
+| N12 | **Jenis item disimpan sekali di `study_tasks.kind`; ujian tidak punya tabel sendiri, dan "ujian sudah lewat" tidak disimpan.** | Ujian dan tugas punya atribut yang sama (judul, waktu, catatan, mata kuliah, status), jadi tabel `exams` terpisah akan mengulang struktur dan memecah daftar campur + paginasi (K59). Jenis adalah fakta milik item itu sendiri, satu nilai per baris, jadi cukup satu kolom enum (3NF tetap terjaga). `deadlineLabel`, `isPastExam`, dan "masuk Beranda" tergantung jam sekarang, jadi kalau disimpan akan basi; dihitung saat request (K60–K62, K68). |
 
 ## 5. Unique constraint dan alasannya
 
@@ -202,8 +207,8 @@ Semua foreign key punya index (sendiri atau sebagai kolom pertama dari index gab
 | `bill_shares_bill_id_status_idx` | `bill_id, status` | Detail tagihan, cek `BILL_HAS_PAYMENTS`, hitung ulang `bills.status`, saldo grup (join `bills` per grup lalu filter status belum lunas). |
 | `bill_shares_user_id_status_idx` | `user_id, status` | FK; bagian saya yang belum lunas (Beranda, `leaveGroup`). |
 | `class_schedules_user_id_day_of_week_start_minute_idx` | `user_id, day_of_week, start_minute` | `listSchedules` (urut hari lalu jam), `?dayOfWeek=`, `classesToday`, `findConflicts` (jadwal lain di hari sama). |
-| `study_tasks_user_id_status_deadline_id_idx` | `user_id, status, deadline, id` | `listTasks?status=belum` (urut deadline menaik + kursor), Beranda `upcomingTasks` (3 teratas). |
-| `study_tasks_user_id_status_completed_at_id_idx` | `user_id, status, completed_at DESC, id DESC` | `listTasks?status=selesai` (urut `completedAt` menurun + kursor). |
+| `study_tasks_user_id_status_deadline_id_idx` | `user_id, status, deadline, id` | `listTasks?status=belum` (urut deadline menaik + kursor), Beranda `upcomingTasks` (3 teratas). (1.5) Juga `?kind=` dan syarat "buang ujian lewat" di Beranda sebagai filter tambahan, lihat 16.3. |
+| `study_tasks_user_id_status_completed_at_id_idx` | `user_id, status, completed_at DESC, id DESC` | `listTasks?status=selesai` (urut `completedAt` menurun + kursor). (1.5) Juga `?status=selesai&kind=`. |
 | `study_tasks_schedule_id_idx` | `schedule_id` | FK; `SET NULL` saat jadwal dihapus. |
 
 ## 7. Aturan di level database (CHECK constraint)
@@ -255,7 +260,7 @@ Prisma belum bisa menulis CHECK di `schema.prisma`, jadi ditulis tangan di akhir
 | `Bill.dueDate`, `dueStatus`, `daysLeft` (1.2.0) | `bills.due_date` | `dueDate`: `NULL` → `null`; selain itu `utcMidnightToDate(due_date)` → `YYYY-MM-DD` (sama seperti `transactions.date`, jangan `toISOString()` zona lokal). Simpan dengan `dateToUtcMidnight`. `dueStatus` + `daysLeft` dari `computeDueStatus({ dueDate, billStatus: bills.status, today: todayWib(now) })`, tidak dibaca dari DB. `CreateBillRequest.dueDate` `null`/tidak dikirim → kolom `NULL`. |
 | `DueShare` (1.2.0) | `bill_shares` join `bills` join `groups` join `group_members` | Query `HomeSources.dueShares(userId)`: `bill_shares.user_id = :me AND bill_shares.status = 'belum_bayar' AND bills.status = 'open' AND bills.due_date IS NOT NULL` dan ada baris `group_members (group_id = bills.group_id, user_id = :me)` (grup yang **masih** diikuti; unik `group_id+user_id` membuat cek ini satu lookup index). `ORDER BY bills.due_date, bills.created_at, bill_shares.id LIMIT 3` (K28). Bagian milik pembayar otomatis tidak ikut karena statusnya sudah `lunas` sejak dibuat. (1.4, kontrak 1.3.0) Bagian Rp0 juga `lunas` sejak dibuat (K51) dan data lamanya dibereskan migrasi `zero_share_settled`; backend tetap menambah syarat `bill_shares.amount > 0` sebagai pengaman eksplisit (arsitektur 13.1). `shareId` = `bill_shares.id`, `groupName` = `groups.name`, `billTitle` = `bills.title`, `amount` = `bill_shares.amount`. Contoh Prisma: `billShare.findMany({ where: { userId, status: 'belum_bayar', bill: { status: 'open', dueDate: { not: null }, group: { members: { some: { userId } } } } }, include: { bill: { include: { group: true } } }, orderBy: [{ bill: { dueDate: 'asc' } }, { bill: { createdAt: 'asc' } }, { id: 'asc' }], take: 3 })`. |
 | `ClassSchedule`, `ScheduleConflict` | `class_schedules` | `startTime`/`endTime` = menit → `HH:mm` (`480` → `08:00`). Input `HH:mm` → menit. `conflictsWith` dari `findConflicts`. |
-| `StudyTask` | `study_tasks` + `class_schedules` | `courseName` = `schedule?.courseName ?? null`. `deadlineLabel` dihitung saat request. Status `selesai` → isi `completed_at = now()`; kembali `belum` → `completed_at = NULL`. |
+| `StudyTask` | `study_tasks` + `class_schedules` | `courseName` = `schedule?.courseName ?? null`. `deadlineLabel` dihitung saat request. Status `selesai` → isi `completed_at = now()`; kembali `belum` → `completed_at = NULL`. (1.5, kontrak 1.4.0) `kind` = `study_tasks.kind` apa adanya (nilai enum sama dengan kontrak, selalu terisi karena `NOT NULL`). `TaskInput.kind` tidak dikirim → backend boleh tidak mengisi field di `create` dan DEFAULT database memberi `tugas`, tapi use case tetap menulis `kind ?? 'tugas'` (arsitektur 14.4) supaya aturan terlihat di kode. `TaskPatch.kind` → `update` hanya bila ada. |
 | `HomeSummary` | Gabungan query di atas, termasuk `dueShares` | Tidak ada tabel sendiri (arsitektur bagian 1). |
 
 ## 10. Cara menjalankan migrasi
@@ -299,10 +304,11 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 | `20261124000000_init` | Semua tabel MVP, enum, index, CHECK, isi `wallet_categories` | - |
 | `20261126000000_bill_due_date` | `ALTER TABLE bills ADD COLUMN due_date DATE` + `CREATE INDEX bills_status_due_date_created_at_idx` | Ya. Kolom nullable tanpa default, PostgreSQL menambahkannya tanpa menulis ulang tabel; semua tagihan lama jadi `NULL` (= `dueStatus: none`). |
 | `20261216000000_zero_share_settled` (1.4) | Migrasi data saja: `UPDATE bill_shares` (Rp0 → `lunas`) lalu `UPDATE bills` (`open` yang semua bagiannya `lunas` → `settled`). Tanpa DDL. | Ya. Hanya mengubah baris yang memang salah status menurut aturan PRB-03; idempoten (bagian 15.2). |
+| `20261217000000_task_kind` (1.5) | `CREATE TYPE "TaskKind"` + `ALTER TABLE study_tasks ADD COLUMN kind "TaskKind" NOT NULL DEFAULT 'tugas'` | Ya. Default konstan: PostgreSQL 11+ menambah kolom tanpa menulis ulang tabel, dan semua baris lama terbaca `tugas` (contoh uji arsitektur 14.6 no. 11). |
 
 SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.
 
-Iterasi 3 Des 2026 (PTG-07) dan 8 Des 2026 (PTG-08) **tidak menambah migrasi**. Iterasi 16 Des 2026 (PRB) menambah satu migrasi data tanpa DDL, jadi hasil `migrate diff --from-empty` tetap sama dengan dua migrasi pertama.
+Iterasi 3 Des 2026 (PTG-07) dan 8 Des 2026 (PTG-08) **tidak menambah migrasi**. Iterasi 16 Des 2026 (PRB) menambah satu migrasi data tanpa DDL, jadi hasil `migrate diff --from-empty` tetap sama dengan dua migrasi pertama. Iterasi 17 Des 2026 (KLH-04) menambah satu enum dan satu kolom; hasil `migrate diff --from-empty` naik dari 56 ke 57 objek (bagian 16.6).
 
 ## 13. Iterasi 2026-12-03: "Buat lagi" tagihan (PTG-07), tanpa perubahan skema
 
@@ -516,3 +522,113 @@ npx prisma@6.19.0 migrate status --schema apps/backend/prisma/schema.prisma   # 
 13. (1.4) Keamanan saat gagal di tengah jalan bersandar pada sifat idempoten, bukan pada transaksi: berkas migrasi tidak memakai `BEGIN`/`COMMIT` sendiri, sama seperti dua migrasi sebelumnya.
 14. (1.4) Langkah 2 sengaja juga menutup tagihan `open` yang sudah semua `lunas` karena sebab lain (kalau ada), karena kondisi itu melanggar N6.
 15. (1.4) CHECK "Rp0 harus lunas" ditunda ke backlog supaya iterasi ini tetap "tanpa perubahan skema" sesuai produk 15.8.
+
+## 16. Iterasi 2026-12-17: Tandai ujian (KLH-04), satu enum + satu kolom
+
+Acuan: produk bagian 16 (KLH-04a/b/c), arsitektur bagian 14 (K57–K71, terutama K66 dan K67), desain bagian 15, kontrak 1.4.0. Ujian dicatat di tabel yang sama dengan tugas (`study_tasks`), dibedakan satu kolom enum `kind`.
+
+### 16.1 Perubahan skema
+
+| Bagian | Sebelum (1.4) | Sesudah (1.5) |
+|---|---|---|
+| Enum | `TaskStatus` | `TaskStatus`, **`TaskKind { tugas ujian }`** |
+| `study_tasks` | `id, user_id, schedule_id, title, deadline, note, status, completed_at, created_at, updated_at` | sama + **`kind "TaskKind" NOT NULL DEFAULT 'tugas'`** |
+| Index | 3 index di `study_tasks` | tidak berubah (16.3) |
+| CHECK | `study_tasks_completed_at_chk` | tidak berubah (16.4) |
+| Komentar `schema.prisma` | acuan kontrak 1.3.0 | acuan kontrak 1.4.0 + baris migrasi `task_kind` |
+
+Nama kolom `kind` tanpa `@map` karena sudah satu kata huruf kecil, sama seperti `status`, `title`, `deadline`.
+
+```prisma
+enum TaskKind {
+  tugas
+  ujian
+}
+
+model StudyTask {
+  // ...
+  status      TaskStatus @default(belum)
+  kind        TaskKind   @default(tugas)
+  // ...
+}
+```
+
+### 16.2 Migrasi `20261217000000_task_kind`
+
+Berkas: [`apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql). Nama mengikuti format arsitektur K66 (`20261217xxxxxx_task_kind`), tanggal iterasi, dan urut setelah `20261216000000_zero_share_settled`.
+
+```sql
+CREATE TYPE "TaskKind" AS ENUM ('tugas', 'ujian');
+ALTER TABLE "study_tasks" ADD COLUMN "kind" "TaskKind" NOT NULL DEFAULT 'tugas';
+```
+
+| Sifat | Bagaimana dijamin |
+|---|---|
+| **Data lama aman** | `DEFAULT 'tugas'` mengisi semua baris lama sekaligus saat `ADD COLUMN`, jadi `NOT NULL` langsung terpenuhi tanpa `UPDATE` terpisah. Label tenggat tugas lama tidak berubah (arsitektur 14.6 no. 11). |
+| **Cepat dan tanpa kunci lama** | Default konstan disimpan di katalog (PostgreSQL 11+, image yang dipakai `postgres:17-alpine`), tabel tidak ditulis ulang. |
+| **Sama dengan keluaran Prisma** | Teks `CREATE TYPE` dan definisi kolom identik dengan hasil `prisma migrate diff --from-empty` (16.6), jadi `migrate dev` berikutnya tidak melihat drift. |
+| **Klien lama** | Insert yang tidak menyebut `kind` tetap sah (DEFAULT), jadi backend versi lama yang belum di-deploy ulang tidak gagal. |
+| **Rollback (kalau perlu manual)** | `ALTER TABLE "study_tasks" DROP COLUMN "kind"; DROP TYPE "TaskKind";` Data jenis ujian akan hilang (jadi tugas biasa lagi). Prisma tidak membuat down migration; ini hanya catatan darurat. |
+
+### 16.3 Keputusan indeks (K67): tidak menambah index
+
+Arsitektur membolehkan `@@index([userId, status, kind, deadline, id])`. Aku memilih **tidak menambahkannya**. Alasannya:
+
+| Query | `where` / urutan | Index yang dipakai | Kenapa sudah cukup |
+|---|---|---|---|
+| `listTasks?status=belum&kind=ujian` | `user_id = ? AND status = 'belum' AND kind = 'ujian'` urut `deadline, id`, kursor `(deadline, id) > (?, ?)`, `LIMIT n+1` | `study_tasks_user_id_status_deadline_id_idx` | Index sudah mengunci `user_id, status` dan memberi urutan `deadline, id` siap pakai. `kind` dicek per baris saat membaca index lalu heap. Satu mahasiswa punya puluhan item per semester, jadi baris yang dilewati paling banyak puluhan. |
+| `listTasks?status=selesai&kind=ujian` | urut `completed_at DESC, id DESC` | `study_tasks_user_id_status_completed_at_id_idx` | Sama: `kind` jadi filter tambahan. |
+| `listTasks` tanpa `kind` | persis 1.4 | index lama | Tidak berubah. |
+| Beranda `listUpcoming` (K62) | `user_id = ? AND status = 'belum' AND NOT (kind = 'ujian' AND deadline < now)` urut `deadline, id` `LIMIT 3` | `study_tasks_user_id_status_deadline_id_idx` | Scan berurutan dari `deadline` paling awal; ujian yang sudah lewat ada di depan dan dilewati, lalu berhenti setelah 3 baris lolos. Ujian lewat yang `belum` dicentang jumlahnya kecil (satu musim UAS ≈ 5–8 mata kuliah). |
+
+Kenapa tidak ditambah walau murah:
+
+1. **Dua index, bukan satu.** Supaya benar-benar menolong, perlu versi `deadline` dan versi `completed_at DESC`. Itu menggandakan jumlah index `study_tasks` (3 → 5) dan memperlambat setiap insert/centang/ubah untuk keuntungan yang tidak terasa di data sekecil ini.
+2. **Kardinalitas rendah.** `kind` cuma dua nilai dan mayoritas baris `tugas`. Untuk saringan `kind=tugas`, index baru hampir sama dengan index lama.
+3. **Mudah ditambah nanti.** Kalau suatu saat data per pengguna besar (misal impor jadwal portal kampus di backlog), index bisa ditambah lewat migrasi `CREATE INDEX` biasa tanpa mengubah kontrak atau kode.
+
+### 16.4 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Tabel `exams` terpisah | K59 dan N12: atribut sama, daftar campur dan paginasi jadi rumit, data jadi dua tempat. |
+| Tabel acuan `task_kinds` (seperti `wallet_categories`) | Jenis tidak punya atribut lain (label, urutan) yang perlu disimpan; label "Ujian"/"Tugas" urusan tampilan mobile. Enum cukup dan nilainya sama dengan kontrak. Kalau nanti ada jenis baru (kuis, praktikum), cukup `ALTER TYPE "TaskKind" ADD VALUE ...`. |
+| Kolom `is_past`, `exam_ended_at`, atau durasi ujian | Arsitektur 14.9 no. 1: `deadline` = waktu mulai ujian, durasi tidak dicatat. "Lewat" dihitung dari `deadline < now`, tidak disimpan supaya tidak basi. |
+| Kolom ruang/kursi ujian | Produk: cukup di `note`. |
+| CHECK baru (misal ujian wajib punya `schedule_id`) | Produk tidak mewajibkan ujian ditaut ke jadwal. Tidak ada aturan antar-kolom baru yang perlu dijaga DB. Nilai di luar `tugas`/`ujian` sudah mustahil karena tipe enum. |
+| Unique "anti ujian kembar" (`user_id, schedule_id, kind, deadline`) | Dua item di waktu sama itu sah (misal UAS teori dan praktikum satu mata kuliah di jam berurutan dicatat dengan jam yang sama, atau ujian tanpa mata kuliah). Sama dengan alasan 13.4: risiko dobel karena ketuk dua kali dijaga tombol Simpan yang nonaktif saat memuat. |
+
+### 16.5 Penjaga "data tidak dobel" untuk KLH-04
+
+- **Satu fakta, satu tempat:** jenis hanya ada di `study_tasks.kind`. Nama mata kuliah ujian tetap dari `class_schedules.course_name` lewat `schedule_id` (N8), tidak disalin.
+- **Nilai tidak sah:** enum PostgreSQL menolak nilai selain `tugas`/`ujian` (lapis terakhir; validasi utama di DTO, K64/K65, 400 `details.kind`).
+- **Baris tanpa jenis:** mustahil karena `NOT NULL DEFAULT 'tugas'`.
+- **Ubah jenis:** `PATCH` mengubah kolom di baris yang sama, tidak membuat baris baru, jadi item tidak muncul dua kali di daftar Semua.
+
+### 16.6 Bukti pengecekan (22 Des 2026)
+
+- `npx prisma@6.19.0 format --schema apps/backend/prisma/schema.prisma` lalu `format --check` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error (skema terbaca valid). Jumlah `CREATE TABLE` + `CREATE [UNIQUE] INDEX` + `FOREIGN KEY` + `CREATE TYPE` = **57** (versi 1.4: 56, tambahan 1 = `CREATE TYPE "TaskKind"`). Baris `CREATE TYPE "TaskKind" AS ENUM ('tugas', 'ujian');` dan kolom `"kind" "TaskKind" NOT NULL DEFAULT 'tugas'` sama persis dengan isi migrasi.
+- **Belum dijalankan ke PostgreSQL asli**: di sesi ini Docker Desktop tidak menyala, jadi `migrate deploy`/`migrate status` perlu dicek saat DB tersedia (16.7). `prisma validate` juga butuh `DATABASE_URL` aktif.
+
+### 16.7 Cara mengecek migrasi di PostgreSQL lokal
+
+```bash
+# 1. terapkan semua migrasi (termasuk task_kind)
+npx prisma@6.19.0 migrate deploy --schema apps/backend/prisma/schema.prisma
+npx prisma@6.19.0 migrate status --schema apps/backend/prisma/schema.prisma   # "Database schema is up to date!"
+
+# 2. semua baris lama jadi tugas, tidak ada NULL (harus 0)
+#    SELECT count(*) FROM study_tasks WHERE kind IS DISTINCT FROM 'tugas';   -- tepat setelah migrasi di DB lama
+#    SELECT column_default, is_nullable FROM information_schema.columns
+#      WHERE table_name = 'study_tasks' AND column_name = 'kind';            -- 'tugas'::"TaskKind", NO
+
+# 3. nilai di luar enum ditolak
+#    UPDATE study_tasks SET kind = 'kuis' WHERE false;   -- ERROR: invalid input value for enum "TaskKind"
+```
+
+### 16.8 Asumsi
+
+16. (1.5) Nama migrasi memakai tanggal iterasi `20261217000000` (format K66), walau dikerjakan 22 Des, supaya urutan migrasi cocok dengan riwayat iterasi dan tetap setelah `20261216000000`.
+17. (1.5) Tidak menambah index (K67, keputusan di Fitri). Data per pengguna puluhan baris dan aplikasi berjalan lokal.
+18. (1.5) Default `tugas` ditaruh di database **dan** diisi use case (`kind ?? 'tugas'`). Dua-duanya memberi hasil sama; default DB menjaga baris lama dan insert dari kode lama.

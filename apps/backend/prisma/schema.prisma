@@ -1,6 +1,6 @@
 // Skema database KosKita (PostgreSQL lokal).
 // Pemilik: Fitri (Database). Penjelasan lengkap: docs/04-database.md
-// Acuan: contracts/openapi.yaml v1.3.0 dan docs/02-arsitektur.md.
+// Acuan: contracts/openapi.yaml v1.4.0 dan docs/02-arsitektur.md.
 //
 // Aturan umum:
 // - Semua nominal uang = Int rupiah utuh.
@@ -9,6 +9,7 @@
 //   prisma/migrations/20261124000000_init/migration.sql.
 // - Migrasi 20261126000000_bill_due_date: kolom bills.due_date + index (PTG-06).
 // - Migrasi 20261216000000_zero_share_settled: migrasi data saja, bagian Rp0 -> lunas (PRB-03).
+// - Migrasi 20261217000000_task_kind: enum TaskKind + kolom study_tasks.kind DEFAULT 'tugas' (KLH-04).
 
 generator client {
   provider = "prisma-client-js"
@@ -59,6 +60,12 @@ enum ShareStatus {
 enum TaskStatus {
   belum
   selesai
+}
+
+/// KLH-04. Jenis item berwaktu di modul Kuliah, sama persis dengan skema `TaskKind` di kontrak.
+enum TaskKind {
+  tugas
+  ujian
 }
 
 // ------------------------------------------------------------------ akun
@@ -280,6 +287,8 @@ model ClassSchedule {
 }
 
 /// KLH-02. `completedAt` terisi hanya saat status `selesai` (CHECK di migrasi).
+/// KLH-04. `kind` = tugas atau ujian. Baris lama otomatis `tugas` lewat DEFAULT.
+/// Untuk ujian, `deadline` = waktu mulai ujian. Label tenggat dihitung saat request, tidak disimpan.
 model StudyTask {
   id          String     @id @default(uuid()) @db.Uuid
   userId      String     @map("user_id") @db.Uuid
@@ -288,6 +297,7 @@ model StudyTask {
   deadline    DateTime   @db.Timestamptz(3)
   note        String?    @db.VarChar(300)
   status      TaskStatus @default(belum)
+  kind        TaskKind   @default(tugas)
   completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -295,7 +305,8 @@ model StudyTask {
   user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   schedule ClassSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
 
-  // listTasks?status=belum dan Beranda upcomingTasks: urut deadline menaik.
+  // listTasks?status=belum (dengan/tanpa ?kind=) dan Beranda upcomingTasks: urut deadline menaik.
+  // Saringan kind cukup jadi filter tambahan di index ini (K67, docs/04-database.md bagian 16.3).
   @@index([userId, status, deadline, id])
   // listTasks?status=selesai: urut completedAt menurun.
   @@index([userId, status, completedAt(sort: Desc), id(sort: Desc)])
