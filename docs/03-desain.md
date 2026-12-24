@@ -1,9 +1,20 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 7 · 22 Desember 2026 (iterasi DPT-07 "Lanjut anggaran bulan lalu")
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–17 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–15 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.4.1, kompatibel, hanya teks)
+> Pemilik dokumen: Citra (Designer) · Versi 8 · 24 Desember 2026 (paket perbaikan PRB-05 s.d. PRB-07 "Bulan anggaran ikut server")
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–18 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–16 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.4.1, tidak berubah)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, dan DPT-07: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, dan paket PRB-05 s.d. PRB-07: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 8** (ringkas; detail di bagian 17). Tidak ada layar, rute baru, token, atau komponen baru. Rute `/anggaran` mendapat param `month` opsional.
+
+| Bagian | Perubahan | Butir |
+|---|---|---|
+| 3.10 (di 17.1) | Alur malam 1 Januari saat jam HP meleset: bulan di layar ikut server, dua jenis toast `422` | PRB-05, PRB-06 |
+| B1, D1 → D3 | Semua tombol pembuka D3 membawa bulan layar asal; judul D3 selalu sama dengan layar sebelumnya | PRB-05 |
+| D1 | Bulan berjalan (bulan awal, batas ›, ajakan) dari bulan server, cadangan jam HP; tanpa error tambahan | PRB-06 |
+| D3, B1, D1 | State `422` dipecah jadi dua: "bulan berganti" dan "tanggal HP beda" | PRB-06 |
+| Tombol simpan anggaran | Tidak pernah macet nonaktif setelah error apa pun | PRB-07 |
+| 9.2, 9.9 | Teks final toast `DEVICE_CLOCK_TOAST` dan aturan pemilihannya | PRB-06 |
 
 **Yang berubah di versi 7** (ringkas; detail di bagian 16). Tidak ada layar, rute, atau token baru.
 
@@ -588,6 +599,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 |---|---|
 | Memuat | Kerangka bagian atas + 5 baris |
 | Belum ada anggaran (`404 BUDGET_NOT_FOUND`) | Bagian atas diganti ajakan "Atur anggaran bulan ini supaya jatah harian bisa dihitung." [Atur anggaran]. **v7:** di bulan berjalan, kalau bulan lalu punya anggaran, ajakan diganti `BudgetReusePrompt` (16.3). Bulan lampau: "Tidak ada anggaran di bulan ini." tanpa tombol (tidak berubah). |
+| **v8:** "Bulan berjalan" | Bulan dari `HomeSummary.date` (server WIB), cadangan jam HP selama ringkasan belum ada atau gagal. Menentukan bulan awal, batas tombol ›, ajakan vs "Tidak ada anggaran di bulan ini", dan bulan yang dikirim ke D3. Tidak ada `ErrorPanel` untuk ringkasan ini (17.3). |
 | Tanpa transaksi | "Belum ada catatan di November. Catat pengeluaran pertamamu." [+ Transaksi] |
 | Error | Panel coba lagi |
 
@@ -646,6 +658,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 - Isi awal dari `getBudgetStatus` bulan berjalan (kosong jika 404). **v7:** kalau bulan berjalan 404 dan bulan lalu ada, kolom terisi angka bulan lalu + teks petunjuk; baris kilas bulan lalu tampil di atas kolom. Wireframe dan state lengkap di 16.2.
 - Berhasil: respons `setBudget` sudah memuat `BudgetStatus` terbaru; kembali dengan toast "Anggaran disimpan, jatah hari ini Rp50.000".
 - ~~Error `MONTH_NOT_EDITABLE` tidak terjadi karena layar ini hanya untuk bulan berjalan.~~ **v7:** bisa terjadi kalau layar dibuka sebelum tengah malam pergantian bulan dan disimpan sesudahnya (bulan layar dibekukan, arsitektur K75). Ditangani dengan toast bulan berganti lalu kembali (16.2, 9.9).
+- **v8:** judul dan bulan D3 = bulan yang dikirim layar asal (param `month`), dibekukan saat dibuka. Toast `422` dipilih dari dua teks (17.4, 9.9).
 
 ### D4 · Ringkasan kategori
 
@@ -1303,7 +1316,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `DATE_IN_FUTURE` | Tanggal tidak boleh setelah hari ini |
 | `CATEGORY_TYPE_MISMATCH` | Kategori tidak cocok dengan jenis transaksi |
 | `MONTH_IN_FUTURE` | Bulan depan belum bisa dibuka |
-| `MONTH_NOT_EDITABLE` | Anggaran hanya bisa diatur untuk bulan ini. **v7:** dari `setBudget` (D3 atau tombol "Pakai lagi") artinya bulan sudah berganti sejak layar dimuat; tampil sebagai toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (9.9, arsitektur K81), bukan pesan di atas tombol |
+| `MONTH_NOT_EDITABLE` | Anggaran hanya bisa diatur untuk bulan ini. **v7:** dari `setBudget` (D3 atau tombol "Pakai lagi") artinya bulan sudah berganti sejak layar dimuat; tampil sebagai toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (9.9, arsitektur K81), bukan pesan di atas tombol. **v8:** toast itu hanya kalau bulan server sudah lewat bulan yang dicoba; selain itu toast tanggal HP (9.9, arsitektur K87) |
 | `BUDGET_NOT_FOUND` | (bukan error) tampilkan ajakan atur anggaran |
 | `GROUP_NOT_FOUND` | Kode grup tidak ditemukan |
 | `GROUP_FULL` | Grup ini sudah penuh (20 orang) |
@@ -1492,7 +1505,8 @@ Teks netral di dua baris terakhir sudah ada di kode (`NEUTRAL_EDIT_TEXT` di `tas
 | Hint tombol kedua | Buka form anggaran. Angka {Bulan} sudah terisi, bisa diubah. | Desain v7 |
 | Toast berhasil (B1, D1, D3) | Anggaran disimpan, jatah hari ini {Rp dailyAllowance} (sama dengan D3 lama) | Produk DPT-07c |
 | Error simpan lain (B1, D1) | Pesan dari tabel 9.2 di `InfoBar` di bawah tombol | Produk DPT-07c |
-| Toast bulan berganti (`422`, B1, D1, D3) | Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya. | Desain v7, final untuk usulan arsitektur K81 |
+| Toast bulan berganti (`422`, B1, D1, D3) | Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya. | Desain v7, final untuk usulan arsitektur K81. **v8:** hanya untuk alasan `'month-changed'` (K87) |
+| Toast tanggal HP beda (`422`, B1, D1, D3), `DEVICE_CLOCK_TOAST` | Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya. | Desain v8, final untuk usulan produk PRB-06 dan arsitektur K94. Untuk alasan `'device-clock'` (K87) |
 | Petunjuk di bawah kolom D3 | Diisi dari anggaran {Bulan}. Ubah kalau perlu. | Produk DPT-07a |
 | Kilas D3, nada `under` | {Bulan}: keluar {Rp totalExpense} dari anggaran {Rp amount} (sisa {Rp remainingBudget}) | Produk DPT-07b |
 | Kilas D3, nada `over` | {Bulan}: keluar {Rp totalExpense} dari anggaran {Rp amount} (lebih {Rp overBudgetAmount}) | Produk DPT-07b |
@@ -1500,6 +1514,7 @@ Teks netral di dua baris terakhir sudah ada di kode (`NEUTRAL_EDIT_TEXT` di `tas
 
 - Kata tetap: **Pakai … lagi** (bukan "Salin", "Lanjutkan", atau "Ulangi"), karena yang dipakai lagi adalah angkanya, bukan datanya. **Atur sendiri** (bukan "Ubah", karena belum ada yang bisa diubah di bulan ini). **lebih** untuk anggaran yang jebol di kilas, sengaja beda dari "Anggaran terlampaui" yang dipakai untuk bulan berjalan: kilas adalah catatan masa lalu, nadanya informatif, bukan peringatan yang menuntut tindakan.
 - Toast bulan berganti sengaja menyebut **"belum disimpan"**. Pengguna yang mengetuk tombol simpan wajar mengira angkanya tersimpan; kalimat ini mencegah salah paham itu.
+- **v8, toast tanggal HP:** dibuka dengan **"Anggaran belum disimpan."** supaya akibatnya terbaca lebih dulu, sama pentingnya dengan toast bulan berganti. Kalimat kedua menyebut penyebab tanpa menyalahkan ("beda dengan server", bukan "jam HP-mu salah") dan satu tindakan yang bisa dilakukan. Sengaja **tanpa "coba lagi"**: kalau muat ulang Beranda gagal, layar masih memakai bulan HP dan ketukan ulang akan ditolak lagi, jadi ajakan mencoba lagi bisa bohong. Setelah tanggal HP dibetulkan atau ringkasan server termuat, ajakan di layar sudah tergambar untuk bulan yang benar dengan sendirinya. Kata "server" dipertahankan (produk PRB-06) karena kata itu sudah dipakai di teks 9.2 ("Tidak bisa tersambung ke server KosKita").
 - Teks lama "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." (B1) dan "Atur anggaran bulan ini supaya jatah harian bisa dihitung." (D1) **tetap** dipakai saat tidak ada anggaran bulan lalu.
 
 ## 10. Asumsi dan catatan untuk peran lain
@@ -2109,3 +2124,183 @@ Berhasil (B1)
 - **Bagus (Arsitek):** tidak ada celah kontrak. Semua teks bisa diisi dari `BudgetStatus` bulan lalu dan respons `setBudget`. Teks toast K81 sudah final di 9.9.
 - **Hendra (Keamanan):** tidak ada teks bebas atau data baru yang ditampilkan. Kilas hanya menampilkan angka milik pengguna sendiri.
 - **Rina (PM):** ada dua tambahan kecil di luar teks produk: hint aksesibel kedua tombol dan toast bulan berganti (9.9), serta "Atur sendiri" ikut nonaktif saat menyimpan (16.6 no. 5). Mohon dikoreksi kalau maksud produk berbeda.
+
+## 17. Iterasi 2026-12-24: Paket perbaikan "Bulan anggaran ikut server" (PRB-05 s.d. PRB-07)
+
+Ringkasan letak perubahan desain dari [`01-produk.md`](01-produk.md) bagian 18 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 16. **Kontrak tetap 1.4.1.** Tidak ada layar, komponen, token, atau warna baru. Yang berubah: sumber "bulan ini" di D1 dan D3, satu param rute, satu teks toast, dan cara memilih toast setelah `422`.
+
+| Butir | Layar | Bagian dokumen ini | Sumber data |
+|---|---|---|---|
+| PRB-05 D3 membuka bulan layar asal | B1, D1 → D3 | 17.2 | param `month` (K88), `budgetMonthFromParam` (K86, K89) |
+| PRB-06 Bulan server di Dompet + toast `422` jujur | D1, D3, B1 | 17.3, 17.4, 9.9 | `HomeSummary.date` lewat `useServerMonth` (K91), `monthNotEditableReason` (K87), `monthNotEditableToast` (K93) |
+| PRB-07 Penjaga ketuk dua kali tidak terkunci | B1, D1, D3 (tombol simpan) | 17.5 | `createSingleFlight` (K95) |
+
+Istilah sama dengan produk 18.5: **bulan server** = 7 karakter pertama `HomeSummary.date`; **bulan HP** = `currentMonth()` dari jam perangkat.
+
+Contoh di bagian ini memakai dua keadaan (tanggal sudah dicek ke kalender: 1 Jan 2027 = Jumat, 31 Des 2026 = Kamis, 15 Jan 2027 = Jumat):
+- **Keadaan A (jam HP telat):** server Jumat 1 Jan 2027 00.02 WIB, jam HP Kamis 31 Des 23.59. Desember Rp1.500.000, Januari belum diatur.
+- **Keadaan B (jam HP kecepatan):** server Jumat 15 Jan 2027, jam HP 1 Feb 2027. Januari Rp1.700.000, Februari belum diatur.
+
+### 17.1 Alur malam 1 Januari saat jam HP meleset (3.10)
+
+```mermaid
+flowchart TD
+  Buka["Buka KosKita"] --> B1["B1 Beranda<br/>bulan = HomeSummary.date"]
+  B1 -->|"Atur sendiri / Atur anggaran<br/>openBudgetForm(bulan B1)"| D3
+  B1 -->|"tab Dompet"| D1{"Ringkasan Beranda<br/>tersedia?"}
+  D1 -->|"ya (cache / dimuat)"| DS["D1 bulan server"]
+  D1 -->|"belum / gagal"| DH["D1 bulan HP<br/>(tanpa error tambahan)"]
+  DH -.->|"ringkasan datang,<br/>pengguna masih di bulan berjalan"| DS
+  DS -->|"Atur sendiri / Atur anggaran / Ubah<br/>openBudgetForm(bulan D1)"| D3["D3 'Anggaran {bulan kiriman}'<br/>dibekukan saat dibuka"]
+  DH -->|"openBudgetForm(bulan HP)"| D3
+  D3 -->|"Simpan anggaran"| Hasil{"PUT budgets/{bulan}"}
+  DS -->|"Pakai Rp… lagi"| Hasil
+  B1 -->|"Pakai Rp… lagi"| Hasil
+  Hasil -->|200| OK["Toast 'Anggaran disimpan, jatah hari ini Rp…'"]
+  Hasil -->|"422 MONTH_NOT_EDITABLE"| Muat["Muat ulang Dompet + Beranda<br/>lalu ambil ulang bulan server"]
+  Muat --> Alasan{"bulan server ><br/>bulan dicoba?"}
+  Alasan -->|ya| T1["Toast 'Bulan sudah berganti,<br/>jadi anggaran belum disimpan. Cek lagi ya.'"]
+  Alasan -->|"tidak (sama, lebih kecil,<br/>atau gagal dimuat)"| T2["Toast 'Anggaran belum disimpan.<br/>Tanggal di HP-mu beda dengan server,<br/>cek tanggal dan jam HP ya.'"]
+  T1 --> Ulang["Layar tergambar ulang untuk bulan server<br/>tanpa PUT kedua"]
+  T2 --> Ulang
+```
+
+Aturan yang dipegang:
+1. **Satu layar, satu bulan yang terlihat.** Bulan di judul atau kalimat layar asal adalah bulan yang dibuka D3 dan yang dikirim ke `PUT`. Pengguna tidak pernah melihat "Januari" lalu "Desember" di ketukan berikutnya.
+2. **Jam HP hanya cadangan, dan cadangan tidak pernah terlihat sebagai error.** Gagal memuat ringkasan Beranda tidak memunculkan `ErrorPanel`, `InfoBar`, atau toast di Dompet.
+3. **Mobile tidak menilai boleh-tidaknya bulan.** Server tetap penjaga terakhir lewat `422`. Desain hanya memastikan pesannya jujur.
+4. **Toast "Bulan sudah berganti" hanya saat bulan server benar-benar maju** melewati bulan yang dicoba (K87). Inilah inti perbaikan QA-DPT07-01.
+
+### 17.2 PRB-05 · D3 selalu membuka bulan layar asal
+
+```
+Keadaan A, sebelum (bug QA-DPT07-03)         Keadaan A, sesudah (v8)
+B1                     D3                    B1                     D3
+┌──────────────────┐   ┌──────────────────┐  ┌──────────────────┐   ┌──────────────────┐
+│ Jumat, 1 Januari │   │Batal  Anggaran   │  │ Jumat, 1 Januari │   │Batal  Anggaran   │
+│                  │   │       Desember ✗ │  │                  │   │       Januari ✓  │
+│ Anggaran Januari │   │                  │  │ Anggaran Januari │   │┊ Desember: keluar│
+│ belum diatur.    │   │ Rp 1.500.000____ │  │ belum diatur.    │   │┊ … dari Rp1,5 jt │
+│ [Pakai … lagi]   │   │ (angka Desember; │  │ [Pakai … lagi]   │   │ Rp 1.500.000____ │
+│ [Atur sendiri]───┼──→│  simpan → 422)   │  │ [Atur sendiri]───┼──→│ ↻ Diisi dari     │
+└──────────────────┘   └──────────────────┘  └──────────────────┘   │   anggaran Des.  │
+                                                                    │[Simpan anggaran] │
+                                                                    └──────────────────┘
+```
+
+**Isi dan aturan:**
+- Tombol yang membawa bulan: B1 "Atur sendiri", B1 ajakan lama "Atur anggaran", B1 `EmptyState` "Atur anggaran" di bagian jatah, D1 "Atur sendiri", D1 ajakan lama "Atur anggaran", dan D1 "Ubah" di blok anggaran. Semua lewat satu helper `openBudgetForm(month)` (K90).
+- **Tampilan D3 tidak berubah dari v7** (16.2): kilas, isian, petunjuk, dan state memuat sama persis. Yang berubah hanya bulan di judul dan di semua data turunannya.
+- D3 dibuka tanpa bulan atau dengan bulan aneh (`abc`, `2027-13`, dua nilai): pakai bulan server dari cache Beranda, lalu bulan HP. **Tidak ada layar error, tidak ada toast.** Jalur ini hanya muncul dari tautan lama, jadi pengguna tidak melihat apa pun yang aneh.
+- Judul tetap **dibekukan** saat dibuka (K75, K89). Tidak ada kedip judul walau cache Beranda berubah di belakang.
+
+**State tambahan D3 (melengkapi tabel 16.2):**
+
+| State | Tampilan |
+|---|---|
+| Dibuka dengan bulan sah | Judul "Anggaran {Bulan kiriman}", data bulan itu |
+| Dibuka tanpa bulan / bulan tidak sah | Judul dari bulan server cache Beranda; tanpa cache, bulan HP. Tanpa pesan apa pun |
+| `422`, alasan `month-changed` | Toast bulan berganti (9.9) lalu kembali |
+| `422`, alasan `device-clock` | Toast tanggal HP (9.9) lalu kembali |
+
+### 17.3 PRB-06 · D1 memakai bulan server
+
+```
+Keadaan B, sebelum (bug QA-DPT07-01)         Keadaan B, sesudah (v8)
+┌────────────────────────────────┐           ┌────────────────────────────────┐
+│  Dompet                        │           │  Dompet                        │
+│  ‹  Februari 2027  ›        ✗  │           │  ‹  Januari 2027  ›            │  ← › nonaktif: Januari
+│                                │           │                                │    = bulan berjalan server
+│  Anggaran Februari belum diatur│           │  Jatah hari ini                │
+│  Januari kamu pakai Rp1.700.000│           │  ▓Rp…▓  sisa                   │
+│  [ Pakai Rp1.700.000 lagi ]    │  → 422 →  │  Anggaran Rp1.700.000   Ubah   │  ← Ubah → D3 "Anggaran
+│  [      Atur sendiri      ]    │  toast    │  ████████░░░░░░  …% terpakai   │    Januari"
+│                                │  keliru   │                                │
+└────────────────────────────────┘           └────────────────────────────────┘
+
+Ringkasan Beranda gagal dimuat (keadaan B, cadangan jam HP)
+┌────────────────────────────────┐
+│  Dompet                        │
+│  ‹  Februari 2027  ›           │  ← tetap jalan, tanpa ErrorPanel / InfoBar
+│  Anggaran Februari belum diatur│
+│  Januari kamu pakai Rp1.700.000│
+│  [ Pakai Rp1.700.000 lagi ]    │  ← kalau diketuk: 422 → muat ulang gagal
+│  [      Atur sendiri      ]    │    → toast tanggal HP (bukan "bulan berganti")
+└────────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- Saat bulan server datang belakangan dan beda dari bulan HP, D1 pindah ke bulan server **hanya jika** pengguna masih di bulan berjalan lama (K92). Pengguna yang sudah menggeser ke bulan lampau tidak dilempar. Kedipan kecil ini diterima (arsitektur 16.10 no. 2), karena hanya terjadi saat jam HP memang meleset.
+- Saat bulan berpindah, **tanpa animasi geser khusus**: judul bulan berganti seperti ketukan ‹ ›, dan isi memakai kerangka memuat yang sudah ada. Pembaca layar mendengar judul bulan baru lewat label pemilih bulan yang sudah ada, tanpa toast tambahan.
+- Label "Hari ini / Kemarin" di daftar transaksi dan batas tanggal di D2 **tidak** berubah (masih jam HP; produk 18.5, backlog 18.7 no. 3). D4 Ringkasan kategori (`summary-screen`) juga belum (arsitektur 16.9).
+
+### 17.4 PRB-06 · Dua toast `422` yang jujur
+
+```
+month-changed (server sudah 1 Jan, ajakan      device-clock (keadaan B, muat ulang
+di layar masih Desember)                        gagal, atau bulan server sama)
+┌────────────────────────────────┐             ┌────────────────────────────────┐
+│ …                              │             │ …                              │
+│ ┌────────────────────────────┐ │             │ ┌────────────────────────────┐ │
+│ │ Bulan sudah berganti, jadi │ │             │ │ Anggaran belum disimpan.   │ │
+│ │ anggaran belum disimpan.   │ │             │ │ Tanggal di HP-mu beda      │ │
+│ │ Cek lagi ya.               │ │             │ │ dengan server, cek tanggal │ │
+│ └────────────────────────────┘ │             │ │ dan jam HP ya.             │ │
+└────────────────────────────────┘             │ └────────────────────────────┘ │
+                                                └────────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- Komponen `Toast` yang sama (bawah, live region polite), tanpa ikon dan tanpa warna status: dua-duanya bukan kesalahan pengguna dan tidak ada data yang hilang. Bata (`statusUnpaid`) tetap khusus untuk uang yang kurang atau terlambat.
+- **Toast muncul setelah muat ulang selesai**, bukan sebelum. Jadi saat toast terbaca, ajakan atau blok anggaran di belakangnya sudah tergambar untuk bulan server. Jeda muat ulang (dua `GET` lokal, K93) singkat, jadi tidak perlu indikator baru; tombol tetap bergaya "Menyimpan…" sampai toast tampil supaya tidak ada celah tombol aktif tanpa umpan balik.
+- Di D3, urutannya: toast tampil, lalu `router.back()` (perilaku v7). Toast milik penyedia global, jadi tetap terlihat di layar asal.
+- Tidak ada `PUT` ulang otomatis ke bulan lain (K81).
+
+**Tabel pemilihan (dari K87, untuk QA):**
+
+| Bulan dicoba | Bulan server setelah muat ulang | Toast |
+|---|---|---|
+| 2026-12 | 2027-01 | Bulan sudah berganti… |
+| 2026-12 | 2027-02 | Bulan sudah berganti… |
+| 2027-01 | 2027-01 | Anggaran belum disimpan. Tanggal di HP-mu beda… |
+| 2027-02 | 2027-01 | Anggaran belum disimpan. Tanggal di HP-mu beda… |
+| 2027-02 | (gagal dimuat) | Anggaran belum disimpan. Tanggal di HP-mu beda… |
+
+### 17.5 PRB-07 · Tombol simpan tidak pernah macet
+
+Tidak ada perubahan tampilan. Janji ke pengguna: **setelah error apa pun, tombol "Pakai Rp… lagi" dan "Simpan anggaran" kembali aktif** (gaya normal, bukan 0,55). Ketukan kedua selama penyimpanan berjalan tetap diabaikan (16.3). Tombol yang macet memaksa pengguna menutup aplikasi; itu yang ditutup K95.
+
+| State tombol | Tampilan |
+|---|---|
+| Menyimpan | "Menyimpan…", nonaktif (tidak berubah) |
+| Selesai: berhasil / `422` / error lain / error tak terduga | Aktif lagi; pesan sesuai jenisnya (toast atau `InfoBar`) |
+
+### 17.6 Aksesibilitas
+
+1. Kedua toast `422` diumumkan lewat live region polite (pola `Toast` bagian 5). Teksnya lengkap tanpa konteks visual: akibat ("belum disimpan") lalu penyebab.
+2. **Lama tampil.** `Toast` sekarang selalu 3 detik (`shared/ui/feedback.tsx`). Toast tanggal HP sekitar 88 karakter, butuh kira-kira 6 detik untuk dibaca santai. **Disarankan** (tidak wajib di iterasi ini, karena arsitektur 16 tidak merencanakannya): opsi durasi di `toast.show`, dipakai 6 detik untuk dua toast `422`. Kalau tidak dikerjakan, butir ini masuk backlog kerapian.
+3. Perpindahan bulan D1 diumumkan lewat judul pemilih bulan (17.3), bukan toast tambahan, supaya tidak ada dua pengumuman bertumpuk.
+4. Huruf 200%: toast tanggal HP membungkus 4–5 baris di lebar 360 dp. Tinggi toast mengikuti isi, tidak dipotong.
+
+### 17.7 Keputusan desain dan alasannya
+
+1. **Teks final `DEVICE_CLOCK_TOAST`: "Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya."** Dibanding usulan produk ("…coba cek tanggal dan jam HP."), "coba" dibuang dan diganti "ya" di akhir supaya nadanya sama dengan toast bulan berganti ("Cek lagi ya.") dan kalimatnya sedikit lebih pendek untuk toast 3 detik. Akibat di depan, penyebab di tengah, tindakan di akhir.
+2. **Tidak menyalahkan HP pengguna.** "beda dengan server", bukan "jam HP-mu salah". Jam HP telat beberapa menit itu wajar (produk 18.4 no. 2).
+3. **Dua toast tampil identik secara visual.** Bedanya cukup di kalimat. Warna atau ikon untuk salah satunya akan mengesankan tingkat bahaya berbeda, padahal akibatnya sama: belum disimpan, tidak ada yang rusak.
+4. **Cadangan jam HP tidak pernah diumumkan.** Peringatan "tanggal HP-mu mungkin beda" sebelum ada penolakan akan sering salah alarm (ringkasan Beranda bisa gagal karena jaringan, bukan jam). Pesan hanya muncul saat server benar-benar menolak.
+5. **Nol layar, komponen, dan token baru.** Sesuai produk 18.6 dan arsitektur 16.
+
+### 17.8 Asumsi
+
+1. Toast tetap 3 detik kecuali Dimas mengambil saran 17.6 no. 2.
+2. Tombol tetap "Menyimpan…" sampai toast `422` tampil (17.4), mengikuti alur K93 yang menunggu muat ulang selesai sebelum memilih teks.
+3. Tidak ada perubahan untuk modul Patungan dan Kuliah.
+4. Wireframe "sebelum" hanya ilustrasi bug, bukan tampilan yang perlu dibuat.
+
+### 17.9 Catatan untuk peran lain
+
+- **Dimas (Mobile):** `DEVICE_CLOCK_TOAST = 'Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya.'` persis (titik di akhir). `MONTH_CHANGED_TOAST` tidak berubah. Tombol simpan tetap `loading` sampai `monthNotEditableToast` selesai, baru toast tampil (bisa memakai state lokal karena `isPending` mutasi sudah `false` saat helper berjalan). Saran opsional: durasi toast 6 detik untuk dua toast `422` (17.6 no. 2).
+- **Gilang (QA), skenario UI:** keadaan A dan B di bagian ini; matikan backend setelah Dompet terbuka lalu ketuk "Pakai lagi" (toast tanggal HP); pembaca layar saat D1 pindah bulan (judul diumumkan, tanpa toast); huruf 200% pada toast tanggal HP (tidak terpotong); tombol aktif lagi setelah tiap jenis error.
+- **Bagus (Arsitek):** tidak ada celah kontrak. Teks K94 sudah final di 9.9.
+- **Hendra (Keamanan):** tidak ada teks bebas atau data baru yang ditampilkan.
+- **Rina (PM):** teks toast sedikit beda dari usulan produk (17.7 no. 1). Mohon dikoreksi kalau tidak sesuai maksud.
