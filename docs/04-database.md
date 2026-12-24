@@ -1,6 +1,6 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.6 · 22 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.7 · 24 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.4.1 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
@@ -15,6 +15,8 @@
 **Perubahan versi 1.5 (Iterasi 17 Des 2026, KLH-04 "Tandai ujian"):** satu enum baru `TaskKind` (`tugas`, `ujian`) dan satu kolom baru `study_tasks.kind` (`NOT NULL DEFAULT 'tugas'`), lewat migrasi `20261217000000_task_kind`. Tidak ada tabel baru, tidak ada index atau CHECK baru, tidak ada kolom yang dihapus atau diganti tipe. Semua tugas lama otomatis `tugas` tanpa skrip data. Label tenggat tetap dihitung saat request (N12). Keputusan indeks K67: **tidak menambah index** (alasan di 16.3). Detail di bagian 3, 4, 6, 9, 12, dan 16.
 
 **Perubahan versi 1.6 (Iterasi 22 Des 2026, DPT-07 "Lanjut anggaran bulan lalu"):** **skema dan migrasi tidak berubah.** Tidak ada tabel, kolom, index, enum, constraint, atau migrasi baru, dan `schema.prisma` tidak disentuh sama sekali (komentar acuan tetap 1.4.0, sesuai arsitektur 15.6 Langkah B; kontrak 1.4.1 hanya berubah teks). Bagian 17 menjelaskan kenapa tabel `budgets` yang ada sudah cukup, query bulan lalu dan index yang menutupnya, apa yang terjadi di database saat bulan berganti, dan kenapa sengaja tidak ada kolom "disalin dari bulan" atau baris anggaran yang dibuat otomatis.
+
+**Perubahan versi 1.7 (Iterasi 24 Des 2026, paket perbaikan "Bulan anggaran ikut server" PRB-05 s.d. PRB-07):** **skema dan migrasi tidak berubah.** Semua perbaikan ada di mobile (arsitektur 16.5, "Backend dan database: tidak ada perubahan"). `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0). Bagian 18 menjelaskan kenapa tidak ada yang perlu disimpan, sumber "bulan server" dari sisi database, dan apa yang terjadi di tabel `budgets` pada tiap skenario 422.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -308,6 +310,7 @@ Penting saat membuat migrasi baru: `migrate dev` membandingkan skema dengan data
 | `20261216000000_zero_share_settled` (1.4) | Migrasi data saja: `UPDATE bill_shares` (Rp0 → `lunas`) lalu `UPDATE bills` (`open` yang semua bagiannya `lunas` → `settled`). Tanpa DDL. | Ya. Hanya mengubah baris yang memang salah status menurut aturan PRB-03; idempoten (bagian 15.2). |
 | `20261217000000_task_kind` (1.5) | `CREATE TYPE "TaskKind"` + `ALTER TABLE study_tasks ADD COLUMN kind "TaskKind" NOT NULL DEFAULT 'tugas'` | Ya. Default konstan: PostgreSQL 11+ menambah kolom tanpa menulis ulang tabel, dan semua baris lama terbaca `tugas` (contoh uji arsitektur 14.6 no. 11). |
 | (1.6, tanpa migrasi) | DPT-07 hanya membaca `budgets` bulan lalu dan memakai `upsert` yang sudah ada (bagian 17). | - |
+| (1.7, tanpa migrasi) | PRB-05 s.d. PRB-07 murni mobile; database hanya melayani `GET /v1/home/today` dan `PUT /v1/wallet/budgets/{month}` yang sudah ada (bagian 18). | - |
 
 SQL migrasi 1.1 dicek sama dengan keluaran `prisma migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` (kolom `"due_date" DATE` dan nama index identik), jadi `migrate dev` berikutnya tidak akan melihat drift.
 
@@ -705,3 +708,68 @@ Isolasi data: kedua query selalu memakai `user_id` dari token (bukan dari URL), 
 
 19. (1.6) Komentar acuan kontrak di `schema.prisma` dibiarkan 1.4.0 (arsitektur 15.6 Langkah B mengizinkan). Kontrak 1.4.1 hanya mengubah teks, tidak ada yang menyentuh data, dan membiarkan file tanpa diff memudahkan cek Joko (`apps/backend/prisma` tidak berubah).
 20. (1.6) "Bulan lalu" selalu `shiftMonth(bulanBerjalan, -1)` di mobile (K76). DB tidak perlu tahu urutan bulan: string `YYYY-MM` sudah urut leksikal kalau nanti diperlukan.
+
+## 18. Iterasi 2026-12-24: "Bulan anggaran ikut server" (PRB-05 s.d. PRB-07), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 18 (PRB-05, PRB-06, PRB-07), `docs/02-arsitektur.md` bagian 16 (K84–K95, Langkah B: "Tidak ada perubahan"), `docs/03-desain.md` bagian 17, kontrak 1.4.1 (tidak berubah).
+
+**Ringkasnya:** iterasi ini memperbaiki cara mobile **memilih** bulan (D3 membuka bulan dari layar asal, Dompet memakai bulan server, toast 422 menyebut alasan yang benar, penjaga ketuk dua kali tidak terkunci). Tidak ada fakta baru yang perlu disimpan, dan tidak ada query baru ke database. Tabel `budgets` tetap satu baris per `(user_id, month)`.
+
+### 18.1 Kenapa tidak ada yang perlu disimpan
+
+| Kebutuhan | Dipenuhi oleh | Kenapa bukan kolom/tabel baru |
+|---|---|---|
+| PRB-05: D3 membuka bulan layar asal | Param rute `month` di mobile (K88, K89) | Status navigasi di HP, bukan fakta data. Baris yang ditulis tetap `budgets (user, month)` lewat `upsert` yang sama. |
+| PRB-06: bulan server untuk Dompet | `HomeSummary.date` = `todayWib(clock.now())` di `home.use-cases.ts` | Dihitung dari jam server saat request, **tidak dibaca dari tabel mana pun**. Menyimpannya (misal tabel "jam server") hanya membuat salinan yang langsung basi. |
+| PRB-06: toast 422 "bulan berganti" vs "jam HP" | Fungsi murni `monthNotEditableReason` di mobile (K87) | Alasan dipilih klien dari dua bulan yang sudah diketahuinya. Server tidak tahu jam HP, jadi DB tidak punya bahan untuk menyimpan alasannya. |
+| PRB-07: `createSingleFlight` tidak terkunci | Logika `Promise` di mobile (K95) | Tidak menyentuh data sama sekali. |
+
+### 18.2 Satu sumber "bulan berjalan" di server
+
+Dari sisi data, yang penting dipastikan: bulan yang dipakai mobile sebagai "bulan server" **sama** dengan bulan yang dipakai backend untuk menolak `PUT`. Dicek ke kode backend:
+
+| Tempat | Rumus | Sumber jam |
+|---|---|---|
+| `GET /v1/home/today` → `HomeSummary.date` | `todayWib(this.clock.now())` (`home.use-cases.ts:32`) | `Clock` server |
+| `PUT /v1/wallet/budgets/{month}` → 422 | `month !== monthWib(this.clock.now())` (`wallet.use-cases.ts:112`) | `Clock` server yang sama |
+
+Keduanya memakai helper WIB yang sama (`common/time/wib.ts`), jadi `HomeSummary.date.slice(0, 7)` selalu sama dengan bulan yang lolos cek 422 (kecuali request jatuh tepat di pergantian bulan; untuk kasus itu justru toast "Bulan sudah berganti" yang benar, K87). Tidak ada kolom tanggal di DB yang ikut menentukan bulan berjalan, jadi tidak ada risiko DB dan aplikasi beda pendapat.
+
+### 18.3 Apa yang terjadi di tabel `budgets` pada tiap skenario
+
+| Skenario (WIB) | Request | Baris `budgets` | Toast |
+|---|---|---|---|
+| Jam HP benar, Dompet sudah pakai bulan server `2027-01` | `PUT 2027-01` | `upsert` satu baris `(u, 2027-01)` | Tersimpan |
+| Jam HP lebih cepat (Februari), server Januari; sebelum perbaikan Dompet mengirim `2027-02` | `PUT 2027-02` → 422 | Tidak ada yang berubah (ditolak sebelum `upsert`) | Jam HP (`device-clock`) |
+| Form dibuka 31 Des, disimpan 1 Jan | `PUT 2026-12` → 422 | Tidak ada yang berubah | Bulan berganti (`month-changed`) |
+| Ketuk "Simpan" dua kali | Satu `PUT` (PRB-07); seandainya lolos dua, tetap satu baris | Unik `budgets_user_id_month_key` + `upsert` | Tersimpan |
+| Bulan server belum termuat, Dompet pakai jam HP | Sama seperti perilaku lama | Server tetap penjaga terakhir lewat 422 | Sesuai K87 |
+
+Intinya: perbaikan mobile **mengurangi** `PUT` yang ditolak, tetapi tidak membuka jalan tulis baru. Penjaga data tetap sama seperti 17.5: kunci unik `(user_id, month)`, `budgets_month_chk`, `budgets_amount_chk`, dan cek bulan berjalan di use case.
+
+### 18.4 Query dan beban database
+
+- `GET /v1/home/today` tidak berubah. Yang berubah hanya **berapa kali** dipanggil: Dompet berbagi cache `queryKeys.home` dengan Beranda (K91), jadi biasanya tidak ada request tambahan. Saat 422, ada dua `GET` (K93, opsi a, disengaja). Kejadian langka, aplikasi lokal, data per pengguna kecil; index yang ada (`budgets_user_id_month_key`, `transactions_user_id_date_created_at_id_idx`, `study_tasks_user_id_status_deadline_id_idx`, `bill_shares_user_id_status_idx`) sudah menutup semua query Beranda.
+- `PUT /v1/wallet/budgets/{month}` tidak berubah: 422 dilempar sebelum `upsert`, jadi request yang ditolak tidak menyentuh tabel sama sekali.
+- Tidak ada index baru. Tidak ada pola query baru yang perlu ditutup.
+
+### 18.5 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Tabel log penolakan 422 / kolom `last_rejected_month` | Tidak ada fitur yang membacanya. Toast cukup dihitung saat itu juga (K87). |
+| Kolom zona waktu atau offset jam HP di `users` | Server tidak menerima jam HP (K84), dan semua tanggal sudah WIB (aturan kontrak). Kolom itu akan jadi fakta yang tidak pernah terisi dengan jujur. |
+| CHECK "hanya bulan berjalan" di `budgets` | Alasan sama dengan 17.4: bergantung pada `now()`, akan merusak data tes dengan jam tiruan dan restore backup. |
+
+### 18.6 Bukti pengecekan (24 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error. Isinya 7 `CREATE TYPE` + 11 `CREATE TABLE` + 25 `CREATE [UNIQUE] INDEX` + 14 `FOREIGN KEY` = **57**, sama persis dengan versi 1.5 dan 1.6 (tidak ada drift).
+- `git status` sebelum dokumen ini diedit bersih; `apps/backend/prisma` tidak berubah di iterasi ini.
+- Kode backend dicek: `home.use-cases.ts:32` dan `wallet.use-cases.ts:112` memakai `Clock` dan helper WIB yang sama (18.2).
+- `npx prisma validate` butuh variabel `DATABASE_URL` di lingkungan; di sesi ini variabel itu tidak tersedia, jadi yang dipakai sebagai bukti adalah `format --check` dan `migrate diff` di atas (keduanya membaca dan memvalidasi skema yang sama). Tidak ada migrasi baru, jadi tidak ada yang perlu diterapkan ke PostgreSQL.
+
+### 18.7 Asumsi
+
+21. (1.7) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0, sama seperti 1.6 (asumsi 19). Kontrak tetap 1.4.1 dan tidak berubah, jadi `apps/backend/prisma` dibiarkan tanpa diff untuk memudahkan cek Joko (`git diff contracts/ apps/backend/` kosong).
+22. (1.7) Tidak ada data lama yang perlu diperbaiki: penolakan 422 dari bug QA-DPT07-01 tidak pernah menulis baris, jadi tidak ada baris `budgets` "bulan salah" yang tertinggal di database.
