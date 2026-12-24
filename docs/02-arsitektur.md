@@ -1,12 +1,13 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.7 · 22 Desember 2026 · Kontrak `info.version` 1.4.1 (kompatibel, perubahan teks saja)
+> Pemilik dokumen: Bagus (Architect) · Versi 1.8 · 24 Desember 2026 · Kontrak `info.version` 1.4.1 (tidak berubah di iterasi 24 Des)
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
 > Versi 1.5: paket perbaikan PRB "Pesan tagih aman" (PRB-01 s.d. PRB-04), kontrak 1.3.0, lihat [bagian 13](#13-iterasi-2026-12-16-prb-pesan-tagih-aman).
 > Versi 1.6: iterasi KLH-04 "Tandai ujian" di daftar tugas, kontrak 1.4.0, lihat [bagian 14](#14-iterasi-2026-12-17-klh-04-tandai-ujian).
 > Versi 1.7: iterasi DPT-07 "Lanjut anggaran bulan lalu", mobile saja, kontrak 1.4.1 (teks), lihat [bagian 15](#15-iterasi-2026-12-22-dpt-07-lanjut-anggaran-bulan-lalu).
+> Versi 1.8: paket perbaikan PRB-05 s.d. PRB-07 "Bulan anggaran ikut server", mobile saja, kontrak tetap 1.4.1, lihat [bagian 16](#16-iterasi-2026-12-24-prb-bulan-anggaran-ikut-server).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -1244,3 +1245,174 @@ Jam dalam WIB; jam tiruan di tes memakai instan UTC di kolom kedua. "Des" = angg
 2. `staleTime` 5 menit untuk anggaran bulan lalu cukup aman: data bulan lampau hanya berubah lewat mutasi di aplikasi ini, dan mutasi itu sudah menginvalidasi `wallet.all`.
 3. Versi patch 1.4.1 tidak mewajibkan perubahan apa pun di klien lama (K72).
 4. Teks toast bulan berganti di K81 baru usulan; teks finalnya mengikuti desain Citra.
+
+---
+
+## 16. Iterasi 2026-12-24: PRB "Bulan anggaran ikut server"
+
+> Acuan produk: `docs/01-produk.md` bagian 18 (PRB-05, PRB-06, PRB-07). **Kontrak tetap 1.4.1, tidak ada satu baris pun yang berubah.** Tidak ada endpoint, field, kode error, tabel, migrasi, atau kode backend baru. Tidak ada layar atau modul baru. Satu rute lama (`/anggaran`) mendapat param query opsional.
+
+**Tujuan:** di mobile, "bulan berjalan" untuk anggaran punya **satu sumber**: bulan dari `HomeSummary.date` (server, WIB), dengan jam HP sebagai cadangan. D3 membuka bulan yang dikirim layar asal. Pesan `422` menyebut alasan yang benar. Penjaga ketuk dua kali tidak bisa terkunci.
+
+**Arsitektur singkat:** semua di `apps/mobile`. Aturan pemilihan bulan dan alasan `422` ditulis sebagai **fungsi murni** di `domain/wallet/wallet.ts`, jadi bisa dites tanpa render. Dompet membaca bulan server dari query Beranda yang sudah ada (`queryKeys.home`, `GET /v1/home/today`), dengan cache yang sama, jadi tidak ada endpoint baru dan biasanya tidak ada request tambahan.
+
+### 16.1 Konfirmasi kontrak: cukup yang sudah ada
+
+| Kebutuhan | Dipenuhi oleh (1.4.1) |
+|---|---|
+| Bulan server | `HomeSummary.date` (`format: date`, "Hari ini (WIB)"). Bulan = 7 karakter pertama. Aturan umum kontrak sudah menyebut tanggal dan bulan dihitung di WIB. |
+| Simpan anggaran bulan yang tampil | `PUT /v1/wallet/budgets/{month}` (`setBudget`). Deskripsinya sudah menyebut `{month}` = bulan yang tampil di layar. |
+| Penolakan bulan yang bukan bulan berjalan | `422 MONTH_NOT_EDITABLE`. Satu kode untuk "bulan berganti" dan "jam HP tidak cocok"; pembedanya dihitung klien (K87), bukan kode error baru. |
+| Isolasi data | `userId` tetap dari token. Param rute bulan tidak pernah dikirim sebagai identitas. |
+
+Tidak menaikkan versi (aturan K45/K72: isi kontrak tidak berubah, versi tidak berubah). `gen:api` dan `gen:contract` tidak perlu dijalankan ulang.
+
+### 16.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K84 | **Kontrak tidak berubah**, tetap 1.4.1. Tidak menambah kode error `422` baru (mis. `CLIENT_CLOCK_MISMATCH`) atau endpoint "jam server" | Produk 18.6. Server tidak tahu jam HP, jadi kode error baru tidak bisa diisi dengan jujur. Klien yang tahu bulan apa yang dicoba, jadi klien yang memilih pesan. |
+| K85 | Fungsi murni `resolveCurrentMonth(serverDate, deviceMonth)` di `domain/wallet/wallet.ts`: `serverDate` berupa `YYYY-MM-DD` yang sah → `serverDate.slice(0, 7)`, selain itu `deviceMonth` | Satu aturan untuk Beranda, Dompet, dan D3. Melanjutkan K75 (Beranda sudah memakai `HomeSummary.date`). Format tidak sah dianggap tidak ada, tanpa layar error. |
+| K86 | Fungsi murni `budgetMonthFromParam(param, serverDate, deviceMonth)`: `param` string tunggal lolos `isValidMonth` → `param`, selain itu `resolveCurrentMonth(serverDate, deviceMonth)`. Array, kosong, `abc`, `2027-13` → cadangan | Pola sama dengan `kindFromParam` (KLH-04). Mobile hanya cek format; boleh-tidaknya bulan itu diubah tetap urusan server (`422`). |
+| K87 | Fungsi murni `monthNotEditableReason(attemptedMonth, refreshedServerMonth: string \| null)`: `refreshedServerMonth !== null && refreshedServerMonth !== attemptedMonth` → `'month-changed'`, selain itu → `'device-clock'` | Persis aturan produk PRB-06. `null` = muat ulang Beranda gagal → `'device-clock'`. |
+| K88 | Rute D3 tetap `/anggaran`, ditambah **param query opsional** `month`: `router.push({ pathname: '/anggaran', params: { month } })`. D3 membaca `useLocalSearchParams<{ month?: string \| string[] }>()` | Query param, bukan segmen path (`/anggaran/[month]`): tautan lama tanpa bulan tetap jalan, dan tidak ada file rute baru. |
+| K89 | D3 membekukan bulannya sekali saat dibuka: `useState(() => budgetMonthFromParam(params.month, qc.getQueryData<HomeSummary>(queryKeys.home)?.date, wallet.currentMonth()))` | K75 tetap berlaku (judul tidak berganti di tengah pengisian). Cadangan pertama cache Beranda, cadangan kedua jam HP (produk PRB-05 no. 5). Tidak memicu request baru. |
+| K90 | Semua tombol pembuka D3 mengirim bulan layar asal: Beranda (`NoBudgetSection` ajakan lama, "Atur sendiri", dan `EmptyState` "Atur anggaran" di `AllowanceSection`) → bulan dari `data.date`; Dompet ("Atur sendiri", ajakan lama, "Ubah") → bulan berjalan Dompet (K91). Satu helper presentasi `openBudgetForm(month)` di `presentation/wallet/budget-save.ts` | Satu tempat membentuk rute. Tidak ada lagi `router.push('/anggaran')` polos di kode. |
+| K91 | Dompet: hook baru `useServerMonth()` di `presentation/wallet/hooks.ts` = `useQuery({ queryKey: queryKeys.home, queryFn: () => container.home.getToday(), select: (d) => d.date })`, lalu `currentMonth = resolveCurrentMonth(serverMonth.data, container.wallet.currentMonth())`. Error query ini **diabaikan** (tanpa `ErrorPanel`) | Key dan `queryFn` sama dengan `useHomeToday`, jadi cache dipakai bersama dan invalidasi `home` yang sudah ada ikut berlaku. Selama belum ada data atau gagal → jam HP (produk PRB-06). `queryFn` wajib identik supaya bentuk data di cache sama. |
+| K92 | Efek "ikut pindah bulan" yang sudah ada di `WalletScreen` (`lastCurrent`) tetap dipakai, tanpa diubah: saat bulan server datang dan berbeda dari bulan HP, Dompet pindah hanya jika pengguna masih di bulan berjalan lama | Produk PRB-06: perilaku lama, sumbernya saja yang berganti. Pengguna yang sudah menggeser ke bulan lampau tidak dilempar. |
+| K93 | Penanganan `422` jadi satu helper `monthNotEditableToast(qc, attemptedMonth): Promise<string>` di `budget-save.ts`: `qc.fetchQuery({ queryKey: queryKeys.home, queryFn: () => container.home.getToday(), staleTime: 0 })` → bulan dari `date`, gagal → `null`; lalu `monthNotEditableReason` → `MONTH_CHANGED_TOAST` atau `DEVICE_CLOCK_TOAST` | `onError` mutasi tetap menginvalidasi `wallet.all` + `home` (tes lama tidak berubah). `fetchQuery` memakai ulang request yang sedang berjalan dari invalidasi itu, jadi tetap **satu** `GET /home/today`. `fetchQuery` bawaan TanStack tanpa retry, jadi toast tidak tertunda lama. Kalau invalidasi itu gagal, `fetchQuery` ikut gagal → toast jam HP (benar menurut produk). |
+| K94 | Konstanta baru `DEVICE_CLOCK_TOAST` di `budget-save.ts`, teks final dari desain Citra (usulan produk: "Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, coba cek tanggal dan jam HP."). D3, ajakan Beranda, dan ajakan Dompet memakai helper K93 yang sama. D3 tetap `router.back()` setelah toast | Tiga tempat simpan, satu perilaku. Tetap tanpa `PUT` ulang (K81). |
+| K95 | `createSingleFlight().run`: `new Promise((resolve) => resolve(task())).then(lepas, lepas)` menggantikan `task().then(...)` | Executor `Promise` berjalan sinkron, jadi `task` tetap dipanggil langsung di ketukan yang sama (tes lama tetap berlaku), tetapi lemparan sinkron jadi rejection dan penjaga dilepas. Lebih aman daripada `Promise.resolve().then(task)` yang menunda tugas ke microtask. `run` tetap mengembalikan `true`; error ditelan seperti rejection biasa. |
+
+### 16.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph M["apps/mobile"]
+    HC["cache queryKeys.home<br/>HomeSummary.date"]
+    H["home-screen<br/>bulan = data.date"] -->|"openBudgetForm(bulan)"| D3
+    W["wallet-screen<br/>bulan = resolveCurrentMonth"] -->|"openBudgetForm(bulan)"| D3
+    W -->|"useServerMonth (select date)"| HC
+    D3["budget-screen<br/>budgetMonthFromParam, dibekukan"] -.->|"cadangan: getQueryData"| HC
+    P["budget-reuse-prompt"] -->|"setBudget(bulan, nominal)"| UC["wallet use cases"]
+    D3 -->|"setBudget(bulan, nominal)"| UC
+    P -->|"422"| T["monthNotEditableToast<br/>fetchQuery home → monthNotEditableReason"]
+    D3 -->|"422"| T
+    T --> HC
+    UC --> R["http-wallet-repository"]
+  end
+  HC -->|"GET /v1/home/today"| API
+  R -->|"PUT /v1/wallet/budgets/{bulan}"| API
+  subgraph B["apps/backend (tidak berubah)"]
+    API["home + wallet controller"] --> BU["bukan bulan berjalan WIB → 422"]
+  end
+  CT["contracts/openapi.yaml 1.4.1<br/>tidak berubah"] -.-> R
+  CT -.-> API
+```
+
+Lapisan tetap: `presentation` (layar, hook, helper `budget-save.ts`) → `domain` (fungsi murni) → `data` (HTTP). Fungsi K85–K87 tidak mengimpor React, Expo, atau TanStack.
+
+### 16.4 Fungsi domain mobile (TS murni, tanpa import framework)
+
+```ts
+// domain/wallet/wallet.ts
+/** Bulan berjalan: bulan server bila ada dan sah, selain itu bulan HP (K85). */
+export function resolveCurrentMonth(serverDate: string | null | undefined, deviceMonth: string): string;
+// '2027-01-01', '2026-12' → '2027-01'
+// undefined | '' | 'abc', '2026-12' → '2026-12'
+
+/** Bulan D3 dari param rute (K86). */
+export function budgetMonthFromParam(
+  param: string | string[] | undefined,
+  serverDate: string | null | undefined,
+  deviceMonth: string,
+): string;
+// '2027-01' → '2027-01'; ['2027-01'] | 'abc' | '2027-13' | undefined → resolveCurrentMonth(serverDate, deviceMonth)
+
+/** Alasan 422 MONTH_NOT_EDITABLE setelah Beranda dimuat ulang (K87). */
+export function monthNotEditableReason(
+  attemptedMonth: string,
+  refreshedServerMonth: string | null,
+): 'month-changed' | 'device-clock';
+```
+
+Cek tanggal `YYYY-MM-DD` di K85 memakai `isValidMonth(serverDate.slice(0, 7))` ditambah panjang 10. Tidak perlu fungsi tanggal baru di `wib.ts`.
+
+### 16.5 Rincian per lapisan (mobile)
+
+| Lapisan | Berkas | Perubahan |
+|---|---|---|
+| domain | `domain/wallet/wallet.ts` | `resolveCurrentMonth`, `budgetMonthFromParam`, `monthNotEditableReason` (16.4). |
+| data | (tidak ada) | Repository dan `schema.d.ts` tidak berubah. |
+| presentation | `presentation/wallet/budget-save.ts` | `DEVICE_CLOCK_TOAST` (K94), `monthNotEditableToast` (K93), `openBudgetForm` (K90), `createSingleFlight` aman (K95). |
+| presentation | `presentation/wallet/hooks.ts` | `useServerMonth` (K91). |
+| presentation | `presentation/wallet/budget-screen.tsx` | Bulan dari param (K88, K89); `422` lewat K93. |
+| presentation | `presentation/wallet/budget-reuse-prompt.tsx` | "Atur sendiri" dan ajakan lama lewat `openBudgetForm(month)`; `422` lewat K93. |
+| presentation | `presentation/wallet/wallet-screen.tsx` | `currentMonth` dari K91; "Ubah" lewat `openBudgetForm(currentMonth)`. Label "Hari ini/Kemarin" (`today`) **tidak** disentuh. |
+| presentation | `presentation/home/home-screen.tsx` | `EmptyState` "Atur anggaran" di `AllowanceSection` lewat `openBudgetForm(data.date.slice(0, 7))`. |
+
+**Backend dan database:** tidak ada perubahan.
+
+### 16.6 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Teks final `DEVICE_CLOCK_TOAST` di daftar teks 9.9, di samping toast "Bulan sudah berganti". Tidak ada layar atau komponen baru.
+
+**Langkah B: Fitri (Database), Eko (Backend)**
+- [ ] Tidak ada perubahan. Eko cukup menyebut di laporan bahwa `qa-budget-rollover.e2e-spec.ts` sudah menguji `PUT` bulan lain → `422`, dan tes lama tetap hijau.
+
+**Langkah C: Dimas (Mobile)** · `apps/mobile/`
+- [ ] Tes domain dulu (16.7 no. 1–9), lalu 16.5.
+- [ ] Tes helper: `monthNotEditableToast` (no. 10–12), `createSingleFlight` (no. 13–14), `openBudgetForm` membentuk `{ pathname: '/anggaran', params: { month } }`.
+- [ ] `grep "push('/anggaran')" apps/mobile/src` → 0 hasil.
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau (266 tes lama tetap hijau).
+
+**Langkah D: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Gilang: kasus tepi produk 18.6, ditambah catatan QA DPT-07 yang tertunda.
+- [ ] Hendra: param `month` hanya lewat `isValidMonth`, tidak dipakai untuk apa pun selain path `budgets/{month}` milik pengguna token.
+- [ ] Indah: tidak ada skrip atau migrasi baru.
+- [ ] Joko: `git diff contracts/ apps/backend/` kosong.
+
+### 16.7 Contoh uji bersama
+
+| # | Fungsi | Masukan | Hasil |
+|---|---|---|---|
+| 1 | `resolveCurrentMonth` | `'2027-01-01'`, `'2026-12'` | `'2027-01'` |
+| 2 | `resolveCurrentMonth` | `undefined`, `'2027-02'` | `'2027-02'` |
+| 3 | `resolveCurrentMonth` | `'abc'` / `''` / `'2027-13-01'`, `'2027-02'` | `'2027-02'` |
+| 4 | `budgetMonthFromParam` | `'2027-01'`, `'2026-12-31'`, `'2026-12'` | `'2027-01'` (param menang) |
+| 5 | `budgetMonthFromParam` | `undefined`, `'2027-01-01'`, `'2026-12'` | `'2027-01'` (cache Beranda) |
+| 6 | `budgetMonthFromParam` | `'abc'` / `'2027-13'` / `['2027-01']`, `undefined`, `'2026-12'` | `'2026-12'` (jam HP) |
+| 7 | `monthNotEditableReason` | `'2026-12'`, `'2027-01'` | `'month-changed'` (produk PRB-06 no. 3) |
+| 8 | `monthNotEditableReason` | `'2027-02'`, `'2027-01'` | `'month-changed'`: bulan server memang beda dari bulan yang dicoba, jadi ajakan tergambar ulang untuk bulan server (lihat 16.8 no. 3) |
+| 9 | `monthNotEditableReason` | `'2027-02'`, `null` | `'device-clock'` (produk PRB-06 no. 2) |
+| 10 | `monthNotEditableToast` | `fetchQuery` home → `date '2027-01-01'`, dicoba `'2026-12'` | `MONTH_CHANGED_TOAST` |
+| 11 | `monthNotEditableToast` | `fetchQuery` home gagal | `DEVICE_CLOCK_TOAST` |
+| 12 | `monthNotEditableToast` | `fetchQuery` home → `date '2027-01-15'`, dicoba `'2027-01'` | `DEVICE_CLOCK_TOAST` |
+| 13 | `createSingleFlight` | tugas pertama melempar sinkron | `run` berikutnya → `true`, tugas dijalankan |
+| 14 | `createSingleFlight` | tugas pertama belum selesai | `run` kedua → `false`; tugas dipanggil sinkron di `run` pertama |
+
+Contoh layar (PRB-05 no. 1–5, PRB-06 no. 1–4) mengikuti produk 18.5 dan menjadi tes presentasi/QA.
+
+### 16.8 Titik rawan untuk direview
+
+1. **`queryFn` di `useServerMonth` dan `fetchQuery` harus sama persis** dengan `useHomeToday` (`container.home.getToday()`). Kalau beda, bentuk data di cache `home` bisa rusak untuk Beranda.
+2. **Tidak ada `router.push('/anggaran')` polos** yang tersisa (K90).
+3. **Catatan no. 8 di 16.7:** produk PRB-06 menulis "bulan server sama dengan bulan yang dicoba → toast jam HP". Kalau jam HP **lebih cepat** (Februari) dan server Januari, yang dicoba `'2027-02'` dan bulan server `'2027-01'`, jadi aturan K87 memberi `'month-changed'`. Kasus ini praktis tidak terjadi setelah PRB-06, karena Dompet sudah memakai bulan server begitu ringkasan Beranda tersedia, dan kalau ringkasan gagal dimuat, `fetchQuery` juga gagal sehingga hasilnya `'device-clock'` (no. 9, sesuai produk PRB-06 no. 2). Aturan K87 diambil apa adanya dari produk; Gilang mohon menguji urutan ini.
+4. **`422` tetap tanpa `PUT` ulang** (K81).
+5. **D3 tidak memicu request Beranda baru** saat dibuka; cadangannya hanya `getQueryData` (K89).
+
+### 16.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Label "Hari ini/Kemarin" dan batas tanggal form transaksi ikut tanggal server | Produk 18.5 (backlog 18.7 no. 3). |
+| D2 Ringkasan (`summary-screen.tsx`) memakai bulan server | Produk 18.5 hanya menyebut Dompet dan D3. `summary-screen` masih memakai `currentMonth()`; masuk backlog yang sama dengan butir di atas. |
+| Kode error `422` baru atau endpoint jam server | K84. |
+| Mengubah `HomeSummary.date` jadi `date-time` | Tidak perlu; bulan cukup dari tanggal WIB. |
+
+### 16.10 Asumsi iterasi
+
+1. Beranda dan Dompet berada di tab yang sama-sama terpasang, jadi cache `home` biasanya sudah ada saat Dompet atau D3 dibuka. Kalau belum (Dompet dibuka langsung), `useServerMonth` memuatnya sekali.
+2. Kedipan kecil di Dompet saat bulan HP berbeda dari bulan server (tampil bulan HP lalu pindah ke bulan server setelah ringkasan datang) diterima, karena hanya terjadi saat jam HP memang salah.
+3. Teks `DEVICE_CLOCK_TOAST` final mengikuti desain Citra.
