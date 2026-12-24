@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 7 · 22 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; perubahan Versi 7 ada di bagian 17, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 8 · 24 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; perubahan Versi 8 ada di bagian 18, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -95,6 +95,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PRB-01 s.d. PRB-04 | Paket perbaikan "Pesan tagih aman" (lihat bagian 15) | PTG/AKN | Iterasi 2026-12-16 |
 | KLH-04 | Tandai ujian di daftar tugas (lihat bagian 16) | KLH/BRD | Iterasi 2026-12-17 |
 | DPT-07 | Lanjut anggaran bulan lalu (lihat bagian 17) | DPT/BRD | Iterasi 2026-12-22 |
+| PRB-05 s.d. PRB-07 | Paket perbaikan "Bulan anggaran ikut server" (lihat bagian 18) | DPT/BRD | Iterasi 2026-12-24 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -1084,3 +1085,139 @@ Istilah: **bulan lalu** = satu bulan kalender WIB sebelum bulan berjalan (Januar
 - Tujuh contoh uji DPT-07b dan kasus tombol "Pakai lagi" (sukses, gagal, bulan berganti) lolos tes mobile.
 - Kegagalan membaca anggaran bulan lalu tidak pernah memblokir pengguna mengatur anggaran.
 - **Kontrak, skema database, dan kode backend tidak berubah.** Tes lama tetap hijau: backend 294 tes, serta mobile typecheck, lint, dan 218 tes (angka dari review akhir ulang 22 Des).
+
+---
+
+## 18. Iterasi 2026-12-24: Paket perbaikan "Bulan anggaran ikut server" (PRB-05 s.d. PRB-07)
+
+> Ditulis Rina, Kamis 24 Desember 2026. Iterasi kecil ketujuh, setelah DPT-07 "Lanjut anggaran bulan lalu" lolos review akhir ulang Joko (22 Desember) dan build lokal.
+
+### 18.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Laporan QA Gilang DPT-07 (22 Des, langkah "Cari bug") | LOLOS dengan 4 bug rendah + 1 nit, semuanya di mobile. **QA-DPT07-02** dan **QA-DPT07-04** sudah beres di revisi Dimas (dibuktikan di review akhir ulang). **Masih terbuka:** **QA-DPT07-01** (jam HP lebih cepat: Dompet menawarkan "Pakai lagi" untuk bulan yang salah, 422, toast "Bulan sudah berganti" yang menyesatkan, lalu ajakan yang sama muncul lagi terus) dan **QA-DPT07-03** ("Atur sendiri" dari Beranda membuka D3 untuk bulan versi jam HP, bukan bulan versi Beranda). **Nit:** `createSingleFlight` terkunci selamanya kalau task melempar secara sinkron. |
+| Review akhir Joko 22 Des + review akhir ulang ke-1 | LOLOS setelah revisi. Catatan non-blok: Dimas mengubah `qa-budget-reuse.test.ts` milik Gilang (perlu dicek Gilang), masa berlaku fokus 8 detik bisa diterima, urutan impor `budget-reuse.test.ts`, parameter `current` di `reuseOffer` yang selalu `null`, **Gilang belum menulis catatan DPT-07 di `docs/qa/`**, D1/D2 tidak berubah. |
+| `docs/security/audit-20261222-dpt07.md` | LOLOS. N1 info (`pendingFocus`, sudah dibereskan dengan masa berlaku + bersih saat logout). D1, D2, R2–R4 lama, semuanya rendah/info. |
+| `docs/qa/2026-12-22-review.md` (KLH-04) | Semua temuan sudah beres. Smoke test Prisma ke PostgreSQL asli masih di backlog. |
+| Backlog 17.7 | Sisa paket kerapian, keputusan daftar karakter, paket pengerasan, KLH-03, DPT-06, DPT-05. |
+| Kode mobile (dicek langsung) | `WalletScreen` mengambil bulan berjalan dari `container.wallet.currentMonth()` (jam HP). `BudgetScreen` (D3) membekukan `currentMonth()` saat dibuka dan **tidak menerima bulan dari layar asal**. Tombol "Atur sendiri" dan "Ubah" sama-sama hanya `router.push('/anggaran')`. Beranda sudah memakai bulan dari server (`HomeSummary.date`). Toast 422 cuma satu jenis (`MONTH_CHANGED_TOAST`). |
+
+Kesimpulan: dua bug DPT-07 **masih terbuka**, dan dua-duanya muncul di momen yang sama dengan janji utama DPT-07, yaitu **pergantian bulan**. QA-DPT07-03 bahkan bisa terjadi tanpa pengguna mengutak-atik jam: cukup jam HP telat beberapa menit dari server saat lewat tengah malam 1 Januari. Pada saat itu pengguna paling mungkin membuka KosKita untuk mengatur anggaran baru.
+
+### 18.2 Riset tren singkat (24 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T36 | Tips keuangan anak kos yang beredar tetap konsisten: **langkah pertama adalah menyusun anggaran bulanan**, amankan bayar kos dulu, lalu bagi uang per minggu supaya tidak habis di awal bulan. Momen paling penting tetap hari-hari pertama bulan. | [IDX Channel](https://www.idxchannel.com/milenomic/5-tips-mengatur-keuangan-anak-kos-agar-tidak-kehabisan-uang-di-akhir-bulan), [Popbela](https://www.popbela.com/career/inspiration/cara-mengatur-keuangan-bulanan-anak-kos-n3v01-00-3hqh1-x76y8b), [Katadata](https://katadata.co.id/amp/berita/lifestyle/63725026c2e97/13-cara-mengatur-keuangan-anak-kos-agar-tetap-bertahan-di-tanggal-tua/) |
+| T37 | Kalender akademik 2026/2027 (contoh UGM): **heregistrasi semester genap 2–31 Januari 2027**, kuliah mulai 8 Februari. Artinya Januari adalah bulan dengan pengeluaran besar (biaya pendidikan) sekaligus bulan saat banyak mahasiswa masih libur atau pulang kampung. Anggaran Januari benar-benar perlu diatur dan tidak boleh tersandung. | [Kalender Akademik UGM 2026/2027](https://akademik.ugm.ac.id/wp-content/uploads/sites/35/2026/03/266-2026_KEPTOR_KALENDER_AKADEMIK.pdf) |
+| T38 | Saran untuk masa libur: pisahkan dana kebutuhan awal semester sejak awal libur. Mahasiswa yang tidak memisahkannya sering kehabisan saldo menjelang semester baru. | [Ma'soem University](https://masoemuniversity.ac.id/?p=196228) |
+| T39 | Pencarian keluhan spesifik "aplikasi keuangan salah bulan karena jam HP" **tidak menemukan hasil**. Yang ketemu cuma artikel umum soal aplikasi pencatat keuangan. | [accurate.id](https://accurate.id/ekonomi-keuangan/aplikasi-pengatur-keuangan/), [Jurnal UIN Malang](https://urj.uin-malang.ac.id/index.php/mij/article/download/13955/5099) |
+
+Catatan kejujuran data: T36 dan T38 berupa artikel tips, dan T37 dari satu kampus (kampus lain bisa berbeda tanggal). T39 justru menunjukkan bahwa bukti eksternal untuk bug ini tidak ada. Alasan utama iterasi ini datang dari temuan QA sendiri (18.1). Riset hanya menguatkan bahwa **awal Januari 2027 adalah momen anggaran yang penting**, jadi alur DPT-07 harus mulus tepat di saat itu.
+
+### 18.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. **Paket perbaikan "Bulan anggaran ikut server"** (QA-DPT07-01, QA-DPT07-03, nit `createSingleFlight`) | Alur DPT-07 tidak tersandung di malam 1 Januari: "Atur sendiri" membuka bulan yang benar, dan Dompet tidak lagi terjebak di ajakan bulan yang salah dengan pesan menyesatkan | **Kecil, hanya mobile + teks desain** | **Nol**: memakai `GET /v1/home/today` dan `PUT` anggaran yang sudah ada | **Dipilih** |
+| B. Jatah mingguan di Dompet (T36: "bagi per minggu") | Sedang. Jatah harian DPT-03 sudah menjawab sebagian | Sedang: rumus baru di backend dan field kontrak baru | Penambahan field | Belum. Dicatat sebagai calon iterasi Dompet berikutnya (18.7) |
+| C. DPT-06 Target tabungan (T38: dana awal semester) | Sedang | Sedang–besar: tabel, endpoint, dan layar baru | Endpoint baru | Belum, terlalu besar untuk iterasi kecil |
+| D. KLH-03 Pengingat lokal | Sedang–besar | Sedang, butuh uji di HP sungguhan yang belum pernah dilakukan | Nol | Belum, tetap menunggu uji di HP |
+| E. Sisa paket kerapian (nit Joko, `safeText` undangan grup lama, QA-03, smoke Prisma, dll.) | Hampir tidak terasa | Sedang, tersebar di banyak peran | Kecil | Backlog urutan 2 |
+| F. Paket pengerasan S3–S7, N1, D1 | Tidak terasa untuk pemakaian lokal | Sedang, di backend | Kecil (`429`) | Backlog |
+
+### 18.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket perbaikan: PRB-05 s.d. PRB-07 "Bulan anggaran ikut server".**
+
+1. **Menutup utang iterasi lalu sebelum dipakai beneran.** DPT-07 dibuat khusus untuk 1 Januari 2027, dan itu 8 hari lagi. Dua bug yang masih terbuka ada di jalur fitur itu sendiri. Membiarkannya berarti fitur baru pertama kali dipakai semua pengguna dalam keadaan yang sudah diketahui bisa salah.
+2. **Bisa terjadi tanpa utak-atik jam.** QA-DPT07-03 cukup butuh jam HP telat beberapa menit saat tengah malam, dan itu jam yang wajar untuk anak kos mengatur anggaran bulan baru. Akibatnya pengguna melihat "Anggaran Januari" di Beranda, lalu "Anggaran Desember" di layar berikutnya. Ini membingungkan, dan kalau disimpan hasilnya 422.
+3. **Satu sumber kebenaran untuk "bulan ini".** Beranda sudah memakai tanggal server. Paket ini membuat Dompet dan D3 ikut aturan yang sama, jadi akar kedua bug ditutup sekaligus, bukan ditambal satu per satu.
+4. **Paling aman untuk tim.** Tidak ada perubahan kontrak, backend, atau database. Tidak ada teks bebas baru dari pengguna. Server tetap jadi penjaga terakhir (`422 MONTH_NOT_EDITABLE`).
+5. **Kenapa bukan fitur baru:** opsi B dan C butuh perubahan kontrak dan backend. Dengan libur Natal–tahun baru, iterasi kecil yang nol risiko kontrak lebih masuk akal. Jatah mingguan (B) jadi calon kuat iterasi Dompet berikutnya.
+
+### 18.5 Daftar fitur iterasi
+
+| ID | Perbaikan | Asal | Modul | Pemilik utama |
+|---|---|---|---|---|
+| PRB-05 | D3 membuka bulan yang dikirim layar asal ("Atur sendiri", "Ubah", ajakan lama "Atur anggaran") | QA-DPT07-03 | DPT/BRD | mobile |
+| PRB-06 | Dompet memakai bulan dari server, dan pesan 422 jujur membedakan "bulan berganti" dari "jam HP tidak cocok" | QA-DPT07-01 | DPT | desain (teks), mobile |
+| PRB-07 | Penjaga ketuk dua kali tidak pernah terkunci | Nit QA | DPT/BRD | mobile |
+
+Di luar lingkup iterasi ini: mengubah label "Hari ini/Kemarin" di daftar transaksi atau batas tanggal di form transaksi (DPT-01) supaya ikut tanggal server, mengubah layar Patungan atau Kuliah, menambah endpoint "jam server", jatah mingguan, target tabungan, dan perubahan perilaku backend.
+
+Istilah: **bulan server** = bulan dari `HomeSummary.date` (`GET /v1/home/today`, WIB). **Bulan HP** = `currentMonth()` dari jam perangkat (yang dipakai sekarang).
+
+#### PRB-05 · D3 membuka bulan yang dimaksud layar asal
+
+**Sebagai** anak kos yang mengatur anggaran tepat lewat tengah malam 1 Januari, **saya ingin** layar Atur anggaran menampilkan bulan yang sama dengan yang baru saja saya lihat **agar** saya tidak bingung dan tidak gagal menyimpan.
+
+- Setiap tombol yang membuka D3 mengirim bulan yang sedang tampil di layar asal:
+  - Beranda: "Atur sendiri" dan ajakan lama "Atur anggaran" → bulan dari `HomeSummary.date`.
+  - Dompet: "Atur sendiri", ajakan lama "Atur anggaran", dan tombol "Ubah" di blok anggaran → bulan berjalan Dompet (PRB-06).
+- D3 **membekukan** bulan kiriman itu saat dibuka (aturan K75 tetap berlaku) untuk judul, query anggaran, isian awal DPT-07a, kilas DPT-07b, dan `PUT`.
+- Diberikan D3 dibuka **tanpa** bulan, atau bulannya tidak berformat `YYYY-MM` yang sah (contoh `abc`, `2027-13`), maka D3 memakai bulan server dari cache Beranda bila ada, dan kalau tidak ada, memakai bulan HP (perilaku sekarang). Tidak ada layar error.
+- Mobile **tidak** menilai sendiri apakah bulan kiriman boleh diubah. Kalau bulan itu ternyata bukan bulan berjalan, server menolak dengan `422`, lalu berlaku aturan pesan di PRB-06.
+- Contoh uji wajib (WIB):
+  1. Server 1 Jan 2027 00.02, jam HP 31 Des 23.59. Januari belum punya anggaran, Desember 1.500.000. Beranda → "Atur sendiri" → D3 berjudul **"Anggaran Januari"**, terisi 1.500.000, petunjuk "Diisi dari anggaran Desember", kilas **Desember**. Simpan → 200, toast jatah hari ini.
+  2. Sama seperti no. 1, tapi lewat ajakan lama (Desember tidak punya anggaran) → D3 "Anggaran Januari", kolom kosong, tanpa kilas.
+  3. Dompet bulan berjalan Januari, sudah ada anggaran → "Ubah" → D3 "Anggaran Januari", terisi angka Januari, tanpa petunjuk.
+  4. D3 dibuka dengan bulan `2026-12` pukul 31 Des 23.59, disimpan 1 Jan 00.01 → 422 → toast "Bulan sudah berganti…" (PRB-06), tidak ada `PUT` kedua.
+  5. D3 dibuka tanpa bulan atau dengan bulan `abc` → judul memakai bulan server dari cache Beranda; tanpa cache → bulan HP.
+
+#### PRB-06 · Dompet memakai bulan server dan pesan 422 yang jujur
+
+**Sebagai** pengguna yang jam HP-nya meleset (sengaja atau tidak), **saya ingin** Dompet menunjukkan bulan yang sama dengan Beranda, dan kalau penyimpanan ditolak, diberi tahu alasan yang benar **agar** tidak terjebak mengetuk tombol yang sama berulang-ulang.
+
+- **Bulan berjalan Dompet** = bulan server bila ringkasan Beranda sudah tersedia (dari cache atau dimuat oleh Dompet sendiri; caranya diserahkan ke Dimas). Selama belum tersedia atau gagal dimuat, pakai bulan HP seperti sekarang. Gagal memuat ringkasan Beranda **tidak boleh** memblokir Dompet atau menampilkan layar error tambahan.
+- Bulan berjalan ini dipakai untuk: bulan awal Dompet, batas tombol bulan berikutnya di pemilih bulan ("tidak lewat bulan ini", DPT-02), `isCurrent` (ajakan vs "Tidak ada anggaran di bulan ini"), ajakan "Pakai lagi", dan bulan yang dikirim ke D3 (PRB-05).
+- Kalau bulan server berubah saat Dompet sedang menampilkan bulan berjalan (contoh: setelah muat ulang lewat tengah malam), Dompet ikut pindah ke bulan baru. Ini perilaku yang sudah ada, hanya sumber bulannya yang berganti.
+- **Pesan 422 `MONTH_NOT_EDITABLE`** (D3, ajakan Beranda, ajakan Dompet). Setelah 422 aplikasi tetap memuat ulang Dompet dan Beranda (perilaku sekarang), lalu memilih satu dari dua pesan:
+  - Bulan server hasil muat ulang **berbeda** dari bulan yang dicoba disimpan → toast lama: *"Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya."*
+  - Bulan server hasil muat ulang **sama** dengan bulan yang dicoba, **atau** muat ulang gagal → toast baru (teks final di Citra): *"Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, coba cek tanggal dan jam HP."*
+- Tetap tidak ada `PUT` ulang otomatis ke bulan lain (K81).
+- Contoh uji wajib (WIB):
+  1. Server 15 Jan 2027, jam HP 1 Feb 2027, Januari sudah 1.700.000, Februari belum. Buka Dompet → menampilkan **Januari** dengan blok anggaran 1.700.000. Tidak ada ajakan "Anggaran Februari belum diatur". Tombol bulan berikutnya tidak bisa ke Februari.
+  2. Sama seperti no. 1, tapi `GET /v1/home/today` gagal → Dompet tetap tampil memakai bulan HP (Februari) tanpa layar error. Ketuk "Pakai lagi" → 422 → muat ulang gagal → **toast jam HP** (bukan "Bulan sudah berganti").
+  3. Server 1 Jan 00.01, ajakan di layar masih untuk Desember (dimuat 31 Des 23.59) → ketuk "Pakai lagi" → 422 → muat ulang mendapat bulan server Januari → toast "Bulan sudah berganti", lalu ajakan tergambar untuk Januari.
+  4. Jam HP benar → Dompet tampil persis seperti sekarang (regresi nol).
+
+#### PRB-07 · Penjaga ketuk dua kali tidak pernah terkunci
+
+**Sebagai** pengguna, **saya ingin** tombol simpan anggaran tetap bisa diketuk lagi setelah ada kesalahan apa pun **agar** saya tidak perlu menutup aplikasi.
+
+- Diberikan tugas di dalam penjaga ketuk dua kali melempar error **secara sinkron**, maka penjaga kembali bebas, dan ketukan berikutnya menjalankan tugas lagi.
+- Perilaku lain penjaga tidak berubah: ketukan kedua selama tugas berjalan tetap diabaikan, dan penjaga Beranda dan Dompet tetap tidak saling mengunci.
+- Contoh uji wajib: tugas pertama melempar sinkron → `run` berikutnya mengembalikan `true` dan menjalankan tugas.
+
+### 18.6 Catatan untuk peran lain (kontrak tidak berubah)
+
+- **Bagus (Arsitek, kontrak):** **tidak ada perubahan kontrak.** `HomeSummary.date` dan `PUT /v1/wallet/budgets/{month}` sudah cukup. Mohon catat keputusan "bulan berjalan di mobile = bulan dari `HomeSummary.date`, fallback jam HP" di arsitektur (melanjutkan K74/K75 dan risiko 15.10 no. 1), termasuk bentuk param rute bulan ke D3.
+- **Fitri (Database):** tidak ada perubahan skema atau migrasi.
+- **Eko (Backend):** tidak ada perubahan kode. Tes e2e bulan depan → 422 sudah ada di `qa-budget-rollover.e2e-spec.ts`. Cukup sebutkan di laporan.
+- **Citra (Desain):** teks final toast 422 "jam HP" (PRB-06) di daftar teks 9.9, berdampingan dengan toast "Bulan sudah berganti". Tidak ada layar atau komponen baru.
+- **Dimas (Mobile):** param rute bulan ke D3 (validasi format saja, fallback seperti PRB-05), sumber bulan berjalan Dompet dari bulan server dengan fallback jam HP, pemilihan toast 422 sesudah muat ulang, dan `createSingleFlight` yang aman dari lemparan sinkron (misalnya `Promise.resolve().then(task)`). Pastikan logika pemilihan bulan dan pesan berupa fungsi murni (di `domain/` atau helper presentasi seperti `budget-save.ts`) supaya bisa dites tanpa me-render layar. Tes wajib: semua contoh di PRB-05, PRB-06, dan PRB-07. Tes DPT-07 yang lama harus tetap hijau.
+- **Gilang (QA):** (1) Tulis catatan QA di `docs/qa/` untuk iterasi ini, **dan susulkan ringkasan temuan DPT-07** (catatan non-blok Joko), lalu tambahkan keduanya ke `docs/qa/README.md`. (2) Cek ulang `qa-budget-reuse.test.ts` yang sempat diubah Dimas. (3) Kasus tepi: jam HP lebih cepat dan lebih lambat beberapa menit dan beberapa minggu, ringkasan Beranda gagal dimuat, D3 dari tautan tanpa bulan atau dengan bulan aneh, 422 berturut-turut (pesan tidak boleh "Bulan sudah berganti" kalau bulan server tidak berganti), dan regresi saat jam HP benar.
+- **Hendra (Keamanan):** tidak ada endpoint, field, atau teks bebas baru. Param rute bulan hanya dipakai setelah lolos format `YYYY-MM`, dan server tetap menolak bulan yang bukan bulan berjalan. Cukup pastikan param ini tidak bisa dipakai membaca anggaran orang lain (isolasi `userId` tetap dari token).
+- **Indah (DevOps):** tidak ada skrip atau migrasi baru.
+
+### 18.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Jatah mingguan di Dompet** (T36): "sisa jatah minggu ini" di samping jatah harian, dihitung backend. Calon iterasi Dompet berikutnya, perlu penambahan field kontrak.
+2. **Sisa paket kerapian:** nit Joko (baris kosong `study-screen.tsx:27-28` dan `study.dto.ts:8`, alias `TEXT` di `task-form-screen.tsx:25`, ikon LJK di K3, urutan impor `budget-reuse.test.ts`, parameter `current` di `reuseOffer`), pesan undangan grup lewat `safeText` untuk nama grup lama, fokus ulang kolom Judul di P5, QA-03 (definisi 60 karakter judul; keputusan Bagus), urutan validasi `dueDate`, tipe `DueShare.dueStatus`, `slice` berlebih, dan smoke test Prisma ke PostgreSQL asli (`listUpcoming`, migrasi Rp0, kolom `kind`).
+3. **Label "Hari ini/Kemarin" dan batas tanggal transaksi ikut tanggal server** (lanjutan PRB-06, sengaja di luar lingkup iterasi ini).
+4. **Keputusan kontrak (Bagus/Hendra):** daftar karakter terlarang (U+061C, U+200B, U+2060, U+FEFF).
+5. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama, D2 ikuti patch SDK Expo stabil berikutnya (jangan `npm audit fix --force`).
+6. KLH-03 Pengingat lokal untuk deadline, tenggat, dan ujian, setelah aplikasi teruji di HP sungguhan.
+7. DPT-06 Target tabungan (T38: dana awal semester).
+8. DPT-05 Tagihan rutin otomatis.
+
+### 18.8 Selesai jika
+
+- "Atur sendiri", "Atur anggaran", dan "Ubah" membuka D3 untuk bulan yang sama dengan layar asal. Contoh PRB-05 no. 1 menampilkan "Anggaran Januari" dengan isian dan kilas Desember.
+- Dompet menampilkan bulan server saat ringkasan Beranda tersedia, dan tetap jalan memakai jam HP saat ringkasan gagal dimuat.
+- 422 memunculkan toast "Bulan sudah berganti" hanya kalau bulan server memang berganti. Kalau tidak, muncul toast "cek tanggal dan jam HP".
+- `createSingleFlight` tidak terkunci setelah lemparan sinkron.
+- Semua contoh uji PRB-05, PRB-06, dan PRB-07 lolos tes mobile. Catatan QA DPT-07 dan iterasi ini ada di `docs/qa/`.
+- **Kontrak, skema database, dan kode backend tidak berubah.** Tes lama tetap hijau: backend unit 308 dan e2e 198 tes, serta mobile typecheck, lint, dan 266 tes (angka dari review akhir ulang 22 Des).
