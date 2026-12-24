@@ -246,6 +246,37 @@ Cara lain tanpa SQL: biarkan saja, lalu cek di pagi **1 Januari 2027**. Anggaran
 
 Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:mobile` (fungsi murni kilas dan isian awal, ajakan dua tombol) dan `npm run test:backend` (termasuk `test/budget-rollover.e2e-spec.ts` dengan jam tiruan 31 Des 23:55 lalu 1 Jan 00:05 WIB).
 
+### Update iterasi 2026-12-24 ("Bulan anggaran ikut server", PRB-05 s.d. PRB-07)
+
+Iterasi ini paket perbaikan kecil di aplikasi mobile (modul Dompet dan Beranda). Kontrak API **tetap 1.4.1**, backend tidak berubah, dan tidak ada migrasi, dependensi, variabel `.env`, atau skrip root baru. Jadi cukup:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Backend tidak perlu di-restart dan `npm run db:migrate` tidak perlu dijalankan (kalau tetap dijalankan, hasilnya "No pending migrations", aman).
+
+Yang berubah:
+
+1. **PRB-05**: form anggaran (D3) membuka bulan yang dikirim layar asal (Beranda atau Dompet). Kalau tidak ada, pakai bulan dari data Beranda yang sudah dimuat, baru terakhir jam HP. Bulannya dikunci saat form dibuka.
+2. **PRB-06**: layar Dompet memakai bulan dari tanggal server (WIB). Selama data server belum ada atau gagal, Dompet memakai jam HP tanpa menampilkan error. Toast saat simpan ditolak (422 `MONTH_NOT_EDITABLE`) sekarang dua macam:
+   - "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." kalau bulan server memang sudah maju dari bulan yang dicoba.
+   - "Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya." untuk kasus lain (jam HP lebih cepat, bulan sama, atau server gagal dicek).
+3. **PRB-07**: tombol simpan tidak bisa macet "memuat" walau ada error saat diketuk dua kali.
+
+Cara mengecek di HP tanpa menunggu 1 Januari (pakai akun uji):
+
+1. Buka **Dompet**, catat bulan yang tampil. Ketuk **Anggaran**: judul form harus bulan yang sama.
+2. Di pengaturan HP, matikan tanggal otomatis lalu majukan tanggal HP ke **1 bulan berikutnya** (misal 2 Januari 2027). Tutup lalu buka lagi Expo Go.
+3. Tarik untuk muat ulang **Dompet**. Bulan yang tampil tetap bulan server (Desember 2026), bukan bulan di jam HP.
+4. Ketuk **Anggaran** dan simpan. Anggaran tersimpan untuk bulan server, tanpa toast error (sebelumnya form membuka Januari lalu ditolak).
+5. Kembalikan tanggal HP ke otomatis setelah selesai.
+
+Toast "jam HP" bisa terlihat kalau form dibuka saat backend mati (Dompet memakai jam HP yang dimajukan), lalu backend dinyalakan dan simpan ditekan. Dalam kondisi normal toast ini jarang muncul.
+
+Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:mobile` (termasuk `apps/mobile/test/qa-budget-month.test.ts`).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -326,7 +357,8 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | Pilihan **Ujian** atau saringan Semua/Ujian tidak muncul di HP | Expo masih memakai bundel lama. Hentikan Expo lalu `npm --prefix apps/mobile run start -- -c`. |
 | Simpan ujian ditolak: "Field kind tidak dikenal" | Backend yang jalan masih versi lama (belum kenal `kind`). Restart backend setelah `git pull` dan `npm run db:migrate`. |
 | Tombol **Pakai Rp… lagi** atau kilas bulan lalu tidak muncul | Bulan lalu memang tidak punya anggaran (ajakan lama "Atur anggaran" itu benar), atau Expo masih memakai bundel lama. Hentikan Expo lalu `npm --prefix apps/mobile run start -- -c`. |
-| Simpan anggaran muncul toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (422 `MONTH_NOT_EDITABLE`) | Tanggal di HP beda dengan WIB atau layar dibuka sejak bulan lalu. Tarik untuk muat ulang; kalau berulang, cek jam dan zona waktu HP. Server selalu memakai kalender WIB. |
+| Simpan anggaran muncul toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (422 `MONTH_NOT_EDITABLE`) | Bulan server (WIB) memang sudah maju sejak form dibuka, misal form dibuka 31 Desember dan disimpan 1 Januari. Tutup form, tarik untuk muat ulang, lalu atur lagi. Server selalu memakai kalender WIB. |
+| Simpan anggaran muncul toast "Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya." | Tanggal/zona waktu HP tidak cocok dengan WIB, atau server tidak bisa dicek saat itu. Nyalakan tanggal otomatis di HP, pastikan backend jalan (`npm run doctor`), lalu coba lagi. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
