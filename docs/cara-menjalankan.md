@@ -212,6 +212,40 @@ Cara cepat mengecek fiturnya di HP:
 
 Lupa migrasi? Backend error saat membuka daftar Kuliah atau Beranda (Prisma mengeluh kolom `kind` atau tipe `TaskKind` tidak ada). Jalankan `npm run db:migrate` lalu restart backend.
 
+### Update iterasi 2026-12-22 ("Lanjut anggaran bulan lalu", DPT-07)
+
+Iterasi ini hanya mengubah aplikasi mobile di modul Dompet dan Beranda. Kontrak API naik ke 1.4.1, tapi **yang berubah hanya teks deskripsi**: tidak ada endpoint, field, atau kode backend baru. Tidak ada migrasi, dependensi, variabel `.env`, atau skrip root baru. Jadi cukup:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Backend yang sudah jalan tidak perlu di-restart dan `npm run db:migrate` tidak perlu dijalankan (kalau tetap dijalankan, hasilnya "No pending migrations", aman).
+
+Fitur ini baru terasa saat bulan berganti, karena memakai anggaran **bulan lalu**. Cara mengeceknya di HP tanpa menunggu 1 Januari:
+
+1. Siapkan anggaran bulan lalu. Cara paling mudah lewat SQL Shell (psql) yang tersambung ke database `koskita`, salin anggaran bulan ini ke bulan lalu untuk akunmu:
+
+   ```sql
+   -- lihat dulu anggaran akun uji
+   SELECT b.month, b.amount FROM budgets b JOIN users u ON u.id = b.user_id
+   WHERE u.email = 'email-akun-uji@contoh.com' ORDER BY b.month DESC;
+   -- pindahkan anggaran bulan ini milik akun itu ke bulan lalu (hanya untuk uji)
+   UPDATE budgets SET month = '2026-11'
+   WHERE month = '2026-12' AND user_id = (SELECT id FROM users WHERE email = 'email-akun-uji@contoh.com');
+   ```
+
+   Ganti email dan bulannya sesuai keadaanmu (bulan ini → bulan sebelumnya). Kolom `month` berformat `YYYY-MM`. Kalau bulan lalu sudah punya anggaran, `UPDATE` ditolak karena kunci unik (user, bulan); kalau begitu cukup hapus baris bulan ini (`DELETE FROM budgets WHERE month = '2026-12' AND user_id = (...)`) lalu lanjut ke langkah 2. Pakai akun uji, bukan data yang penting.
+2. Tarik untuk muat ulang **Beranda**. Ajakan anggaran sekarang punya dua tombol: **Pakai Rp… lagi** dan **Atur sendiri** (DPT-07c).
+3. Ketuk **Pakai Rp… lagi**. Tombol menampilkan status memuat, lalu jatah harian langsung muncul tanpa perlu muat ulang.
+4. Ulangi langkah 1, lalu ketuk **Atur sendiri** (atau buka **Dompet → Anggaran**). Kolom anggaran sudah terisi angka bulan lalu dengan teks petunjuk (DPT-07a), dan di atasnya ada kilas bulan lalu: "November 2026: keluar Rp… dari anggaran Rp… (sisa Rp…)", atau nada merah "! (lebih Rp…)" kalau boros (DPT-07b).
+5. Akun yang bulan lalunya tidak punya anggaran tetap melihat ajakan lama "Atur anggaran" dengan kolom kosong.
+
+Cara lain tanpa SQL: biarkan saja, lalu cek di pagi **1 Januari 2027**. Anggaran Desember tetap tersimpan, dan Beranda akan menawarkan "Pakai Rp… lagi".
+
+Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:mobile` (fungsi murni kilas dan isian awal, ajakan dua tombol) dan `npm run test:backend` (termasuk `test/budget-rollover.e2e-spec.ts` dengan jam tiruan 31 Des 23:55 lalu 1 Jan 00:05 WIB).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -291,6 +325,8 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | Error `column "kind" does not exist` / `type "TaskKind" does not exist` / `P2022` di Kuliah atau Beranda | Migrasi `20261217000000_task_kind` belum diterapkan. Jalankan `npm run db:migrate`, lalu restart backend. |
 | Pilihan **Ujian** atau saringan Semua/Ujian tidak muncul di HP | Expo masih memakai bundel lama. Hentikan Expo lalu `npm --prefix apps/mobile run start -- -c`. |
 | Simpan ujian ditolak: "Field kind tidak dikenal" | Backend yang jalan masih versi lama (belum kenal `kind`). Restart backend setelah `git pull` dan `npm run db:migrate`. |
+| Tombol **Pakai Rp… lagi** atau kilas bulan lalu tidak muncul | Bulan lalu memang tidak punya anggaran (ajakan lama "Atur anggaran" itu benar), atau Expo masih memakai bundel lama. Hentikan Expo lalu `npm --prefix apps/mobile run start -- -c`. |
+| Simpan anggaran muncul toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (422 `MONTH_NOT_EDITABLE`) | Tanggal di HP beda dengan WIB atau layar dibuka sejak bulan lalu. Tarik untuk muat ulang; kalau berulang, cek jam dan zona waktu HP. Server selalu memakai kalender WIB. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
