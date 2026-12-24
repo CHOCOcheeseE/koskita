@@ -4,7 +4,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
 import { addDays } from '@/domain/shared/wib';
-import { budgetUsageRatio, groupByDate, type BudgetStatus, type Category } from '@/domain/wallet/wallet';
+import {
+  budgetUsageRatio,
+  groupByDate,
+  resolveCurrentMonth,
+  type BudgetStatus,
+  type Category,
+} from '@/domain/wallet/wallet';
 import { formatDayShortDate, formatMonthName, formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
@@ -16,12 +22,15 @@ import { Txt } from '@/shared/ui/text';
 
 import { errorMessage } from '../shared/error-messages';
 import { NoBudgetSection, useAllowanceFocus } from './budget-reuse-prompt';
-import { useBudget, useCategories, useMonthSummary, useTransactions } from './hooks';
+import { useBudget, useCategories, useMonthSummary, useServerMonth, useTransactions } from './hooks';
 import { MonthSwitcher } from './month-switcher';
+import { openBudgetForm } from './open-budget-form';
 
 /** D1 · Dompet */
 export function WalletScreen() {
-  const currentMonth = container.wallet.currentMonth();
+  // Bulan berjalan dari tanggal server (K91); selama belum ada atau gagal → jam HP, tanpa ErrorPanel.
+  const serverDate = useServerMonth();
+  const currentMonth = resolveCurrentMonth(serverDate.data, container.wallet.currentMonth());
   const today = container.wallet.today();
   const [month, setMonth] = useState(currentMonth);
   const isCurrent = month === currentMonth;
@@ -87,7 +96,7 @@ export function WalletScreen() {
           <EmptyState message="Tidak ada anggaran di bulan ini." />
         )
       ) : (
-        <BudgetBlock budget={budget.data} editable={isCurrent} />
+        <BudgetBlock budget={budget.data} month={month} editable={isCurrent} />
       )}
 
       {summary.isPending ? (
@@ -155,7 +164,7 @@ export function WalletScreen() {
   );
 }
 
-function BudgetBlock({ budget, editable }: { budget: BudgetStatus; editable: boolean }) {
+function BudgetBlock({ budget, month, editable }: { budget: BudgetStatus; month: string; editable: boolean }) {
   const over = budget.overBudgetAmount > 0;
   const percent = Math.round(budgetUsageRatio(budget) * 100);
   const titleRef = useAllowanceFocus('wallet');
@@ -180,7 +189,7 @@ function BudgetBlock({ budget, editable }: { budget: BudgetStatus; editable: boo
         <Txt variant="body" style={styles.flex}>
           Anggaran {formatRupiah(budget.amount)}
         </Txt>
-        {editable ? <Button label="Ubah" variant="text" onPress={() => router.push('/anggaran')} /> : null}
+        {editable ? <Button label="Ubah" variant="text" onPress={() => openBudgetForm(month)} /> : null}
       </View>
       <ProgressBar
         ratio={budgetUsageRatio(budget)}

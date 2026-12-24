@@ -1,6 +1,6 @@
 import type { Clock } from '../shared/clock';
 import type { Page } from '../shared/page';
-import { monthWib, todayWib } from '../shared/wib';
+import { isValidMonth, monthWib, todayWib } from '../shared/wib';
 
 export type TransactionType = 'income' | 'expense';
 export type Category =
@@ -166,6 +166,43 @@ export function lastMonthRecap(previous: LoadedBudget): LastMonthRecap | null {
 export function reuseOffer(current: LoadedBudget, previous: LoadedBudget): { amount: number; fromMonth: string } | null {
   if (current !== null || !previous) return null;
   return { amount: previous.amount, fromMonth: previous.month };
+}
+
+/** Bulan `YYYY-MM` dari tanggal server `YYYY-MM-DD`; `null` bila tidak ada atau formatnya tidak sah. */
+export function serverMonthOf(serverDate: string | null | undefined): string | null {
+  if (typeof serverDate !== 'string' || serverDate.length !== 10) return null;
+  const month = serverDate.slice(0, 7);
+  return isValidMonth(month) ? month : null;
+}
+
+/** Bulan berjalan: bulan server bila ada dan sah, selain itu bulan HP (K85). */
+export function resolveCurrentMonth(serverDate: string | null | undefined, deviceMonth: string): string {
+  return serverMonthOf(serverDate) ?? deviceMonth;
+}
+
+/**
+ * Bulan D3 dari param rute (K86). Param tunggal yang lolos format menang; selain itu bulan server,
+ * lalu bulan HP. Boleh-tidaknya bulan itu diubah tetap diputuskan server (422).
+ */
+export function budgetMonthFromParam(
+  param: string | string[] | undefined,
+  serverDate: string | null | undefined,
+  deviceMonth: string,
+): string {
+  if (typeof param === 'string' && isValidMonth(param)) return param;
+  return resolveCurrentMonth(serverDate, deviceMonth);
+}
+
+/**
+ * Alasan 422 `MONTH_NOT_EDITABLE` setelah ringkasan Beranda dimuat ulang (K87).
+ * "Bulan berganti" hanya bila bulan server sudah lewat bulan yang dicoba. Sama, lebih kecil
+ * (jam HP lebih cepat), atau gagal dimuat (`null`) → jam HP.
+ */
+export function monthNotEditableReason(
+  attemptedMonth: string,
+  refreshedServerMonth: string | null,
+): 'month-changed' | 'device-clock' {
+  return refreshedServerMonth !== null && refreshedServerMonth > attemptedMonth ? 'month-changed' : 'device-clock';
 }
 
 /** Porsi bilah anggaran 0..1 untuk tampilan (bukan rumus jatah harian). */

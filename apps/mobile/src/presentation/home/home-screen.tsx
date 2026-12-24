@@ -22,6 +22,7 @@ import { errorMessage } from '../shared/error-messages';
 import { studyOpenParams, type Segment } from '../study/open-request';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from '../study/task-badge';
 import { NoBudgetSection, useAllowanceFocus } from '../wallet/budget-reuse-prompt';
+import { openBudgetForm } from '../wallet/open-budget-form';
 import { useHomeToday } from './hooks';
 
 /** Baris yang hilang (sudah transfer) memudar 220 ms; diam jika kurangi gerakan aktif. */
@@ -93,7 +94,11 @@ function AllowanceSection({ data }: { data: HomeSummary }) {
   }
   if (state.kind === 'no-budget' || !data.budget.today) {
     return (
-      <EmptyState message={NO_BUDGET_MESSAGE} actionLabel="Atur anggaran" onAction={() => router.push('/anggaran')} />
+      <EmptyState
+        message={NO_BUDGET_MESSAGE}
+        actionLabel="Atur anggaran"
+        onAction={() => openBudgetForm(data.date.slice(0, 7))}
+      />
     );
   }
   return <AllowanceBlock budget={data.budget} state={state} />;

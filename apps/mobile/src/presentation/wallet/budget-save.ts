@@ -1,7 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import type { HomeSummary, HomeUseCases } from '@/domain/home/home';
 import { hasCode } from '@/domain/shared/errors';
-import type { BudgetStatus, WalletUseCases } from '@/domain/wallet/wallet';
+import {
+  monthNotEditableReason,
+  serverMonthOf,
+  type BudgetStatus,
+  type WalletUseCases,
+} from '@/domain/wallet/wallet';
 import { formatRupiah } from '@/shared/format';
 
 import { queryKeys } from '../shared/query-keys';
@@ -9,8 +15,43 @@ import { queryKeys } from '../shared/query-keys';
 /** Bulan dikirim dari layar (K74), bukan dihitung ulang saat diketuk. */
 export type SetBudgetInput = { month: string; amount: number };
 
-/** Toast 422 `MONTH_NOT_EDITABLE` (desain 9.9, final K81). */
+/** Toast 422 `MONTH_NOT_EDITABLE` saat bulan server sudah lewat bulan yang dicoba (desain 9.9, K81, K87). */
 export const MONTH_CHANGED_TOAST = 'Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya.';
+
+/** Toast 422 `MONTH_NOT_EDITABLE` saat bulan server tidak maju: tanggal HP beda (desain 17, K94). */
+export const DEVICE_CLOCK_TOAST = 'Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya.';
+
+/** Rute D3 untuk bulan layar asal (K88, K90). */
+export function budgetFormRoute(month: string) {
+  return { pathname: '/anggaran' as const, params: { month } };
+}
+
+/**
+ * Pilih toast untuk 422 `MONTH_NOT_EDITABLE` (K93). Ringkasan Beranda diambil segar (`staleTime: 0`),
+ * lalu bulannya dibandingkan dengan bulan yang dicoba (K87). Gagal dimuat → toast jam HP.
+ * Tidak pernah menolak, dan tidak mengirim `PUT` ulang (K81).
+ */
+export async function monthNotEditableToast(
+  qc: QueryClient,
+  home: Pick<HomeUseCases, 'getToday'>,
+  attemptedMonth: string,
+): Promise<string> {
+  let serverMonth: string | null = null;
+  try {
+    const summary = await qc.fetchQuery<HomeSummary>({
+      queryKey: queryKeys.home,
+      queryFn: () => home.getToday(),
+      staleTime: 0,
+      retry: false,
+    });
+    serverMonth = serverMonthOf(summary.date);
+  } catch {
+    serverMonth = null;
+  }
+  return monthNotEditableReason(attemptedMonth, serverMonth) === 'month-changed'
+    ? MONTH_CHANGED_TOAST
+    : DEVICE_CLOCK_TOAST;
+}
 
 /** Toast berhasil, sama untuk D3, Beranda, dan Dompet. Jatah harian dari respons server. */
 export function savedBudgetToast(status: BudgetStatus): string {
@@ -55,18 +96,18 @@ export function createSingleFlight() {
     get busy() {
       return busy;
     },
-    /** Jalankan `task` bila tidak ada yang berjalan. Mengembalikan `false` jika ketukan diabaikan. */
+    /**
+     * Jalankan `task` bila tidak ada yang berjalan. Mengembalikan `false` jika ketukan diabaikan.
+     * `task` tetap dipanggil sinkron (executor Promise), tetapi lemparan sinkron jadi rejection
+     * sehingga penjaga selalu dilepas (K95).
+     */
     run(task: () => Promise<unknown>): boolean {
       if (busy) return false;
       busy = true;
-      task().then(
-        () => {
-          busy = false;
-        },
-        () => {
-          busy = false;
-        },
-      );
+      const release = () => {
+        busy = false;
+      };
+      new Promise((resolve) => resolve(task())).then(release, release);
       return true;
     },
   };

@@ -1,11 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
-import { budgetPrefill, lastMonthRecap, type LastMonthRecap as Recap } from '@/domain/wallet/wallet';
+import type { HomeSummary } from '@/domain/home/home';
+import {
+  budgetMonthFromParam,
+  budgetPrefill,
+  lastMonthRecap,
+  type LastMonthRecap as Recap,
+} from '@/domain/wallet/wallet';
 import { formatMonthName, formatRupiah, rupiahSpeech } from '@/shared/format';
 import { fonts, spacing } from '@/shared/theme/tokens';
 import { useColors } from '@/shared/theme/use-theme';
@@ -16,14 +23,20 @@ import { Gap, Screen, ScreenHeader } from '@/shared/ui/layout';
 import { Txt } from '@/shared/ui/text';
 
 import { errorMessage } from '../shared/error-messages';
-import { createSingleFlight, isMonthChanged, MONTH_CHANGED_TOAST, savedBudgetToast } from './budget-save';
+import { queryKeys } from '../shared/query-keys';
+import { createSingleFlight, isMonthChanged, monthNotEditableToast, savedBudgetToast } from './budget-save';
 import { budgetSchema, type BudgetForm } from './forms';
 import { useBudget, usePreviousBudget, useSetBudget } from './hooks';
 
 /** D3 · Atur anggaran (hanya bulan berjalan). */
 export function BudgetScreen() {
-  // Bulan dibekukan saat layar dibuka (K75): lewat tengah malam judul tidak berubah, server yang menolak (422).
-  const [month] = useState(() => container.wallet.currentMonth());
+  const params = useLocalSearchParams<{ month?: string | string[] }>();
+  const qc = useQueryClient();
+  // Bulan dibekukan saat layar dibuka (K75, K89): bulan dari layar asal, cadangan cache Beranda lalu jam HP.
+  // Lewat tengah malam judul tidak berubah, server yang menolak (422).
+  const [month] = useState(() =>
+    budgetMonthFromParam(params.month, qc.getQueryData<HomeSummary>(queryKeys.home)?.date, container.wallet.currentMonth()),
+  );
   const budget = useBudget(month);
   const previous = usePreviousBudget(month);
   const header = (
@@ -74,8 +87,11 @@ function BudgetFormBody({
   totalExpense: number | null;
 }) {
   const toast = useToast();
+  const qc = useQueryClient();
   const setBudget = useSetBudget();
   const [guard] = useState(createSingleFlight);
+  // `isPending` mutasi sudah false saat alasan 422 dicari, jadi tombol ditahan lewat state lokal (desain 17).
+  const [resolving, setResolving] = useState(false);
   const form = useForm<BudgetForm>({ resolver: zodResolver(budgetSchema), defaultValues: { amount: initial } });
   const submit = form.handleSubmit((values) => {
     guard.run(() =>
@@ -84,10 +100,12 @@ function BudgetFormBody({
           toast.show(savedBudgetToast(status));
           router.back();
         },
-        (error: unknown) => {
+        async (error: unknown) => {
           if (!isMonthChanged(error)) return;
-          // K81: layar asal sudah dimuat ulang lewat invalidasi; tidak ada PUT kedua.
-          toast.show(MONTH_CHANGED_TOAST);
+          // K81, K93: layar asal sudah dimuat ulang lewat invalidasi; tidak ada PUT kedua.
+          setResolving(true);
+          const message = await monthNotEditableToast(qc, container.home, month);
+          toast.show(message);
           router.back();
         },
       ),
@@ -127,7 +145,7 @@ function BudgetFormBody({
       {setBudget.isError && !isMonthChanged(setBudget.error) ? (
         <InfoBar message={errorMessage(setBudget.error)} tone="unpaid" />
       ) : null}
-      <Button label="Simpan anggaran" onPress={submit} loading={setBudget.isPending} />
+      <Button label="Simpan anggaran" onPress={submit} loading={setBudget.isPending || resolving} />
     </>
   );
 }

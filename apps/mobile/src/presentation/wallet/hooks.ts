@@ -73,6 +73,18 @@ export function usePreviousBudget(month: string): { data: LoadedBudget; isPendin
   return previousBudgetView(query);
 }
 
+/**
+ * Tanggal server dari ringkasan Beranda (K91). Key dan `queryFn` sama dengan `useHomeToday`, jadi cache
+ * dipakai bersama. Error sengaja tidak ditampilkan: selama belum ada data atau gagal, pemanggil memakai jam HP.
+ */
+export function useServerMonth() {
+  return useQuery({
+    queryKey: queryKeys.home,
+    queryFn: () => container.home.getToday(),
+    select: (d) => d.date,
+  });
+}
+
 /** Simpan anggaran `{ month, amount }` (K74, K83). `422` ikut memuat ulang (K81). */
 export function useSetBudget() {
   const qc = useQueryClient();

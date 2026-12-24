@@ -1,7 +1,8 @@
-import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, findNodeHandle, StyleSheet, View } from 'react-native';
 
+import { container } from '@/data/container';
 import { reuseOffer } from '@/domain/wallet/wallet';
 import { formatMonthName, formatRupiah, rupiahSpeech } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
@@ -14,13 +15,14 @@ import {
   clearAllowanceFocus,
   createSingleFlight,
   isMonthChanged,
-  MONTH_CHANGED_TOAST,
+  monthNotEditableToast,
   requestAllowanceFocus,
   savedBudgetToast,
   takeAllowanceFocus,
   type FocusTarget,
 } from './budget-save';
 import { usePreviousBudget, useSetBudget } from './hooks';
+import { openBudgetForm } from './open-budget-form';
 
 type ViewRef = ComponentRef<typeof View>;
 
@@ -51,7 +53,7 @@ export function NoBudgetSection({
   }
   const offer = reuseOffer(null, previous.data);
   if (!offer) {
-    return <EmptyState message={emptyMessage} actionLabel="Atur anggaran" onAction={() => router.push('/anggaran')} />;
+    return <EmptyState message={emptyMessage} actionLabel="Atur anggaran" onAction={() => openBudgetForm(month)} />;
   }
   return <BudgetReusePrompt month={month} offer={offer} target={target} />;
 }
@@ -67,11 +69,14 @@ export function BudgetReusePrompt({
   target: FocusTarget;
 }) {
   const toast = useToast();
+  const qc = useQueryClient();
   const save = useSetBudget();
   const [guard] = useState(createSingleFlight);
+  // Tombol tetap "memuat" selama alasan 422 dicari; `isPending` mutasi sudah false saat itu (desain 17).
+  const [resolving, setResolving] = useState(false);
   const monthName = formatMonthName(month);
   const fromName = formatMonthName(offer.fromMonth);
-  const busy = save.isPending;
+  const busy = save.isPending || resolving;
 
   const reuse = () => {
     guard.run(() => {
@@ -81,9 +86,15 @@ export function BudgetReusePrompt({
       requestAllowanceFocus(target);
       return save.mutateAsync({ month, amount: offer.amount }).then(
         (status) => toast.show(savedBudgetToast(status)),
-        (error: unknown) => {
+        async (error: unknown) => {
           clearAllowanceFocus();
-          if (isMonthChanged(error)) toast.show(MONTH_CHANGED_TOAST);
+          if (!isMonthChanged(error)) return;
+          setResolving(true);
+          try {
+            toast.show(await monthNotEditableToast(qc, container.home, month));
+          } finally {
+            setResolving(false);
+          }
         },
       );
     });
@@ -112,7 +123,7 @@ export function BudgetReusePrompt({
           label="Atur sendiri"
           variant="secondary"
           disabled={busy}
-          onPress={() => router.push('/anggaran')}
+          onPress={() => openBudgetForm(month)}
           accessibilityHint={`Buka form anggaran. Angka ${fromName} sudah terisi, bisa diubah.`}
           testID="tombol-atur-sendiri"
         />
