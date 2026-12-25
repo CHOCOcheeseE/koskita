@@ -1,7 +1,7 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.7 · 24 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026)
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.4.1 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Pemilik dokumen: Fitri (Database) · Versi 1.8 · 25 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026)
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.5.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
@@ -17,6 +17,8 @@
 **Perubahan versi 1.6 (Iterasi 22 Des 2026, DPT-07 "Lanjut anggaran bulan lalu"):** **skema dan migrasi tidak berubah.** Tidak ada tabel, kolom, index, enum, constraint, atau migrasi baru, dan `schema.prisma` tidak disentuh sama sekali (komentar acuan tetap 1.4.0, sesuai arsitektur 15.6 Langkah B; kontrak 1.4.1 hanya berubah teks). Bagian 17 menjelaskan kenapa tabel `budgets` yang ada sudah cukup, query bulan lalu dan index yang menutupnya, apa yang terjadi di database saat bulan berganti, dan kenapa sengaja tidak ada kolom "disalin dari bulan" atau baris anggaran yang dibuat otomatis.
 
 **Perubahan versi 1.7 (Iterasi 24 Des 2026, paket perbaikan "Bulan anggaran ikut server" PRB-05 s.d. PRB-07):** **skema dan migrasi tidak berubah.** Semua perbaikan ada di mobile (arsitektur 16.5, "Backend dan database: tidak ada perubahan"). `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0). Bagian 18 menjelaskan kenapa tidak ada yang perlu disimpan, sumber "bulan server" dari sisi database, dan apa yang terjadi di tabel `budgets` pada tiap skenario 422.
+
+**Perubahan versi 1.8 (Iterasi 25 Des 2026, DPT-08 "Jatah minggu ini"):** **skema dan migrasi tidak berubah.** Kontrak 1.5.0 hanya menambah skema respons `WeeklyAllowance` dan field `BudgetStatus.week`; semua angkanya turunan dari `budgets.amount` dan `transactions` yang sudah ada, jadi dihitung saat request dan tidak disimpan. `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0, sesuai arsitektur 17.6 Langkah B dan cek Joko "`git diff apps/backend/prisma/` kosong"). Bagian 19 menjelaskan pemetaan tiap field ke tabel, dua query agregat tambahan dan index yang menutupnya (konfirmasi asumsi arsitektur 17.11 no. 1), serta kenapa sengaja tidak ada tabel atau kolom "jatah mingguan".
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -167,7 +169,7 @@ Nilai enum sama persis dengan kontrak, jadi mapper cukup meneruskan nilainya tan
 |---|---|---|
 | N1 | **Tipe transaksi tidak disimpan di `transactions`.** Tipe (`income`/`expense`) diturunkan dari `wallet_categories.type` lewat relasi `category → code`. | Kategori menentukan tipe. Kalau tipe disimpan juga di tiap transaksi, ada ketergantungan transitif (melanggar 3NF) dan bisa muncul baris "Makan" bertipe `income`. Dengan cara ini `CATEGORY_TYPE_MISMATCH` mustahil tersimpan. Backend tetap mengecek `type` dari request terhadap kategori untuk membalas 422. |
 | N2 | **Label kategori disimpan sekali** di `wallet_categories`, diisi oleh migrasi (bukan seed). | `listWalletCategories` dan `CategoryTotal.label` membaca tabel ini. Label tidak diulang di tiap transaksi. Karena diisi di migrasi, FK `transactions.category` selalu punya pasangan di database mana pun yang sudah dimigrasi. |
-| N3 | **Total dan saldo tidak disimpan.** `MonthSummary`, `BudgetStatus.totalExpense`, `DailyAllowance`, `GroupBalances`, `SplitTotals`, `memberCount` dihitung saat request. | Angka turunan yang disimpan bisa basi kalau satu transaksi/bagian berubah. Data per user kecil, jadi query agregat dengan index di bawah sudah cepat. |
+| N3 | **Total dan saldo tidak disimpan.** `MonthSummary`, `BudgetStatus.totalExpense`, `DailyAllowance`, `WeeklyAllowance` (1.8), `GroupBalances`, `SplitTotals`, `memberCount` dihitung saat request. | Angka turunan yang disimpan bisa basi kalau satu transaksi/bagian berubah. Data per user kecil, jadi query agregat dengan index di bawah sudah cepat. |
 | N4 | **`GroupMember` hanya menyimpan anggota aktif.** Keluar grup = baris dihapus. Gabung lagi = baris baru dengan `joined_at` baru. | Sesuai Review Focus no. 4: gabung ulang tidak membuat duplikat (unik `group_id + user_id`) dan `joinedAt` baru. Tagihan lama tetap utuh karena `bill_shares.user_id` menunjuk ke `users`, bukan ke `group_members`. `memberCount` = `COUNT(*)` tanpa filter tambahan. |
 | N5 | **`bill_shares.user_id` ke `users`**, bukan ke `group_members`. | Bagian tagihan harus tetap ada walau pemiliknya keluar grup setelah lunas. |
 | N6 | **`bills.status` disimpan** walau sebenarnya bisa diturunkan dari bagian. Ini satu-satunya denormalisasi yang disengaja. | `listGroupBills?status=` butuh filter plus paginasi kursor yang cepat, dan arsitektur K15 sudah mewajibkan status bagian dan status tagihan diubah dalam satu transaksi Prisma. Aturan: setiap perubahan `bill_shares.status` → di transaksi yang sama hitung ulang `bills.status` (`settled` jika semua bagian `lunas`, selain itu `open`). |
@@ -199,7 +201,7 @@ Semua foreign key punya index (sendiri atau sebagai kolom pertama dari index gab
 |---|---|---|
 | `refresh_tokens_user_id_idx` | `user_id` | FK; cabut semua token user bila diperlukan. |
 | `refresh_tokens_expires_at_idx` | `expires_at` | Bersih-bersih token kedaluwarsa (`DELETE ... WHERE expires_at < now()`). |
-| `transactions_user_id_date_created_at_id_idx` | `user_id, date DESC, created_at DESC, id DESC` | `listTransactions` (filter bulan + urutan + kursor `(date, created_at, id)`), `getMonthSummary`, jatah harian (`spentBeforeToday`, `spentToday`), Beranda. Juga menutup FK `user_id`. |
+| `transactions_user_id_date_created_at_id_idx` | `user_id, date DESC, created_at DESC, id DESC` | `listTransactions` (filter bulan + urutan + kursor `(date, created_at, id)`), `getMonthSummary`, jatah harian (`spentBeforeToday`, `spentToday`), Beranda. Juga menutup FK `user_id`. (1.8) Juga jatah minggu (`spentBeforeWeek`, `spentThisWeek`), lihat 19.2. |
 | `transactions_category_idx` | `category` | FK ke `wallet_categories.code`. |
 | `budgets_user_id_month_key` | `user_id, month` (unik) | `getBudgetStatus`, Beranda. Menutup FK `user_id`. (1.6) Juga `GET` anggaran bulan lalu untuk DPT-07: satu lookup unik per layar, lihat 17.2. |
 | `group_members_group_id_joined_at_idx` | `group_id, joined_at` | `getGroup` (anggota urut `joinedAt` menaik), `splitEqually` (urutan sisa Rp1), `assertMember`, `memberCount`. |
@@ -255,7 +257,7 @@ Prisma belum bisa menulis CHECK di `schema.prisma`, jadi ditulis tangan di akhir
 | `Transaction` | `transactions` + `wallet_categories` | `type` = `categoryInfo.type` (pakai `include: { categoryInfo: true }`). `date` kolom `date` → string `YYYY-MM-DD` (ambil bagian tanggal UTC dari objek Date Prisma; jangan dikonversi ke WIB lagi). |
 | `TransactionPage` | `transactions` | Kursor = base64 `(date, createdAt, id)`; filter `date` di antara hari pertama dan terakhir bulan. |
 | `MonthSummary`, `CategoryTotal` | `transactions` `groupBy category` + `wallet_categories` | `totalIncome`/`totalExpense` = jumlah per tipe kategori. Hasil `_sum` dari Prisma bisa melebihi `Int` 32-bit di level agregat; PostgreSQL mengembalikan `bigint` untuk `SUM(integer)`, Prisma mengubahnya ke `number`, aman di bawah 2^53 (K8). |
-| `BudgetStatus`, `DailyAllowance` | `budgets` + jumlah `transactions` pengeluaran | `budgets.amount` → `amount`; sisanya dari rumus domain. |
+| `BudgetStatus`, `DailyAllowance`, `WeeklyAllowance` (1.8) | `budgets` + jumlah `transactions` pengeluaran | `budgets.amount` → `amount`; sisanya dari rumus domain. `week` dan `today` hanya terisi untuk bulan berjalan (rincian 19.1). |
 | `GroupSummary` | `group_members` (milik saya) + `groups` + hitung anggota + saldo | `memberCount` = `_count.members`. `myNetBalance`, `isSettledForMe` dari `computeNetBalances`. |
 | `GroupDetail`, `GroupMember` | `groups` + `group_members` + `users` | Anggota urut `joined_at` menaik. `campus` dari `users`. |
 | `BalanceEntry`, `GroupBalances` | `bill_shares` (status `belum_bayar`/`menunggu_konfirmasi`, `user_id <> bills.payer_id`) join `bills` (per `group_id`) | Satu baris = `user_id` utang `amount` ke `bills.payer_id`. Netto per pasangan di domain. |
@@ -773,3 +775,85 @@ Intinya: perbaikan mobile **mengurangi** `PUT` yang ditolak, tetapi tidak membuk
 
 21. (1.7) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0, sama seperti 1.6 (asumsi 19). Kontrak tetap 1.4.1 dan tidak berubah, jadi `apps/backend/prisma` dibiarkan tanpa diff untuk memudahkan cek Joko (`git diff contracts/ apps/backend/` kosong).
 22. (1.7) Tidak ada data lama yang perlu diperbaiki: penolakan 422 dari bug QA-DPT07-01 tidak pernah menulis baris, jadi tidak ada baris `budgets` "bulan salah" yang tertinggal di database.
+
+## 19. Iterasi 2026-12-25: Jatah minggu ini (DPT-08), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 19 (DPT-08a/b/c), `docs/02-arsitektur.md` bagian 17 (K96–K105, Langkah B: "Tidak ada perubahan skema"), `docs/03-desain.md` bagian 18, kontrak 1.5.0 (`WeeklyAllowance`, `BudgetStatus.week`).
+
+**Ringkasnya:** jatah minggu ini adalah **angka turunan**: anggaran bulan (`budgets.amount`) dikurangi pengeluaran sebelum minggu ini, dibagi rata ke sisa hari, lalu dikurangi pengeluaran minggu ini. Bahannya sudah tersimpan sejak 1.0. Sama seperti jatah harian (N3), angka ini dihitung tiap request dan **tidak disimpan**, jadi tidak ada tabel, kolom, index, enum, constraint, atau migrasi baru.
+
+### 19.1 Pemetaan field `WeeklyAllowance` ke sumber data
+
+| Field kontrak | Sumber | Disimpan? |
+|---|---|---|
+| `weekStart`, `weekEnd` | `weekSliceOf(todayWib(clock.now()))`: Senin/Minggu WIB, dipotong di batas bulan (K97) | Tidak. Murni dari tanggal hari ini; tidak membaca tabel. |
+| `daysLeftInWeek` | `weekEnd − hari ini + 1` | Tidak. Berubah tiap tengah malam, jadi akan basi kalau disimpan. |
+| `spentBeforeWeek` | `SUM(transactions.amount)` pengeluaran, `user_id = :me AND date BETWEEN tanggal1 AND weekStart−1` | Tidak. `0` tanpa query bila `weekStart` = tanggal 1 (K101). |
+| `spentThisWeek` | `SUM(transactions.amount)` pengeluaran, `user_id = :me AND date BETWEEN weekStart AND hari ini` | Tidak. |
+| `weekAllowance` | `max(0, floor((budgets.amount − spentBeforeWeek) × weekDays / daysLeftFromWeekStart))` | Tidak. "Dibekukan di awal minggu" (K98) artinya **rumusnya** hanya memakai pengeluaran sebelum `weekStart`, bukan angka yang ditulis ke tabel. Hasilnya sama setiap kali dihitung selama data sebelum minggu ini tidak berubah. |
+| `remainingThisWeek`, `overWeekAmount` | Selisih `weekAllowance` dan `spentThisWeek` | Tidak. |
+| `BudgetStatus.week = null` | Bulan yang diminta ≠ bulan berjalan WIB (syarat sama dengan `today`, K102) | Tidak ada baris yang dibaca untuk `week`. Bulan tanpa anggaran tetap `404` / `HomeSummary.budget = null` karena `budgets` tidak punya baris. |
+
+"Pengeluaran" = kategori bertipe `expense` di `wallet_categories` (N1). Query mengembalikan jumlah per kategori, lalu `summarizeMonth(...).totalExpense` membuang kategori pemasukan, jadi pemasukan tidak pernah mengubah jatah (contoh arsitektur 17.7 no. 15).
+
+### 19.2 Query dan index (konfirmasi asumsi arsitektur 17.11 no. 1)
+
+Jalur bulan berjalan di `findBudgetStatus` (`wallet.use-cases.ts:119`), dipakai `getBudgetStatus`, `setBudget`, dan Beranda:
+
+| # | Query | Sebelum 1.8 | Sesudah 1.8 | Index |
+|---|---|---|---|---|
+| 1 | `budget.findUnique` lewat `userId_month` | ada | ada | `budgets_user_id_month_key` (lookup unik) |
+| 2 | `sumByCategory(first, last)` total bulan | ada | ada | `transactions_user_id_date_created_at_id_idx` |
+| 3 | `sumByCategory(first, kemarin)` jatah harian | ada (lewati bila hari ini tanggal 1) | ada | sama |
+| 4 | `sumByCategory(hari ini, hari ini)` jatah harian | ada | ada | sama |
+| 5 | `sumByCategory(first, weekStart−1)` = `spentBeforeWeek` | - | **baru** (lewati bila `weekStart` = tanggal 1) | sama |
+| 6 | `sumByCategory(weekStart, hari ini)` = `spentThisWeek` | - | **baru** | sama |
+
+Kenapa index yang ada cukup:
+- Query 5 dan 6 bentuknya persis sama dengan query 2–4 (`prisma-wallet.repositories.ts:70`): `WHERE user_id = $1 AND date BETWEEN $2 AND $3 GROUP BY category`. Kolom pertama index adalah `user_id` (kesamaan) dan kolom kedua `date` (rentang), jadi PostgreSQL bisa memindai rentang tanggal milik satu pengguna saja. Urutan `DESC` pada `date` tidak masalah karena B-tree bisa dipindai dua arah.
+- Rentang query 5 dan 6 selalu **di dalam** rentang query 2 (satu bulan), jadi baris yang disentuh tidak pernah lebih banyak dari query total bulan yang sudah ada sejak 1.0.
+- Beban: paling banyak dua agregat tambahan per request, hanya untuk bulan berjalan. Data satu mahasiswa sebulan biasanya puluhan sampai ratusan transaksi, jadi tiap agregat menyentuh ratusan baris paling banyak.
+- Index tambahan seperti `(user_id, date) INCLUDE (amount, category)` untuk *index-only scan* **tidak** ditambahkan: untungnya kecil di data sebesar ini, sementara setiap index baru memperlambat semua `INSERT`/`UPDATE` transaksi dan butuh migrasi. Bisa dipertimbangkan kalau suatu saat ada laporan lambat.
+
+Isolasi data: kedua query baru memakai `user_id` dari token lewat repository yang sama (`::uuid` terparameter di `$queryRaw`), jadi transaksi pengguna lain tidak ikut (contoh arsitektur 17.7 no. 10). Tidak ada jalur SQL baru yang perlu diaudit Hendra selain yang sudah ada.
+
+### 19.3 Apa yang terjadi di database pada skenario DPT-08
+
+| Skenario | Yang terjadi di tabel | Hasil `week` |
+|---|---|---|
+| Buka Dompet/Beranda bulan berjalan | Hanya `SELECT` (6 query di atas, atau 5 bila `weekStart` tanggal 1) | Objek `WeeklyAllowance` |
+| Catat pengeluaran minggu ini | `INSERT` satu baris `transactions` (jalur lama) | Request berikutnya: `spentThisWeek` naik, `weekAllowance` tetap (K98) |
+| Ubah/hapus transaksi minggu lalu di bulan yang sama | `UPDATE`/`DELETE` satu baris (jalur lama) | `spentBeforeWeek` berubah → `weekAllowance` ikut berubah di request berikutnya. Inilah alasan angka tidak disimpan: tidak ada salinan yang bisa basi. |
+| Ubah anggaran (`PUT`) | `upsert` satu baris `budgets` (jalur lama) | Respons `setBudget` langsung memakai nominal baru |
+| Minggu berganti (Senin 00.00 WIB) | Tidak ada yang ditulis; tidak ada job/trigger | `weekStart` baru dari jam server |
+| Bulan lampau | Hanya query 1 dan 2 | `week: null` |
+
+### 19.4 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Tabel `weekly_allowances` / snapshot jatah per minggu | Turunan dari `budgets` + `transactions` (melanggar 3NF, N3). Snapshot akan basi saat transaksi lama diedit, dan butuh penjadwal tiap Senin yang tidak ada di aplikasi lokal. "Dibekukan" sudah dijamin rumus (K98). |
+| Kolom `budgets.weekly_amount` atau anggaran mingguan terpisah | Produk 19.5 dan arsitektur 17.10: jatah minggu selalu turunan anggaran bulanan. Dua nominal untuk bulan yang sama = data dobel yang bisa saling bertentangan. |
+| Kolom `users.week_start_day` | Minggu selalu Senin–Minggu WIB, tidak bisa diatur pengguna (K97). |
+| Kolom `transactions.iso_week` / kolom tanggal turunan | Bisa dihitung dari `transactions.date`; menyimpannya menambah fakta transitif dan perlu dijaga tiap `UPDATE`. Filter rentang `date` sudah tertutup index. |
+| Index baru di `transactions` | 19.2: index `(user_id, date …)` sudah menutup kedua query. |
+| Method repository baru (`sumExpense(userId, from, to)`) | Bukan wilayah database; arsitektur K101 memilih `sumByCategory` yang ada. Dari sisi DB, SQL-nya sama saja. |
+
+### 19.5 Penjaga "data tidak dobel" untuk DPT-08
+
+- **Satu fakta, satu tempat:** nominal anggaran tetap hanya di `budgets.amount`; pengeluaran tetap hanya di `transactions`. `week` tidak menambah salinan apa pun.
+- **Tidak ada jalan tulis baru:** fitur ini hanya membaca. Semua constraint lama (`budgets_user_id_month_key`, `budgets_amount_chk`, `budgets_month_chk`, `transactions_amount_chk`, FK kategori) tetap jadi penjaga data yang dibaca rumus.
+- **`today` dan `week` selalu sepakat soal bulan:** keduanya diisi di blok `month === monthWib(now)` yang sama (K102), dan tanggal transaksi disimpan sebagai `date` kalender WIB (bagian 1), jadi batas minggu tidak bergeser karena zona waktu.
+
+### 19.6 Bukti pengecekan (25 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error. Jumlah `CREATE TYPE` + `CREATE TABLE` + `CREATE [UNIQUE] INDEX` + `FOREIGN KEY` = **57**, sama persis dengan versi 1.5–1.7 (tidak ada drift). Baris index yang dipakai DPT-08 ada: `CREATE INDEX "transactions_user_id_date_created_at_id_idx" ON "transactions"("user_id", "date" DESC, "created_at" DESC, "id" DESC);`
+- `git status` sebelum dokumen ini diedit bersih; `apps/backend/prisma` tidak berubah di iterasi ini.
+- Kode dicek: `sumByCategory` (`prisma-wallet.repositories.ts:70`) memakai `WHERE user_id = … AND date BETWEEN …`, dan `findBudgetStatus` (`wallet.use-cases.ts:119–132`) saat ini menjalankan query 1–4 di 19.2.
+- Tidak ada migrasi baru, jadi tidak ada yang perlu diterapkan ke PostgreSQL. Cek opsional di DB lokal setelah backend selesai: `EXPLAIN SELECT category, SUM(amount) FROM transactions WHERE user_id = '<uuid>' AND date BETWEEN '2027-01-04' AND '2027-01-06' GROUP BY category;` di tabel yang sudah berisi cukup banyak baris akan memakai `transactions_user_id_date_created_at_id_idx` (di tabel yang sangat kecil PostgreSQL boleh memilih `Seq Scan`, itu normal).
+
+### 19.7 Asumsi
+
+23. (1.8) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 19 dan 21). Kontrak 1.5.0 hanya menambah skema **respons**, tidak ada yang disimpan, dan arsitektur 17.6 meminta `git diff apps/backend/prisma/` kosong.
+24. (1.8) Transaksi bertanggal masa depan tetap ditolak backend (arsitektur 17.11 no. 3), jadi rentang `weekStart..hari ini` dan `weekStart..weekEnd` memberi jumlah yang sama di database.
