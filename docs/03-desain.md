@@ -1,9 +1,19 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 8 · 24 Desember 2026 (paket perbaikan PRB-05 s.d. PRB-07 "Bulan anggaran ikut server")
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–18 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–16 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.4.1, tidak berubah)
+> Pemilik dokumen: Citra (Designer) · Versi 9 · 25 Desember 2026 (DPT-08 "Jatah minggu ini")
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–19 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–17 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.5.0)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, dan paket PRB-05 s.d. PRB-07: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, paket PRB-05 s.d. PRB-07, dan DPT-08: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 9** (ringkas; detail di bagian 18). Tidak ada layar, rute, token, warna, atau komponen baru. Satu baris teks baru di dua blok yang sudah ada.
+
+| Bagian | Perubahan | Butir |
+|---|---|---|
+| 3.11 (di 18.1) | Alur evaluasi minggu: lihat sisa minggu ini di Beranda, buka Dompet untuk rinciannya | DPT-08b/c |
+| D1 | Baris "Minggu ini (4–10 Jan)" di antara jatah hari ini dan bilah anggaran; empat state (sisa, pas habis, lewat, Rp0) + disembunyikan saat `week = null` | DPT-08b |
+| B1 | Satu baris ringkas "Minggu ini sisa Rp…" / "Lewat jatah minggu ini Rp…" di bawah kalimat jatah harian | DPT-08c |
+| 8 Aksesibilitas | Butir 17: label pembaca layar baris minggu, rentang dibaca "4 sampai 10 Januari" | DPT-08 |
+| 9.10 | Teks final baris minggu, format rentang, aturan kata "Minggu" | DPT-08 |
 
 **Yang berubah di versi 8** (ringkas; detail di bagian 17). Tidak ada layar, rute baru, token, atau komponen baru. Rute `/anggaran` mendapat param `month` opsional.
 
@@ -549,6 +559,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 | Jatah | `budget.today.remainingToday` (stabilo), `dailyAllowance`, `remainingBudget`, `daysLeftIncludingToday` | `budget = null`: "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." [Atur anggaran] ke D3. **v7:** kalau bulan lalu punya anggaran, diganti `BudgetReusePrompt` "Pakai Rp… lagi" + "Atur sendiri" (16.3) |
 | Jatah terlampaui hari ini | `overTodayAmount > 0`: angka stabilo Rp0, baris bawah merah "Lewat Rp12.000 dari jatah hari ini" | |
 | Anggaran terlampaui | `overBudgetAmount > 0`: angka Rp0 tanpa stabilo, baris merah "Anggaran terlampaui Rp150.000" | |
+| Minggu ini (v9) | `budget.week` lewat `weekLine`: satu baris di bawah kalimat jatah harian, "Minggu ini sisa Rp237.500" / "Lewat jatah minggu ini Rp50.000" / "Jatah minggu ini Rp0" (18.3) | `week = null`: baris disembunyikan, tanpa ruang kosong |
 | Patungan jatuh tempo (v2) | `dueShares` (maks 3, urutan dari server, tidak diurut ulang). Baris: `billTitle` (bodyStrong, 1 baris dipotong), `amount` rata kanan tabular, `groupName` (label, inkMuted), `DueLabel` dari `dueStatus` + `daysLeft` + `dueDate`, chevron ›. Ketuk baris = P6 `tagihan/[billId]`. | Array kosong: **seluruh bagian disembunyikan** beserta garis pemisahnya (bukan ajakan, PTG-06c). |
 | Patungan | `split.totalIOwe`, `split.totalOwedToMe` (dua angka terpisah, tidak dinettokan) | `hasGroups = false`: "Patungan wifi atau galon? Buat grup kos atau gabung pakai kode." [Buka Patungan]. Kalau ada grup dan keduanya 0: "Semua patungan beres" dengan ikon centang hijau. |
 | Kelas hari ini | `classesToday` (jam, `courseName`, `room`) | "Tidak ada kelas hari ini." Jika jadwal sama sekali belum diisi tidak bisa dibedakan dari Beranda, jadi teksnya netral + tautan "Atur jadwal". |
@@ -594,6 +605,7 @@ Urutan bagian v2: Jatah → **Patungan jatuh tempo** → Patungan → Kelas → 
 - Baris transaksi: label kategori, catatan (dipotong 1 baris), nominal tabular rata kanan dengan `+`/`−`. Ketuk baris membuka D2 mode ubah.
 - Bilah anggaran: isi `primary`; jika `overBudgetAmount > 0` bilah penuh `statusUnpaid` + teks "Anggaran terlampaui Rp…".
 - Bulan lampau: bagian jatah disembunyikan (`today = null`), anggaran tetap tampil jika ada; tombol Ubah anggaran disembunyikan (`MONTH_NOT_EDITABLE`).
+- **v9:** di bulan berjalan, baris "Minggu ini ({rentang})" tampil di antara jatah hari ini dan baris "Anggaran … Ubah" (wireframe dan state di 18.2). Bulan lampau `week = null`, jadi baris ikut hilang bersama bagian jatah.
 
 | State | Tampilan |
 |---|---|
@@ -1286,6 +1298,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 14. **Pesan tagih aman (v5)**: (a) Error PRB-02 memakai pola error validasi bagian 5: teks di bawah kolom dengan ikon !, garis `statusUnpaid`, fokus pindah ke kolom, isi kolom **tidak** dihapus otomatis (pengguna yang memutuskan), dan pesan ikut dibacakan lewat `accessibilityHint` field yang sudah ada. Pesannya menyebut apa yang salah dan secara tersirat cara memperbaikinya (buang baris baru), sesuai WCAG 3.3.1 dan 3.3.3. (b) Isian lama yang dirapikan aplikasi (A3, P5 salinan) selalu disertai helper yang terlihat, jadi tidak ada perubahan diam-diam (WCAG 3.3.2, sama dengan prinsip v3). (c) Tombol Ingatkan yang nonaktif sementara tetap di urutan fokus dan diumumkan nonaktif; kontras teks tombol nonaktif dikecualikan WCAG 1.4.3 (komponen tidak aktif), tetapi `opacity 0.55` tetap menjaga label terbaca. Tidak ada pengumuman tambahan saat tombol aktif lagi, karena toast/aksi yang memicunya sudah diumumkan.
 15. **Tandai ujian (v6)**: (a) Jenis tidak pernah hanya warna: lencana berisi kata "Ujian" dan ikon bentuk lain (⬬ terisi) dari ikon tenggat (▭ ◔ !). (b) Label baris dibuka dengan jenis ("Ujian, UAS Kalkulus, …"), memakai kata "waktu ujian" alih-alih "deadline", dan ujian lewat dibacakan "sudah lewat, centang kalau sudah ikut" (9.8). (c) Pilihan jenis di K3 dan saringan di K1 berupa `radiogroup` dua opsi, masing-masing minimal 48 dp tinggi dan setengah lebar layar; pilihan terpilih ditandai centang ✓ + garis tebal, bukan warna saja. (d) Saat jenis diganti, label kolom waktu dan judul layar berubah tanpa memindahkan fokus; pembaca layar mengumumkan "Jenis: ujian" lewat `accessibilityState.checked`, cukup tanpa pengumuman tambahan (WCAG 3.2.2: perubahan hanya label, bukan konteks). (e) Ganti saringan mengumumkan saringan yang aktif lewat live region (tanpa angka, karena daftar berhalaman dan jumlah total tidak ada di kontrak): "Menampilkan ujian saja" / "Menampilkan semua".
 16. **Lanjut anggaran (v7)**: (a) Tombol "Pakai Rp… lagi" memakai label aksesibel yang diawali teks terlihatnya lalu menyebut bulan tujuan ("Pakai 1,5 juta rupiah lagi untuk anggaran Januari"), dan hint menjelaskan bahwa ketukan **langsung menyimpan** (WCAG 2.5.3, 3.2.2: tidak ada perubahan data tanpa diberi tahu). (b) Kolom yang terisi angka bulan lalu selalu disertai teks petunjuk yang terlihat dan ikut dibacakan sebagai bagian label kolom (WCAG 3.3.2, sama dengan prinsip v3/v5). (c) Kilas "lebih" tidak hanya merah: ada kata "lebih" dan ikon !, jadi nada tetap terbaca oleh pengguna buta warna. Kilas dibacakan sebagai satu kalimat dengan nominal yang dibaca alami. (d) Setelah "Pakai lagi" berhasil, ajakan hilang dan bagian jatah muncul; fokus pembaca layar dipindah ke judul "Sisa jajan hari ini" (B1) atau "Jatah hari ini" (D1) supaya fokus tidak jatuh ke elemen yang sudah hilang, dan toast tetap diumumkan. (e) Target sentuh kedua tombol 48 dp dengan jarak 8 dp (melebihi 44 pt yang diminta produk). Di skala huruf 200%, label tombol boleh dua baris dan tombol ikut meninggi; nominal tidak dipotong.
+17. **Jatah minggu ini (v9)**: (a) Baris minggu di D1 adalah **satu elemen fokus** (`accessible`), dibacakan sebagai satu kalimat utuh dengan rentang "4 sampai 10 Januari" (bukan tanda pisah "4–10 Jan", yang dibaca aneh oleh TalkBack/VoiceOver) dan nominal yang dibaca alami (9.10). (b) "Lewat jatah minggu ini" tidak hanya merah: ada kata "Lewat" dan ikon ! di depan, sama dengan kilas "lebih" v7. (c) Baris ini **bukan** header dan tidak menerima fokus otomatis; fokus setelah "Pakai lagi" tetap ke judul jatah hari ini (butir 16d). (d) Angka minggu tidak beranimasi, jadi tidak ada gerak tambahan yang perlu dimatikan. (e) Huruf 200%: baris D1 boleh membungkus jadi tiga baris (rentang, sisa, hari); tidak ada `numberOfLines`. (f) Kontras: `inkMuted` di `surface`/`bg` 7,2/6,2, `statusUnpaid` 5,9/5,1, mode gelap sesuai 2.1; tidak ada pasangan warna baru.
 
 ## 9. Teks antarmuka
 
@@ -1516,6 +1529,31 @@ Teks netral di dua baris terakhir sudah ada di kode (`NEUTRAL_EDIT_TEXT` di `tas
 - Toast bulan berganti sengaja menyebut **"belum disimpan"**. Pengguna yang mengetuk tombol simpan wajar mengira angkanya tersimpan; kalimat ini mencegah salah paham itu.
 - **v8, toast tanggal HP:** dibuka dengan **"Anggaran belum disimpan."** supaya akibatnya terbaca lebih dulu, sama pentingnya dengan toast bulan berganti. Kalimat kedua menyebut penyebab tanpa menyalahkan ("beda dengan server", bukan "jam HP-mu salah") dan satu tindakan yang bisa dilakukan. Sengaja **tanpa "coba lagi"**: kalau muat ulang Beranda gagal, layar masih memakai bulan HP dan ketukan ulang akan ditolak lagi, jadi ajakan mencoba lagi bisa bohong. Setelah tanggal HP dibetulkan atau ringkasan server termuat, ajakan di layar sudah tergambar untuk bulan yang benar dengan sendirinya. Kata "server" dipertahankan (produk PRB-06) karena kata itu sudah dipakai di teks 9.2 ("Tidak bisa tersambung ke server KosKita").
 - Teks lama "Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu." (B1) dan "Atur anggaran bulan ini supaya jatah harian bisa dihitung." (D1) **tetap** dipakai saat tidak ada anggaran bulan lalu.
+
+### 9.10 Teks jatah minggu ini (v9, DPT-08)
+
+`{rentang}` = `weekRangeLabel(weekStart, weekEnd)` (arsitektur K104): `4–10 Jan`, `28–31 Des`, atau `31 Mei` bila potongan satu hari. Tanda pisah **en dash U+2013 tanpa spasi**. Singkatan bulan sama dengan daftar transaksi (9.3): Jan, Feb, Mar, Apr, Mei, Jun, Jul, Agu, Sep, Okt, Nov, Des. `{Rp}` lewat `formatRupiah`. `{hari}` = `{n} hari lagi` bila `daysLeftInWeek` ≥ 2, **`tinggal hari ini`** bila 1.
+
+| `weekLine` | Tempat | Teks terlihat | Label pembaca layar |
+|---|---|---|---|
+| `null` | B1, D1 | (baris tidak dirender) | |
+| `remaining` | D1 baris 1 | Minggu ini ({rentang}) | digabung ke baris 2 jadi satu elemen |
+| `remaining` | D1 baris 2 | sisa {Rp remaining} dari {Rp allowance} · {hari} | Minggu ini, {d1} sampai {d2} {Bulan}: sisa {nominal} dari {nominal}, {n} hari lagi termasuk hari ini. (n = 1: "tinggal hari ini") |
+| `over` | D1 baris 1 | Minggu ini ({rentang}) | digabung |
+| `over` | D1 baris 2 | ! Lewat jatah minggu ini {Rp amount} | Minggu ini, {d1} sampai {d2} {Bulan}: lewat jatah minggu ini {nominal}. |
+| `empty` | D1 baris 1 | Minggu ini ({rentang}) | digabung |
+| `empty` | D1 baris 2 | Jatah minggu ini Rp0 | Minggu ini, {d1} sampai {d2} {Bulan}: jatah minggu ini nol rupiah. |
+| `remaining` | B1 | Minggu ini sisa {Rp remaining} | Minggu ini sisa {nominal}. |
+| `over` | B1 | ! Lewat jatah minggu ini {Rp amount} | Lewat jatah minggu ini {nominal}. |
+| `empty` | B1 | Jatah minggu ini Rp0 | Jatah minggu ini nol rupiah. |
+
+Potongan satu hari di label pembaca layar: "Minggu ini, 31 Mei saja: …". `{Bulan}` nama penuh ("Januari") lewat `formatMonthName`.
+
+- **Kata "Minggu" tidak pernah dipakai sebagai nama hari** di baris ini. Yang menunjuk waktu hanya tanggal (rentang) dan jumlah hari. Jadi "Minggu ini" selalu berarti satu minggu, tidak bisa dibaca "hari Minggu ini".
+- **"Minggu ini", bukan "Pekan ini".** "Pekan" terdengar seperti pengumuman kampus ("Pekan UAS", lihat 15.1); anak kos sehari-hari bilang "minggu ini".
+- **"Lewat jatah minggu ini"** sejajar dengan B1 lama "Lewat Rp… dari jatah hari ini": kata "Lewat" untuk satu periode pendek yang kebablasan, "Anggaran terlampaui" tetap khusus bulan. Tidak pernah angka negatif.
+- **"tinggal hari ini"**, bukan "1 hari lagi". `daysLeftInWeek` menghitung hari ini (rumus produk), jadi di hari terakhir "1 hari lagi" bisa dikira masih ada besok.
+- `Jatah minggu ini Rp0` tanpa teks tambahan (produk DPT-08b): label "Anggaran terlampaui Rp…" atau bilah "100% terpakai" (anggaran pas habis sebelum minggu ini) di blok yang sama sudah menjelaskan sebabnya.
 
 ## 10. Asumsi dan catatan untuk peran lain
 
@@ -2304,3 +2342,182 @@ Tidak ada perubahan tampilan. Janji ke pengguna: **setelah error apa pun, tombol
 - **Bagus (Arsitek):** tidak ada celah kontrak. Teks K94 sudah final di 9.9.
 - **Hendra (Keamanan):** tidak ada teks bebas atau data baru yang ditampilkan.
 - **Rina (PM):** teks toast sedikit beda dari usulan produk (17.7 no. 1). Mohon dikoreksi kalau tidak sesuai maksud.
+
+## 18. Iterasi 2026-12-25: Jatah minggu ini (DPT-08)
+
+Ringkasan letak perubahan desain dari [`01-produk.md`](01-produk.md) bagian 19 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 17. **Kontrak 1.5.0** (`BudgetStatus.week`, penambahan saja). Tidak ada layar, rute, komponen, token, atau warna baru. Yang berubah: satu baris teks di blok anggaran D1 dan satu baris di bagian jatah B1.
+
+| Butir | Layar | Bagian dokumen ini | Sumber data |
+|---|---|---|---|
+| DPT-08b Baris "Minggu ini" di Dompet | D1 | 18.2, 9.10 | `budget.week` lewat `weekLine` + `weekRangeLabel` (K104) |
+| DPT-08c Baris "Minggu ini" di Beranda | B1 | 18.3, 9.10 | `HomeSummary.budget.week` lewat `weekLine` |
+| (DPT-08a backend) | tidak ada tampilan sendiri | | `findBudgetStatus` (K102) |
+
+Istilah sama dengan produk 19.5: **minggu kalender** = Senin s.d. Minggu WIB, **potongan minggu** = bagian minggu yang jatuh di bulan anggaran. Semua angka dan tanggal dari server apa adanya (K105). Tanggal contoh sudah dicek ke kalender: 1 Jan 2027 = Jumat, 4 Jan 2027 = Senin, 27 Des 2026 = Minggu, 31 Mei 2027 = Senin.
+
+### 18.1 Alur evaluasi minggu (3.11)
+
+```mermaid
+flowchart TD
+  Buka["Buka KosKita"] --> B1["B1 Beranda<br/>Sisa jajan hari ini (stabilo)<br/>+ baris Minggu ini"]
+  B1 --> W{"budget.week"}
+  W -->|"null (server lama /<br/>tidak ada anggaran)"| H["Baris tidak tampil<br/>Beranda seperti v8"]
+  W -->|"remaining"| R["'Minggu ini sisa Rp237.500'"]
+  W -->|"over"| O["'! Lewat jatah minggu ini Rp50.000'<br/>bata"]
+  W -->|"empty"| E["'Jatah minggu ini Rp0'"]
+  R --> Rem["Ngerem atau lanjut jajan"]
+  O --> Rem
+  E --> Rem
+  B1 -->|"tab Dompet"| D1["D1 Dompet bulan berjalan<br/>Minggu ini (4–10 Jan):<br/>sisa … dari … · 5 hari lagi"]
+  D1 -->|"‹ bulan lalu"| DL["D1 bulan lampau<br/>week = null, baris hilang"]
+  B1 -->|"+ Pengeluaran"| D2["D2 simpan"]
+  D2 -->|"invalidasi home + wallet"| B1
+  D1 -->|"Ubah"| D3["D3 Atur anggaran"]
+  D3 -->|"PUT, respons memuat week baru"| D1
+```
+
+Momen pakai yang dibayangkan (produk T40): **Senin pagi** lihat jatah minggu baru di Beranda; **tengah minggu** sekali lirik "sisa minggu ini" sebelum jajan; **akhir minggu** buka Dompet untuk evaluasi singkat ("tinggal hari ini", sisa berapa). Tidak ada pengingat atau layar evaluasi khusus (di luar lingkup, produk 19.5).
+
+### 18.2 D1 · Baris "Minggu ini" di blok anggaran
+
+Contoh produk 19.5 no. 2 (Rabu 6 Jan 2027, anggaran Rp1.550.000):
+
+```
+┌────────────────────────────────┐
+│  Dompet                        │
+│  ‹  Januari 2027  ›            │
+│                                │
+│  Jatah hari ini                │  ← skala 1: hari (stabilo, tidak berubah)
+│  ▓Rp…▓  sisa                   │
+│                                │
+│  Minggu ini (4–10 Jan)         │  ← skala 2: minggu (v9) · label 14, inkMuted
+│  sisa Rp237.500 dari Rp337.500 │  ← body 16; remaining bodyStrong ink,
+│  · 5 hari lagi                 │    allowance dan hari inkMuted
+│                                │
+│  Anggaran Rp1.550.000   Ubah   │  ← skala 3: bulan (tidak berubah)
+│  ███████░░░░░░░░░  …% terpakai │
+│  …                             │
+└────────────────────────────────┘
+```
+
+Varian baris (bagian lain blok tidak berubah):
+
+```
+remaining (no. 2)                 pas habis (sisa 0, belum lewat)
+┌──────────────────────────────┐  ┌──────────────────────────────┐
+│ Minggu ini (4–10 Jan)        │  │ Minggu ini (1–3 Jan)         │
+│ sisa Rp237.500 dari Rp337.500│  │ sisa Rp0 dari Rp150.000      │
+│ · 5 hari lagi                │  │ · 3 hari lagi                │
+└──────────────────────────────┘  └──────────────────────────────┘
+over (no. 4, Selasa 29 Des)       empty (jatah 0, minggu ini belum keluar)
+┌──────────────────────────────┐  ┌──────────────────────────────┐
+│ Minggu ini (28–31 Des)       │  │ Minggu ini (4–10 Jan)        │
+│ ! Lewat jatah minggu ini     │  │ Jatah minggu ini Rp0         │
+│   Rp50.000          ← bata   │  │                ← inkMuted    │
+│ …                            │  │ …                            │
+│ Anggaran terlampaui Rp50.000 │  │ 100% terpakai                │
+└──────────────────────────────┘  └──────────────────────────────┘
+hari terakhir (no. 11, potongan satu hari)
+┌──────────────────────────────┐
+│ Minggu ini (31 Mei)          │
+│ sisa Rp70.000 dari Rp100.000 │
+│ · tinggal hari ini           │
+└──────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- Letak: **di antara** jatah hari ini dan baris "Anggaran … Ubah", jarak `lg 16` di atas dan bawah (lebih lega dari `sm 8` antarbaris blok) supaya tiga skala waktu terbaca sebagai tiga anak tangga, bukan satu paragraf.
+- Baris 1 `label` 14 `inkMuted`. Baris 2 `body` 16: `remaining` `bodyStrong` `ink` tabular; "sisa", "dari", allowance, dan `{hari}` `inkMuted`. Baris 2 membungkus wajar (bagian ` · {hari}` boleh pindah ke baris berikut, seperti wireframe).
+- `over`: baris 2 `bodyStrong` `statusUnpaid` dengan ikon ! di depan (ikon yang sama dengan kilas "lebih" v7). **Tanpa** bagian "dari … · hari"; satu pesan saja.
+- `empty`: baris 2 `body` `inkMuted`, tanpa ikon, tanpa warna status (bukan peringatan baru; sebabnya sudah terlihat di baris anggaran).
+- **Tanpa stabilo, tanpa bilah kedua, tanpa tanda margin.** Stabilo tetap satu per layar (jatah hari ini); bilah tetap satu (bulan); tanda margin khusus tagihan (2.3).
+- Bulan lampau (`today = null` dan `week = null`): bagian jatah dan baris minggu hilang bersama. Bulan berjalan dengan server lama (`week` tidak ada → `null` di mapper, K103): hanya baris minggu yang hilang, jatah hari ini tetap.
+
+| State | Tampilan |
+|---|---|
+| Memuat | Kerangka bagian atas D1 **tidak berubah** (diganti sekaligus saat data tiba). Tidak ada balok kerangka khusus untuk baris minggu, supaya server lama tidak meninggalkan lubang |
+| `week = null` | Baris tidak dirender, jarak `lg` ikut hilang |
+| `remaining` / pas habis / `over` / `empty` | Lihat varian di atas dan teks 9.10 |
+| Error | Tidak ada error sendiri: `week` datang bersama `getBudgetStatus`. Gagal = `ErrorPanel` blok atas yang sudah ada |
+| Belum ada anggaran (`404`) | Ajakan lama / `BudgetReusePrompt` (v7), tanpa baris minggu |
+| Setelah tambah/ubah/hapus transaksi atau ubah anggaran | Angka ikut data baru dari invalidasi yang sudah ada. **Tanpa animasi** (momen hitung turun tetap milik stabilo B1) |
+
+### 18.3 B1 · Baris ringkas di bagian jatah
+
+```
+┌────────────────────────────────┐
+│  Rabu, 6 Januari         (NR)  │
+│                                │
+│  Sisa jajan hari ini           │
+│  ▓Rp…▓                         │  ← stabilo, tidak berubah
+│  dari jatah Rp… · sisa         │
+│  anggaran Rp…, 26 hari         │  ← kalimat jatah harian lama
+│  Minggu ini sisa Rp237.500     │  ← v9 · label 14 inkMuted, nominal 700 ink
+│  ────────────────────────────  │
+│  Patungan jatuh tempo          │  ← bagian lain tidak berubah
+│  …                             │
+└────────────────────────────────┘
+
+over (contoh no. 4)                 empty
+┌──────────────────────────────┐    ┌──────────────────────────────┐
+│ Rp0  (tanpa stabilo)         │    │ Rp0                          │
+│ Anggaran terlampaui Rp50.000 │    │ dari jatah Rp0 · sisa …      │
+│ dari jatah Rp… · sisa …      │    │ Jatah minggu ini Rp0         │
+│ ! Lewat jatah minggu ini     │    │              ← inkMuted      │
+│   Rp50.000          ← bata   │    └──────────────────────────────┘
+└──────────────────────────────┘
+```
+
+**Isi dan aturan:**
+- Satu baris, tepat di bawah kalimat jatah harian, jarak `xs 4` (masih bagian yang sama, sebelum garis pemisah). Beranda tetap ringkas: tanpa rentang tanggal, tanpa "dari …", tanpa jumlah hari. Rincian ada di D1.
+- `remaining`: `label` 14 `inkMuted`, nominal Atkinson 700 `ink` tabular. `over`: `label` 14 Atkinson 700 `statusUnpaid` + ikon !. `empty`: `label` 14 `inkMuted`.
+- Sengaja **lebih kecil** dari baris merah lama ("Lewat Rp… dari jatah hari ini", `bodyStrong`), supaya saat dua-duanya lewat, yang paling keras tetap urusan hari ini. Tetap terbaca karena kata "Lewat" + ikon !, bukan warna saja.
+- Kondisi `over-budget` B1 (angka Rp0 tanpa stabilo + "Anggaran terlampaui"): baris minggu tetap tampil sesuai `weekLine` (biasanya `over` atau `empty`).
+- `week = null`: baris tidak dirender. Kerangka memuat B1 tidak berubah (aturan "diganti sekaligus" yang sudah ada).
+- Ketukan, ajakan "Atur anggaran", dan `BudgetReusePrompt` **tidak berubah** (produk DPT-08c). Baris ini bukan tombol dan tidak punya tujuan baru.
+
+### 18.4 Dari contoh uji ke layar (untuk QA)
+
+| Contoh (produk 19.5 / arsitektur 17.7–17.8) | D1 baris 1 | D1 baris 2 | B1 |
+|---|---|---|---|
+| no. 1, Jum 1 Jan 2027 | Minggu ini (1–3 Jan) | sisa Rp130.000 dari Rp150.000 · 3 hari lagi | Minggu ini sisa Rp130.000 |
+| no. 2, Rab 6 Jan | Minggu ini (4–10 Jan) | sisa Rp237.500 dari Rp337.500 · 5 hari lagi | Minggu ini sisa Rp237.500 |
+| no. 3, anggaran jadi Rp1.830.000 | Minggu ini (4–10 Jan) | sisa Rp307.500 dari Rp407.500 · 5 hari lagi | Minggu ini sisa Rp307.500 |
+| no. 4, Sel 29 Des 2026 | Minggu ini (28–31 Des) | ! Lewat jatah minggu ini Rp50.000 | ! Lewat jatah minggu ini Rp50.000 |
+| no. 5, jatah 0, keluar 30.000 | Minggu ini ({rentang}) | ! Lewat jatah minggu ini Rp30.000 | ! Lewat jatah minggu ini Rp30.000 |
+| mobile 17.8 no. 5, jatah 0, belum keluar | Minggu ini ({rentang}) | Jatah minggu ini Rp0 | Jatah minggu ini Rp0 |
+| no. 8, Min 27 Des 2026 | Minggu ini (21–27 Des) | sisa … dari … · tinggal hari ini | Minggu ini sisa … |
+| no. 11, Sen 31 Mei 2027 | Minggu ini (31 Mei) | sisa Rp70.000 dari Rp100.000 · tinggal hari ini | Minggu ini sisa Rp70.000 |
+| no. 9, bulan lampau | (tidak ada) | (tidak ada) | (B1 selalu bulan berjalan) |
+| server lama tanpa `week` | (tidak ada) | (tidak ada) | (tidak ada) |
+
+### 18.5 Kenapa tampilannya begini
+
+- **"Tangga tiga skala waktu."** Blok anggaran D1 sekarang dibaca dari atas ke bawah seperti agenda di meja belajar: **hari** (stabilo, paling besar) → **minggu** (angka tebal ukuran isi) → **bulan** (bilah). Makin lebar rentangnya, makin tenang tampilannya. Hierarki ini sudah ada separuh (hari dan bulan); minggu cukup diselipkan di tengah, tanpa komponen baru.
+- **Satu arti satu warna tetap terjaga.** Sisa tidak hijau (aturan 2.1: jajan bukan kesalahan). Bata hanya saat benar-benar lewat. `empty` sengaja abu, karena sebabnya (anggaran bulan habis) sudah terlihat di baris anggaran; dua peringatan untuk satu masalah hanya bikin cemas.
+- **Rentang tanggal jujur, bukan "Sen–Min".** Minggu terpotong ("1–3 Jan", "28–31 Des", "31 Mei") langsung kelihatan pendek dari angkanya, jadi pengguna tidak heran kenapa jatah minggu pertama Januari kecil. Nama hari tidak dipakai, jadi kata "Minggu" tidak dobel arti.
+- **Beranda menunjukkan sisa, bukan jatah.** Pertanyaan di Beranda adalah "masih aman nggak", jadi satu angka sisa cukup. Pertanyaan "kenapa segitu" dijawab di Dompet.
+
+### 18.6 Keputusan desain dan alasannya
+
+1. **Teks final D1 `remaining`: "Minggu ini ({rentang})" + "sisa {Rp} dari {Rp} · {n} hari lagi".** Sesuai usulan produk, dipecah dua baris (label + isi) supaya rentang dan angka tidak berebut satu baris di lebar 360 dp.
+2. **"tinggal hari ini" saat `daysLeftInWeek` = 1** (tambahan dari usulan produk). "1 hari lagi" di hari terakhir bisa dikira masih ada besok, karena hitungannya termasuk hari ini.
+3. **`over` mengalahkan `empty`**, mengikuti urutan K104 (lewat dulu, baru Rp0).
+4. **Beranda juga menampilkan `empty` ("Jatah minggu ini Rp0")**, bukan disembunyikan. Satu aturan untuk dua layar lebih mudah dites dan dipahami; baris yang muncul-hilang di Beranda justru membingungkan.
+5. **Tanpa animasi dan tanpa kerangka baru.** Gerak khusus tetap satu (stabilo B1, 2.3). Kerangka tidak menyiapkan baris minggu supaya klien baru dengan server lama tidak punya lubang.
+6. **Nol layar, komponen, token, dan warna baru.** Baris cukup dibangun dari `Txt` dan ikon ! yang sudah ada (produk 19.6).
+
+### 18.7 Asumsi
+
+1. Ikon ! untuk `over` sama dengan yang dipakai `LastMonthRecap` nada `over` (v7). Kalau di kode ikon itu berupa teks "!" biasa, itu cukup.
+2. Label pembaca layar butuh nama bulan penuh ("Januari") dan tanggal tanpa nol di depan. Ini format tanggal dari `weekStart`/`weekEnd`, bukan hitungan minggu, jadi tidak melanggar K105.
+3. Tidak ada perubahan untuk D2, D3, D4, modul Patungan, dan Kuliah. D3 tidak menampilkan jatah minggu; toast berhasil tetap menyebut jatah hari ini.
+4. Bagian jatah B1 saat ini bukan tombol di kode; "ketuk kartu tetap membuka Dompet" (produk DPT-08c) dibaca sebagai "perilaku ketuk tidak berubah". Baris minggu tidak menambah target sentuh.
+
+### 18.8 Catatan untuk peran lain
+
+- **Dimas (Mobile):** teks persis di 9.10. Saran: satu fungsi murni kecil `weekLineText(line, screen)` di samping `weekLine` supaya teks B1/D1 dan label pembaca layar dites tanpa render (termasuk "tinggal hari ini" saat `daysLeft` 1). Baris D1 satu elemen `accessible` dengan `accessibilityLabel` lengkap; jangan `accessibilityRole="header"`. Jarak `lg` di atas/bawah baris D1, `xs` di atas baris B1. Jangan tambah balok kerangka. Untuk `kind: 'remaining'` di D1, `weekLine` perlu juga meneruskan `weekStart`/`weekEnd` (atau layar memanggil `weekRangeLabel` langsung dari `budget.week`).
+- **Gilang (QA), skenario UI:** tabel 18.4; pergantian Minggu 23.59 → Senin 00.00 WIB (tarik untuk muat ulang, rentang berganti); bulan lampau dan server lama (baris hilang tanpa lubang); B1 dengan dua baris lewat sekaligus (hari + minggu); TalkBack membaca "4 sampai 10 Januari"; huruf 200% (baris D1 membungkus, tidak terpotong); mode gelap.
+- **Bagus (Arsitek):** tidak ada celah kontrak. `weekLine` (K104) cukup; teks ditambahkan di presentation atau helper domain baru.
+- **Hendra (Keamanan):** tidak ada teks bebas atau input baru; semua yang tampil berupa angka dan tanggal dari server.
+- **Rina (PM):** dua tambahan dari usulan produk: "tinggal hari ini" untuk hari terakhir (18.6 no. 2) dan `empty` ikut tampil di Beranda (18.6 no. 4). Mohon dikoreksi kalau tidak sesuai maksud.
