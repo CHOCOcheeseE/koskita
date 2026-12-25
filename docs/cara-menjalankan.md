@@ -277,6 +277,38 @@ Toast "jam HP" bisa terlihat kalau form dibuka saat backend mati (Dompet memakai
 
 Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:mobile` (termasuk `apps/mobile/test/qa-budget-month.test.ts`).
 
+### Update iterasi 2026-12-25 ("Jatah minggu ini", DPT-08)
+
+Iterasi ini menambah baris **Minggu ini** di blok anggaran Dompet dan kartu anggaran Beranda. Yang berubah: backend (hitungan baru `BudgetStatus.week`), mobile, dan kontrak API 1.5.0 (hanya bertambah, tetap kompatibel). **Tidak ada migrasi**, dependensi, variabel `.env`, atau skrip root baru. Jatah minggu dihitung saat request dari anggaran dan transaksi yang sudah ada, jadi tidak ada yang disimpan di database. Langkahnya:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm run dev:backend                            # restart backend (Ctrl+C dulu kalau sedang jalan)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Backend **wajib** di-restart, karena field `week` dihitung oleh backend. `npm run db:migrate` tidak perlu (kalau tetap dijalankan hasilnya "No pending migrations", aman).
+
+Aturan singkatnya (lengkapnya di `docs/01-produk.md` bagian 19):
+
+- Minggu = **Senin s.d. Minggu, kalender WIB**, dipotong di batas bulan (misal 28–31 Des, lalu 1–3 Jan). Kalender WIB sudah tertanam di kode, jadi tidak perlu mengatur zona waktu laptop.
+- Jatah minggu dikunci di awal minggu: `sisa anggaran sebelum minggu ini × hari di minggu ini ÷ sisa hari bulan`. Belanja minggu ini mengurangi **sisa**, bukan jatahnya.
+- Hanya untuk **bulan berjalan** yang punya anggaran. Bulan lampau atau bulan tanpa anggaran: barisnya disembunyikan.
+
+Cara cepat mengecek di HP (pakai akun uji):
+
+1. Pastikan bulan ini punya anggaran (**Dompet → Anggaran**, misal Rp1.500.000).
+2. Buka **Dompet**. Di bawah jatah harian muncul **"Minggu ini (21–27 Des)"** dengan baris di bawahnya **"sisa Rp… dari Rp… · 3 hari lagi"** (di hari Minggu: "tinggal hari ini"). Rentang tanggalnya mengikuti minggu yang sedang berjalan.
+3. Catat pengeluaran bertanggal hari ini. Angka **sisa** turun, tapi angka **dari Rp…** (jatah minggu) tetap.
+4. Catat pengeluaran bertanggal **sebelum Senin minggu ini** (masih di bulan ini). Kali ini jatah minggunya ikut turun.
+5. Kalau belanja minggu ini melewati jatah, baris keduanya berubah jadi **"! Lewat jatah minggu ini Rp…"** dengan warna label terlampaui, bukan angka negatif. Kalau anggaran bulan sudah habis sebelum minggu ini, tampil "Jatah minggu ini Rp0".
+6. Buka **Beranda**. Di kartu anggaran ada baris ringkas **"Minggu ini sisa Rp…"** (atau "! Lewat jatah minggu ini Rp…"). Ketuk kartu tetap membuka Dompet.
+7. Buka bulan lalu di Dompet: baris "Minggu ini" tidak tampil (memang disengaja).
+
+Mau melihat angka mentahnya? Setelah masuk, buka `GET http://localhost:3000/v1/home/today` dengan token (misal lewat Thunder Client/Postman). Di `budget.week` ada `weekStart`, `weekEnd`, `weekAllowance`, `spentThisWeek`, `remainingThisWeek`, `overWeekAmount`, dan `daysLeftInWeek`.
+
+Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:backend` (`src/wallet/domain/weekly-allowance.spec.ts`, `qa-weekly-allowance.spec.ts`, `test/weekly-allowance.e2e-spec.ts`, `test/qa-weekly-allowance.e2e-spec.ts`, termasuk pergantian Minggu 23.59 ke Senin 00.00 WIB) dan `npm run test:mobile` (`week-allowance.test.ts`, `qa-week-allowance.test.ts`).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -359,6 +391,7 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | Tombol **Pakai Rp… lagi** atau kilas bulan lalu tidak muncul | Bulan lalu memang tidak punya anggaran (ajakan lama "Atur anggaran" itu benar), atau Expo masih memakai bundel lama. Hentikan Expo lalu `npm --prefix apps/mobile run start -- -c`. |
 | Simpan anggaran muncul toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (422 `MONTH_NOT_EDITABLE`) | Bulan server (WIB) memang sudah maju sejak form dibuka, misal form dibuka 31 Desember dan disimpan 1 Januari. Tutup form, tarik untuk muat ulang, lalu atur lagi. Server selalu memakai kalender WIB. |
 | Simpan anggaran muncul toast "Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya." | Tanggal/zona waktu HP tidak cocok dengan WIB, atau server tidak bisa dicek saat itu. Nyalakan tanggal otomatis di HP, pastikan backend jalan (`npm run doctor`), lalu coba lagi. |
+| Baris **Minggu ini** tidak muncul di Dompet/Beranda | Backend yang jalan masih versi lama (belum mengirim `week`, jadi barisnya disembunyikan tanpa error), Expo masih memakai bundel lama, atau yang dibuka bulan lampau / bulan tanpa anggaran. Restart backend (`npm run dev:backend`), lalu `npm --prefix apps/mobile run start -- -c`. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
