@@ -1,6 +1,6 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.8 · 24 Desember 2026 · Kontrak `info.version` 1.4.1 (tidak berubah di iterasi 24 Des)
+> Pemilik dokumen: Bagus (Architect) · Versi 1.9 · 25 Desember 2026 · Kontrak `info.version` 1.5.0
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
@@ -8,6 +8,7 @@
 > Versi 1.6: iterasi KLH-04 "Tandai ujian" di daftar tugas, kontrak 1.4.0, lihat [bagian 14](#14-iterasi-2026-12-17-klh-04-tandai-ujian).
 > Versi 1.7: iterasi DPT-07 "Lanjut anggaran bulan lalu", mobile saja, kontrak 1.4.1 (teks), lihat [bagian 15](#15-iterasi-2026-12-22-dpt-07-lanjut-anggaran-bulan-lalu).
 > Versi 1.8: paket perbaikan PRB-05 s.d. PRB-07 "Bulan anggaran ikut server", mobile saja, kontrak tetap 1.4.1, lihat [bagian 16](#16-iterasi-2026-12-24-prb-bulan-anggaran-ikut-server).
+> Versi 1.9: iterasi DPT-08 "Jatah minggu ini", backend + mobile, kontrak 1.5.0 (penambahan saja), lihat [bagian 17](#17-iterasi-2026-12-25-dpt-08-jatah-minggu-ini).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -23,8 +24,8 @@ Satu modul = satu area fitur. Nama modul (bahasa Inggris, kebab-case) sama di mo
 | `health` | (DevOps) | Cek backend hidup | `getHealth` |
 | `auth` | AKN | AKN-01, AKN-02 | `register`, `login`, `refreshTokens`, `logout` |
 | `profile` | AKN | AKN-03 | `getMyProfile`, `updateMyProfile` |
-| `home` | BRD | BRD-01, PTG-06c, KLH-04b (ujian lewat tidak tampil) | `getHomeToday` |
-| `wallet` | DPT | DPT-01 s.d. DPT-04 | `listWalletCategories`, `listTransactions`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction`, `getMonthSummary`, `getBudgetStatus`, `setBudget` |
+| `home` | BRD | BRD-01, PTG-06c, KLH-04b (ujian lewat tidak tampil), DPT-08c (baris "Minggu ini" dari `budget.week`) | `getHomeToday` |
+| `wallet` | DPT | DPT-01 s.d. DPT-04, DPT-07 (mobile saja), DPT-08 (`BudgetStatus.week`) | `listWalletCategories`, `listTransactions`, `createTransaction`, `getTransaction`, `updateTransaction`, `deleteTransaction`, `getMonthSummary`, `getBudgetStatus`, `setBudget` |
 | `split-bill` | PTG | PTG-01 s.d. PTG-04, PTG-06a/b, PTG-07 dan PTG-08 (mobile saja, endpoint yang sama) | `listMyGroups`, `createGroup`, `joinGroup`, `getGroup`, `leaveGroup`, `getGroupBalances`, `listGroupBills`, `createBill`, `getBill`, `deleteBill`, `markSharePaid`, `confirmShare`, `rejectShare` |
 | `study` | KLH | KLH-01, KLH-02, KLH-04 (jenis tugas/ujian, saringan `kind`) | `listSchedules`, `createSchedule`, `getSchedule`, `updateSchedule`, `deleteSchedule`, `listTasks`, `createTask`, `getTask`, `updateTask`, `deleteTask` |
 
@@ -112,6 +113,7 @@ Rumus yang disebut produk dihitung **hanya di backend**, sebagai fungsi murni ya
 | File | Fungsi | Dipakai oleh |
 |---|---|---|
 | `wallet/domain/daily-allowance.ts` | `calculateDailyAllowance(input: { budget: number; spentBeforeToday: number; spentToday: number; daysLeftIncludingToday: number }): DailyAllowanceResult` | `getBudgetStatus`, `setBudget`, `getHomeToday` |
+| `wallet/domain/weekly-allowance.ts` (tambahan 1.9) | `weekSliceOf(today: string): WeekSlice` dan `calculateWeeklyAllowance(input): WeeklyAllowanceResult` (bagian 17.4) | `getBudgetStatus`, `setBudget`, `getHomeToday` |
 | `wallet/domain/category-summary.ts` | `summarizeByCategory(rows: { category: Category; amount: number }[]): CategoryTotal[]` (buang 0, urut terbesar, persen `Math.round`) | `getMonthSummary` |
 | `split-bill/domain/split-equal.ts` | `splitEqually(total: number, participantIdsByJoinOrder: string[]): { userId: string; amount: number }[]` | `createBill` |
 | `split-bill/domain/net-balances.ts` | `computeNetBalances(debts: { from: string; to: string; amount: number }[]): { from: string; to: string; amount: number }[]` (netto hanya per pasangan, satu grup) dan `summarizeForUser(entries, userId): { totalIOwe: number; totalOwedToMe: number; isSettledForUser: boolean }` | `getGroupBalances`, `leaveGroup`, `listMyGroups`, `getHomeToday` |
@@ -122,7 +124,7 @@ Rumus yang disebut produk dihitung **hanya di backend**, sebagai fungsi murni ya
 | `split-bill/domain/rules.ts` (tambahan 1.2) | `checkDueDate(dueDate: string, today: string): 'INVALID_DATE' \| 'BEFORE_TODAY' \| 'TOO_FAR' \| null` (rentang hari ini s.d. +366 hari) | `createBill` |
 | `study/domain/schedule-conflict.ts` | `findConflicts(target, others): ScheduleConflict[]` (irisan `start < other.end && other.start < end`) | semua respons `ClassSchedule` |
 | `study/domain/deadline-label.ts` | `deadlineLabel(deadline: Date, status: TaskStatus, now: Date): 'overdue' \| 'due_soon' \| null` | semua respons `StudyTask` |
-| `common/time/wib.ts` | `todayWib(now)`, `monthWib(now)`, `daysLeftInMonthWib(now)`, `wibDayOfWeek(now)`, `wibDayRangeUtc(date)` | semua modul |
+| `common/time/wib.ts` | `todayWib(now)`, `monthWib(now)`, `daysLeftInMonthWib(now)`, `wibDayOfWeek(now)`, `wibDayRangeUtc(date)`; tambahan 1.9: `addDays(date, n)`, `isoWeekdayOfDate(date)` | semua modul |
 
 ## 4. Keputusan teknis
 
@@ -1432,3 +1434,213 @@ Contoh layar (PRB-05 no. 1–5, PRB-06 no. 1–4) mengikuti produk 18.5 dan menj
 1. Beranda dan Dompet berada di tab yang sama-sama terpasang, jadi cache `home` biasanya sudah ada saat Dompet atau D3 dibuka. Kalau belum (Dompet dibuka langsung), `useServerMonth` memuatnya sekali.
 2. Kedipan kecil di Dompet saat bulan HP berbeda dari bulan server (tampil bulan HP lalu pindah ke bulan server setelah ringkasan datang) diterima, karena hanya terjadi saat jam HP memang salah.
 3. Teks `DEVICE_CLOCK_TOAST` final mengikuti desain Citra.
+
+## 17. Iterasi 2026-12-25: DPT-08 Jatah minggu ini
+
+> Acuan produk: `docs/01-produk.md` bagian 19 (DPT-08a, DPT-08b, DPT-08c). **Kontrak 1.4.1 → 1.5.0, penambahan saja.** Tidak ada endpoint, request, kode error, tabel, kolom, atau migrasi baru. Tidak ada layar, rute, atau modul baru.
+
+**Tujuan:** backend menghitung "jatah minggu ini" dari anggaran bulanan dan transaksi yang sudah ada, lalu mengirimnya lewat satu field baru `BudgetStatus.week`. Mobile menampilkan satu baris di blok anggaran Dompet dan di kartu anggaran Beranda, tanpa menghitung ulang.
+
+**Arsitektur singkat:** rumus ditulis sebagai fungsi murni di `apps/backend/src/wallet/domain/weekly-allowance.ts` (pola sama dengan `daily-allowance.ts`), dipanggil dari `findBudgetStatus` yang sudah dipakai oleh `getBudgetStatus`, `setBudget`, dan `currentBudgetStatus` (Beranda). Karena ketiga jalur itu memakai satu fungsi, `week` otomatis ikut di ketiga respons. Mobile hanya menambah field di entity, menormalkan "tidak ada" jadi `null` di mapper, dan memilih teks lewat fungsi murni di `domain/wallet`.
+
+### 17.1 Perubahan kontrak 1.4.1 → 1.5.0
+
+| Bagian | Perubahan |
+|---|---|
+| `components.schemas.WeeklyAllowance` (baru) | `required`: `weekStart`, `weekEnd` (`format: date`), `daysLeftInWeek` (integer 1–7), `spentBeforeWeek`, `weekAllowance`, `spentThisWeek`, `remainingThisWeek`, `overWeekAmount` (semua `Rupiah`). Rumus lengkap dan satu contoh ada di `description`. |
+| `BudgetStatus.week` (baru) | `oneOf: [WeeklyAllowance, null]`. **Tidak** masuk `required`. |
+| `getBudgetStatus`, `setBudget` | Teks: `week` hanya untuk bulan berjalan; `setBudget` mengembalikan `week` yang sudah memakai nominal baru. |
+| Tag `wallet`, `home`; `info.description` | Menyebut DPT-08; riwayat versi 1.5.0. |
+
+Yang **tidak** berubah: `DailyAllowance`, `today`, `HomeSummary` (field `budget` sudah `BudgetStatus`, jadi `week` ikut dengan sendirinya), semua request, semua kode error.
+
+Kompatibilitas: klien 1.4.x mengabaikan field baru (respons tidak memakai `additionalProperties: false`). Klien 1.5.0 yang bertemu server lama tidak menerima `week` dan wajib menganggapnya `null`. Tes e2e lama yang memeriksa bentuk `BudgetStatus` tetap valid karena `required` tidak berubah.
+
+### 17.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K96 | Versi naik **minor** ke 1.5.0: skema baru + field opsional. `week` tidak masuk `required`, tetapi server 1.5.0 **selalu mengirim key-nya** (objek atau `null`, tidak pernah dihilangkan) | Aturan K45/K72: field baru = minor. Tidak masuk `required` supaya klien dan tes lama tetap valid (produk 19.6). Selalu dikirim supaya tes e2e baru bisa memeriksa `toHaveProperty('week')` dan `null` untuk bulan lampau. |
+| K97 | **Minggu = Senin s.d. Minggu WIB (ISO 8601), dipotong di batas bulan.** Tidak bisa diatur pengguna | Produk 19.5. Senin sebagai awal minggu sesuai kebiasaan kuliah dan kalender Indonesia. Dipotong di batas bulan karena jatah minggu adalah turunan anggaran bulanan; minggu yang melintasi bulan akan memakai dua anggaran yang berbeda. |
+| K98 | Jatah minggu **dibekukan di awal potongan minggu**: rumus memakai `spentBeforeWeek` (pengeluaran `< weekStart`), bukan pengeluaran sampai kemarin | Produk 19.5. Pengeluaran minggu ini cukup mengurangi sisa, tidak mengecilkan jatah. Hasilnya tetap dihitung ulang tiap request (tanpa disimpan), jadi perubahan anggaran atau transaksi lama langsung tercermin, sama seperti DPT-03. |
+| K99 | Respons hanya memuat 8 field usulan produk. `weekDays` dan `daysLeftFromWeekStart` **tidak** dikirim | Mobile tidak memakainya, dan keduanya bisa diturunkan dari `weekStart`, `weekEnd`, dan `month`. Permukaan kontrak lebih kecil; bisa ditambah nanti tanpa memecah apa pun. |
+| K100 | Fungsi murni baru di `wallet/domain/weekly-allowance.ts`: `weekSliceOf(today)` (tanggal saja) dan `calculateWeeklyAllowance(input)` (angka saja). Dua helper tanggal baru di `common/time/wib.ts`: `addDays(date, n)` dan `isoWeekdayOfDate(date)` | Rumus tanggal dan rumus uang terpisah, masing-masing dites tanpa `Clock` atau repository. Helper tanggal di `wib.ts` supaya hitung tanggal tetap satu tempat (K9). Semua tanggal berupa string `YYYY-MM-DD`; aritmetika memakai `Date.UTC` tengah malam, jadi tidak ada geser zona. |
+| K101 | Jumlah pengeluaran memakai `TransactionRepository.sumByCategory` yang sudah ada + `summarizeMonth(...).totalExpense`. **Tidak ada method repository baru.** `spentBeforeWeek` = `0` tanpa query bila `weekStart` = tanggal 1; selain itu rentang `first..previousDate(weekStart)`. `spentThisWeek` = rentang `weekStart..today` | Satu cara menjumlah pengeluaran untuk `today` dan `week` (pemasukan otomatis tidak terhitung, isolasi `userId` sudah ada di repository). Biaya: maksimal dua query agregat tambahan per request, hanya untuk bulan berjalan; masih kecil untuk data lokal satu pengguna. Indeks yang ada dicek Fitri. |
+| K102 | `findBudgetStatus` mengisi `week` di blok `month === monthWib(now)` yang sama dengan `today`. Entity domain `BudgetStatus` mendapat `week: WeeklyAllowanceStatus \| null`. `toBudgetStatusResponse` selalu menulis `week` (objek atau `null`) | Satu syarat "bulan berjalan" untuk `today` dan `week`, jadi keduanya tidak mungkin beda pendapat. Mapper eksplisit per field (pola `today`), bukan spread, supaya field domain internal tidak bocor ke respons. |
+| K103 | Mobile: entity `BudgetStatus.week: WeeklyAllowance \| null` (wajib ada di entity). Mapper `toBudget` di `http-wallet-repository.ts` dan `toHome` di `http-home-repository.ts` berubah dari identitas menjadi menormalkan `week: dto.week ?? null` | Tipe dari `openapi-typescript` akan `week?: ... \| null`. Normalisasi di lapisan `data` membuat `presentation` cukup memeriksa `null`, dan server lama tanpa field tetap aman (produk DPT-08b). |
+| K104 | Pemilihan baris sebagai fungsi murni `weekLine(week)` di `domain/wallet/wallet.ts`: `null` → `null` (sembunyikan); `overWeekAmount > 0` → `{ kind: 'over', amount }`; `weekAllowance = 0` (dan tidak lewat) → `{ kind: 'empty' }`; selain itu → `{ kind: 'remaining', remaining, allowance, daysLeft }`. Ditambah `weekRangeLabel(weekStart, weekEnd)` → `'4–10 Jan'`, `'28–31 Des'`, atau `'31 Mei'` bila sama | Bisa dites tanpa render (produk 19.6). **Urutan cek: lewat dulu, baru Rp0.** Kasus produk 19.5 no. 5 (jatah 0, keluar 30.000) jadi "Lewat jatah minggu ini Rp30.000"; "Jatah minggu ini Rp0" hanya bila jatah 0 dan minggu ini belum ada pengeluaran. Teks final dari Citra. `weekRangeLabel` tidak perlu menangani dua bulan karena potongan selalu di satu bulan (K97). |
+| K105 | Mobile **tidak** menghitung tanggal minggu, jatah, atau sisa hari. Semua dari `week` apa adanya | K11. Satu implementasi, satu set tes. |
+
+### 17.3 Alur data
+
+```mermaid
+flowchart LR
+  subgraph B["apps/backend"]
+    C1["wallet.controller<br/>GET/PUT budgets/{month}"] --> UC["WalletUseCases.findBudgetStatus"]
+    C2["home.controller<br/>GET home/today"] --> HU["HomeUseCases"] -->|"currentBudgetStatus"| UC
+    UC -->|"bulan berjalan"| WS["weekSliceOf(today)"]
+    UC -->|"sumByCategory ×2 (+0/1)"| R["PrismaTransactionRepository<br/>filter userId"]
+    WS --> WA["calculateWeeklyAllowance"]
+    UC --> M["toBudgetStatusResponse<br/>week: objek | null"]
+    WS -.-> T["common/time/wib.ts<br/>addDays, isoWeekdayOfDate"]
+  end
+  R --> DB[("PostgreSQL<br/>tanpa migrasi")]
+  subgraph Mo["apps/mobile"]
+    D["http-wallet-repository / http-home-repository<br/>week ?? null"] --> E["entity BudgetStatus.week"]
+    E --> F["weekLine, weekRangeLabel<br/>(domain/wallet)"]
+    F --> S1["wallet-screen<br/>baris Minggu ini"]
+    F --> S2["home-screen<br/>baris Minggu ini"]
+  end
+  M -->|"JSON"| D
+  CT["contracts/openapi.yaml 1.5.0"] -.-> M
+  CT -.-> D
+```
+
+### 17.4 Fungsi domain backend (TS murni, tanpa import framework)
+
+```ts
+// common/time/wib.ts (tambahan)
+/** `date` (YYYY-MM-DD) digeser `days` hari, hasil YYYY-MM-DD. */
+export function addDays(date: string, days: number): string;
+// '2026-12-31', 1 → '2027-01-01'; '2027-03-01', -1 → '2027-02-28'
+/** Hari ISO sebuah tanggal kalender: 1 = Senin s.d. 7 = Minggu. */
+export function isoWeekdayOfDate(date: string): number;
+// '2027-01-04' → 1; '2026-12-27' → 7
+
+// wallet/domain/weekly-allowance.ts
+export interface WeekSlice {
+  weekStart: string;            // max(Senin, tanggal 1)
+  weekEnd: string;              // min(Minggu, tanggal terakhir)
+  weekDays: number;             // 1–7
+  daysLeftFromWeekStart: number; // tanggal terakhir − weekStart + 1
+  daysLeftInWeek: number;       // weekEnd − today + 1, 1–7
+}
+export function weekSliceOf(today: string): WeekSlice;
+
+export interface WeeklyAllowanceInput {
+  budget: number;
+  spentBeforeWeek: number;
+  spentThisWeek: number;
+  weekDays: number;
+  daysLeftFromWeekStart: number;
+}
+export interface WeeklyAllowanceResult {
+  weekAllowance: number;     // max(0, floor((budget − spentBeforeWeek) × weekDays / daysLeftFromWeekStart))
+  remainingThisWeek: number; // max(0, weekAllowance − spentThisWeek)
+  overWeekAmount: number;    // max(0, spentThisWeek − weekAllowance)
+}
+export function calculateWeeklyAllowance(input: WeeklyAllowanceInput): WeeklyAllowanceResult;
+```
+
+Catatan implementasi:
+- **Kali dulu, baru bagi**, lalu `Math.floor`: `floor(R × weekDays / daysLeftFromWeekStart)`, bukan `floor(R / d) × weekDays`. Contoh 17.7 no. 6 (96.774) membedakan keduanya. `R × 7` maksimal 700.000.000, jauh di bawah `Number.MAX_SAFE_INTEGER`; tidak perlu `BigInt`.
+- `R` boleh negatif (pengeluaran sudah melewati anggaran) → `max(0, …)` memastikan `weekAllowance` 0. Jaga `daysLeftFromWeekStart` minimal 1 (pola `Math.max(1, …)` di `daily-allowance.ts`).
+- `weekSliceOf` memakai `monthDateRange(today.slice(0, 7))` yang sudah ada, `isoWeekdayOfDate`, dan `addDays`. Perbandingan string `YYYY-MM-DD` sudah urut kronologis, jadi `max`/`min` tanggal cukup dengan `<`/`>`.
+- Selisih hari (`weekDays`, `daysLeftInWeek`, `daysLeftFromWeekStart`) cukup dari angka tanggal (`Number(date.slice(8, 10))`) karena semuanya di bulan yang sama.
+
+### 17.5 Rincian per lapisan
+
+| App | Lapisan | Berkas | Perubahan |
+|---|---|---|---|
+| backend | domain | `common/time/wib.ts` | `addDays`, `isoWeekdayOfDate` (17.4). |
+| backend | domain | `wallet/domain/weekly-allowance.ts` (baru) | `weekSliceOf`, `calculateWeeklyAllowance`. |
+| backend | domain | `wallet/domain/wallet.use-cases.ts` | Tipe `WeeklyAllowanceStatus` (8 field kontrak), `BudgetStatus.week`, isi `week` di `findBudgetStatus` (K101, K102). |
+| backend | presentation | `wallet/presentation/wallet.mapper.ts` | `toBudgetStatusResponse` menulis `week`. `home.controller` tidak berubah (sudah memakai mapper ini). |
+| backend | data | (tidak ada) | Repository tidak berubah. |
+| backend | contract | `src/contract/schema.d.ts` | `npm --prefix apps/backend run gen:contract`. |
+| mobile | data | `data/api/schema.d.ts` | `npm --prefix apps/mobile run gen:api`. |
+| mobile | data | `data/wallet/http-wallet-repository.ts`, `data/home/http-home-repository.ts` | Normalisasi `week ?? null` (K103). |
+| mobile | domain | `domain/wallet/wallet.ts` | Tipe `WeeklyAllowance`, `BudgetStatus.week`, `weekLine`, `weekRangeLabel` (K104). |
+| mobile | presentation | `presentation/wallet/wallet-screen.tsx` | Baris "Minggu ini" di bawah jatah harian (DPT-08b). |
+| mobile | presentation | `presentation/home/home-screen.tsx` | Baris ringkas di kartu anggaran (DPT-08c). Ketuk kartu tetap ke Dompet. |
+| database | | `apps/backend/prisma/` | Tidak berubah. |
+
+### 17.6 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Teks final baris Dompet (sisa/lewat/Rp0), baris Beranda, dan format rentang (`4–10 Jan`, `28–31 Des`, `31 Mei` untuk potongan satu hari). Tanpa layar atau komponen baru.
+
+**Langkah B: Fitri (Database)**
+- [ ] Tidak ada perubahan skema. Di laporan: indeks transaksi `(userId, date)` cukup untuk dua jumlah tambahan.
+
+**Langkah C: Eko (Backend)** · `apps/backend/` (kecuali `prisma/`)
+- [ ] `gen:contract`.
+- [ ] Tes dulu: `wib.spec.ts` (helper baru), `weekly-allowance.spec.ts` (17.7 no. 1–8, 11–12, 16–17), `wallet.use-cases.spec.ts` (no. 9, 10, 13–15 dengan `Clock` tetap dan repository tiruan).
+- [ ] Implementasi 17.5 baris backend.
+- [ ] E2e: `GET` dan `PUT /v1/wallet/budgets/{bulan berjalan}` dan `GET /v1/home/today` memuat `week` yang benar; `GET` bulan lampau → `week: null`; transaksi pengguna lain tidak ikut.
+- [ ] Bukti: `npm --prefix apps/backend run test`, `run test:e2e`, `run lint`, `run build` hijau (308 + 198 tes lama tetap hijau).
+
+**Langkah D: Dimas (Mobile)** · `apps/mobile/`
+- [ ] `gen:api`, lalu tes domain `weekLine` dan `weekRangeLabel` (17.8), tes mapper (`week` tidak ada → `null`).
+- [ ] Implementasi 17.5 baris mobile.
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau (313 tes lama tetap hijau).
+
+**Langkah E: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Gilang: kasus tepi produk 19.6, plus potongan satu hari (31 Mei 2027, 1 Agu 2027).
+- [ ] Hendra: dua jumlah tambahan lewat `sumByCategory` yang memfilter `userId` dari token; tidak ada input baru.
+- [ ] Indah: tidak ada skrip atau migrasi baru.
+- [ ] Joko: `git diff apps/backend/prisma/` kosong; `required` `BudgetStatus` tidak berubah.
+
+### 17.7 Contoh uji bersama (backend)
+
+Contoh no. 1–10 = produk 19.5 DPT-08a. No. 11–17 tambahan arsitektur. Semua tanggal WIB.
+
+| # | Fungsi | Masukan | Hasil |
+|---|---|---|---|
+| 1 | `weekSliceOf` + `calculate…` | Jan 2027 Rp1.550.000, hari ini Jum 1 Jan, sebelum minggu 0, minggu ini 20.000 | `weekStart` 2027-01-01, `weekEnd` 2027-01-03, `weekDays` 3, `daysLeftFromWeekStart` 31, `weekAllowance` 150.000, `remainingThisWeek` 130.000, `daysLeftInWeek` 3 |
+| 2 | sama | Rab 6 Jan, pengeluaran 1–3 Jan 200.000, 4–6 Jan 100.000 | 2027-01-04..2027-01-10, `weekAllowance` 337.500, `remainingThisWeek` 237.500, `daysLeftInWeek` 5 |
+| 3 | sama | no. 2, anggaran jadi Rp1.830.000 | `weekAllowance` 407.500, `remainingThisWeek` 307.500 |
+| 4 | sama | Des 2026 Rp1.500.000, Sel 29 Des, 1–27 Des 1.300.000, 28–29 Des 250.000 | 2026-12-28..2026-12-31, `weekAllowance` 200.000, `remainingThisWeek` 0, `overWeekAmount` 50.000, `daysLeftInWeek` 3 |
+| 5 | `calculateWeeklyAllowance` | budget 1.500.000, `spentBeforeWeek` 1.600.000, `spentThisWeek` 30.000, 7 hari, sisa 14 | `weekAllowance` 0, `remainingThisWeek` 0, `overWeekAmount` 30.000 |
+| 6 | sama | budget 1.000.000, 0, 0, `weekDays` 3, `daysLeftFromWeekStart` 31 | `weekAllowance` 96.774 |
+| 7 | `weekSliceOf` + `calculate…` | Feb 2027 Rp1.000.000, Sen 1 Feb, belum ada pengeluaran | 2027-02-01..2027-02-07, `weekAllowance` 250.000 |
+| 8 | `weekSliceOf` | `'2026-12-27'` (Minggu) | `weekStart` 2026-12-21, `weekEnd` 2026-12-27, `daysLeftInWeek` 1 |
+| 9 | use case | bulan lampau yang punya anggaran | `today = null`, `week = null`; bulan tanpa anggaran tetap `404` / `HomeSummary.budget = null` |
+| 10 | use case | transaksi 31 Des 2026 dan transaksi pengguna lain, hari ini 2 Jan 2027 | tidak ikut `spentBeforeWeek` / `spentThisWeek` |
+| 11 | `weekSliceOf` + `calculate…` | Mei 2027 Rp1.000.000, Sen 31 Mei, 1–30 Mei 900.000, hari ini 30.000 | 2027-05-31..2027-05-31, `weekDays` 1, `daysLeftFromWeekStart` 1, `weekAllowance` 100.000, `remainingThisWeek` 70.000, `daysLeftInWeek` 1 |
+| 12 | `weekSliceOf` + `calculate…` | Agu 2027 Rp1.000.000, Min 1 Agu, belum ada pengeluaran | 2027-08-01..2027-08-01, `weekAllowance` 32.258; Sen 2 Agu (tanpa pengeluaran) → 2027-08-02..2027-08-08, `daysLeftFromWeekStart` 30, `weekAllowance` 233.333 |
+| 13 | use case (`Clock`) | `now` = `2027-01-03T16:59:59Z` (Minggu 23.59 WIB) | `weekStart` 2027-01-01 |
+| 14 | use case (`Clock`) | `now` = `2027-01-03T17:00:00Z` (Senin 00.00 WIB) | `weekStart` 2027-01-04, `daysLeftInWeek` 7 |
+| 15 | use case | no. 2, lalu tambah pengeluaran 50.000 bertanggal 6 Jan; lalu tambah pemasukan 500.000 bertanggal 2 Jan | `weekAllowance` tetap 337.500, `remainingThisWeek` 187.500; pemasukan tidak mengubah apa pun |
+| 16 | `addDays` | `'2026-12-31'`, 1 / `'2027-03-01'`, −1 / `'2028-02-28'`, 1 | `'2027-01-01'` / `'2027-02-28'` / `'2028-02-29'` |
+| 17 | `isoWeekdayOfDate` | `'2027-01-04'` / `'2026-12-27'` / `'2027-01-01'` | 1 / 7 / 5 |
+
+### 17.8 Contoh uji bersama (mobile)
+
+| # | Fungsi | Masukan | Hasil |
+|---|---|---|---|
+| 1 | `weekLine` | `null` | `null` (baris disembunyikan) |
+| 2 | `weekLine` | `weekAllowance` 337.500, `remainingThisWeek` 237.500, `overWeekAmount` 0, `daysLeftInWeek` 5 | `{ kind: 'remaining', remaining: 237500, allowance: 337500, daysLeft: 5 }` |
+| 3 | `weekLine` | `weekAllowance` 200.000, `overWeekAmount` 50.000 | `{ kind: 'over', amount: 50000 }` |
+| 4 | `weekLine` | `weekAllowance` 0, `overWeekAmount` 30.000 | `{ kind: 'over', amount: 30000 }` (lewat menang, K104) |
+| 5 | `weekLine` | `weekAllowance` 0, `spentThisWeek` 0, `overWeekAmount` 0 | `{ kind: 'empty' }` |
+| 6 | `weekLine` | `weekAllowance` 150.000, `remainingThisWeek` 0, `overWeekAmount` 0 (pas habis) | `{ kind: 'remaining', remaining: 0, … }` |
+| 7 | `weekRangeLabel` | `'2027-01-04'`, `'2027-01-10'` | `'4–10 Jan'` |
+| 8 | `weekRangeLabel` | `'2026-12-28'`, `'2026-12-31'` | `'28–31 Des'` |
+| 9 | `weekRangeLabel` | `'2027-05-31'`, `'2027-05-31'` | `'31 Mei'` |
+| 10 | mapper | DTO tanpa key `week` | entity `week === null` |
+
+### 17.9 Titik rawan untuk direview
+
+1. **Urutan pembulatan** (17.4): kali dulu, bagi, lalu `floor`. Contoh no. 6 dan no. 12 menangkap urutan yang salah.
+2. **`spentThisWeek` berakhir di hari ini**, bukan `weekEnd`. Hasilnya sama selama transaksi masa depan ditolak, tapi rumus kontrak menyebut hari ini.
+3. **`today` dan `week` memakai syarat bulan berjalan yang sama** (K102). Jangan sampai `week` terisi untuk bulan lampau.
+4. **`required` `BudgetStatus` tidak berubah** dan `week` tidak pernah hilang dari respons server baru (K96).
+5. **Mapper mobile tidak lagi identitas** (K103). Kalau `toHome` lupa dinormalkan, Beranda dengan server lama akan membaca `undefined`; tes mapper no. 10 menjaga ini.
+6. **Tidak ada hitung tanggal minggu di mobile** (K105): `grep` "getDay" di `apps/mobile/src/presentation` tidak boleh bertambah.
+
+### 17.10 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Anggaran mingguan yang diatur sendiri, minggu mulai hari Minggu | Produk 19.5; jatah minggu selalu turunan anggaran bulanan (K97). |
+| `weekDays` dan `daysLeftFromWeekStart` di respons | K99. |
+| Riwayat atau grafik per minggu, pengingat akhir minggu | Produk 19.5 (pengingat masuk KLH-03). |
+| Method repository baru (mis. `sumExpense(userId, from, to)`) | K101; `sumByCategory` sudah cukup. Bisa dirapikan nanti bila query bertambah. |
+| QA-PRB-01 dan paket kerapian 19.7 no. 1 | Produk 19.7. Keputusan soal K93 diambil saat paket itu dikerjakan. |
+
+### 17.11 Asumsi iterasi
+
+1. Indeks transaksi yang ada cukup untuk dua query agregat tambahan; kalau Fitri menemukan sebaliknya, ditulis di laporannya dan ditangani di iterasi berikut.
+2. Teks final baris "Minggu ini" mengikuti desain Citra; `weekLine` hanya memilih jenis baris.
+3. Transaksi bertanggal masa depan tetap ditolak backend (validasi lama), sehingga "s.d. hari ini" dan "s.d. `weekEnd`" memberi angka yang sama.
