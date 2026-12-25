@@ -8,8 +8,10 @@ import {
   budgetUsageRatio,
   groupByDate,
   resolveCurrentMonth,
+  weekLine,
   type BudgetStatus,
   type Category,
+  type WeeklyAllowance,
 } from '@/domain/wallet/wallet';
 import { formatDayShortDate, formatMonthName, formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
@@ -25,6 +27,7 @@ import { NoBudgetSection, useAllowanceFocus } from './budget-reuse-prompt';
 import { useBudget, useCategories, useMonthSummary, useServerMonth, useTransactions } from './hooks';
 import { MonthSwitcher } from './month-switcher';
 import { openBudgetForm } from './open-budget-form';
+import { weekDaysText, weekDetailText, weekTitleText, weekWalletSpeech } from './week-line-text';
 
 /** D1 · Dompet */
 export function WalletScreen() {
@@ -185,6 +188,7 @@ function BudgetBlock({ budget, month, editable }: { budget: BudgetStatus; month:
           </View>
         </View>
       ) : null}
+      {budget.week ? <WeekRow week={budget.week} /> : null}
       <View style={styles.inline}>
         <Txt variant="body" style={styles.flex}>
           Anggaran {formatRupiah(budget.amount)}
@@ -209,8 +213,40 @@ function BudgetBlock({ budget, month, editable }: { budget: BudgetStatus; month:
   );
 }
 
+/** Baris "Minggu ini" (DPT-08b, desain 18.2). Tanpa stabilo, bilah, atau animasi. */
+function WeekRow({ week }: { week: WeeklyAllowance }) {
+  const line = weekLine(week);
+  if (!line) return null;
+  return (
+    <View style={styles.week} accessible accessibilityLabel={weekWalletSpeech(line, week)}>
+      <Txt variant="label" color="inkMuted">
+        {weekTitleText(week)}
+      </Txt>
+      {line.kind === 'remaining' ? (
+        <Txt variant="body" color="inkMuted">
+          {'sisa '}
+          <Txt variant="bodyStrong" tabular>
+            {formatRupiah(line.remaining)}
+          </Txt>
+          {` dari ${formatRupiah(line.allowance)} · ${weekDaysText(line.daysLeft)}`}
+        </Txt>
+      ) : line.kind === 'over' ? (
+        <Txt variant="bodyStrong" color="statusUnpaid" tabular>
+          {weekDetailText(line)}
+        </Txt>
+      ) : (
+        <Txt variant="body" color="inkMuted">
+          {weekDetailText(line)}
+        </Txt>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // Jarak lg di atas dan bawah; gap blok sudah sm, jadi tambah selisihnya.
+  week: { marginVertical: spacing.lg - spacing.sm },
   title: { marginTop: spacing.md },
   budget: { gap: spacing.sm, marginTop: spacing.md },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

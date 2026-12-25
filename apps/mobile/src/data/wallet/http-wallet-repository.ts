@@ -12,7 +12,8 @@ import type {
 import type { ApiClient, Schemas } from '../api/client';
 
 const toTransaction = (dto: Schemas['Transaction']): Transaction => dto;
-const toBudget = (dto: Schemas['BudgetStatus']): BudgetStatus => dto;
+/** Server lama tidak mengirim `week`; dinormalkan jadi `null` (K103). */
+export const toBudget = (dto: Schemas['BudgetStatus']): BudgetStatus => ({ ...dto, week: dto.week ?? null });
 const toSummary = (dto: Schemas['MonthSummary']): MonthSummary => dto;
 const toCategory = (dto: Schemas['CategoryInfo']): CategoryInfo => dto;
 

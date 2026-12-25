@@ -166,6 +166,17 @@ describe('wallet (e2e)', () => {
           remainingToday: 30_000,
           overTodayAmount: 0,
         },
+        // Sabtu 21 Nov 2026: minggu 16–22 Nov, floor(500.000 × 7 / 15) = 233.333.
+        week: {
+          weekStart: '2026-11-16',
+          weekEnd: '2026-11-22',
+          daysLeftInWeek: 2,
+          spentBeforeWeek: 1_000_000,
+          weekAllowance: 233_333,
+          spentThisWeek: 20_000,
+          remainingThisWeek: 213_333,
+          overWeekAmount: 0,
+        },
       });
       const get = await t.http.get('/v1/wallet/budgets/2026-11').set(s.auth).expect(200);
       expect(get.body).toEqual(put.body);

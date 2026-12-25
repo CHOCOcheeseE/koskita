@@ -35,6 +35,7 @@ function budget(month: string, amount: number, totalExpense: number): BudgetStat
     remainingBudget: Math.max(0, amount - totalExpense),
     overBudgetAmount: Math.max(0, totalExpense - amount),
     today: null,
+    week: null,
   };
 }
 

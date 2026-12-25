@@ -57,6 +57,17 @@ export function previousDate(date: string): string {
   return new Date(dateToUtcMidnight(date).getTime() - DAY_MS).toISOString().slice(0, 10);
 }
 
+/** `date` (YYYY-MM-DD) digeser `days` hari, hasil YYYY-MM-DD. */
+export function addDays(date: string, days: number): string {
+  return new Date(dateToUtcMidnight(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Hari ISO sebuah tanggal kalender: 1 = Senin sampai 7 = Minggu. */
+export function isoWeekdayOfDate(date: string): number {
+  const d = dateToUtcMidnight(date).getUTCDay();
+  return d === 0 ? 7 : d;
+}
+
 /** YYYY-MM-DD ke Date tengah malam UTC (untuk kolom `date` di PostgreSQL). */
 export function dateToUtcMidnight(date: string): Date {
   return new Date(`${date}T00:00:00.000Z`);

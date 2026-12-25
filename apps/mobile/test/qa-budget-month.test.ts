@@ -31,7 +31,7 @@ import { queryKeys } from '../src/presentation/shared/query-keys';
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function status(month: string, amount: number): BudgetStatus {
-  return { month, amount, totalExpense: 0, remainingBudget: amount, overBudgetAmount: 0, today: null };
+  return { month, amount, totalExpense: 0, remainingBudget: amount, overBudgetAmount: 0, today: null, week: null };
 }
 
 function repoWith(overrides: Partial<WalletRepository>): WalletRepository {

@@ -58,6 +58,7 @@ describe('QA anggaran saat bulan berganti (e2e, DPT-07)', () => {
       remainingBudget: 0,
       overBudgetAmount: 200_000,
       today: null,
+      week: null,
     });
   });
 

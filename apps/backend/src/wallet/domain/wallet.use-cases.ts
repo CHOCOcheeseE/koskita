@@ -6,6 +6,7 @@ import { CATEGORIES, Category, categoryInfo, CategoryInfo, TransactionType } fro
 import { MonthTotals, summarizeMonth } from './category-summary';
 import { budgetRemaining, calculateDailyAllowance } from './daily-allowance';
 import { BudgetRepository, Transaction, TransactionCursor, TransactionRepository } from './ports';
+import { calculateWeeklyAllowance, weekSliceOf } from './weekly-allowance';
 
 export interface TransactionInput {
   type: TransactionType;
@@ -27,6 +28,17 @@ export interface DailyAllowanceStatus {
   overTodayAmount: number;
 }
 
+export interface WeeklyAllowanceStatus {
+  weekStart: string;
+  weekEnd: string;
+  daysLeftInWeek: number;
+  spentBeforeWeek: number;
+  weekAllowance: number;
+  spentThisWeek: number;
+  remainingThisWeek: number;
+  overWeekAmount: number;
+}
+
 export interface BudgetStatus {
   month: string;
   amount: number;
@@ -34,6 +46,7 @@ export interface BudgetStatus {
   remainingBudget: number;
   overBudgetAmount: number;
   today: DailyAllowanceStatus | null;
+  week: WeeklyAllowanceStatus | null;
 }
 
 export interface MonthSummary extends MonthTotals {
@@ -124,12 +137,12 @@ export class WalletUseCases {
     const totalExpense = summarizeMonth(await this.transactions.sumByCategory(userId, first, last)).totalExpense;
     const now = this.clock.now();
     let today: DailyAllowanceStatus | null = null;
+    let week: WeeklyAllowanceStatus | null = null;
 
     if (month === monthWib(now)) {
       const date = todayWib(now);
-      const spentBeforeToday =
-        date === first ? 0 : summarizeMonth(await this.transactions.sumByCategory(userId, first, previousDate(date))).totalExpense;
-      const spentToday = summarizeMonth(await this.transactions.sumByCategory(userId, date, date)).totalExpense;
+      const spentBeforeToday = date === first ? 0 : await this.spentBetween(userId, first, previousDate(date));
+      const spentToday = await this.spentBetween(userId, date, date);
       const daysLeftIncludingToday = daysLeftInMonthWib(now);
       today = {
         date,
@@ -138,9 +151,32 @@ export class WalletUseCases {
         spentToday,
         ...calculateDailyAllowance({ budget: budget.amount, spentBeforeToday, spentToday, daysLeftIncludingToday }),
       };
+
+      const slice = weekSliceOf(date);
+      const spentBeforeWeek = slice.weekStart === first ? 0 : await this.spentBetween(userId, first, previousDate(slice.weekStart));
+      const spentThisWeek = await this.spentBetween(userId, slice.weekStart, date);
+      week = {
+        weekStart: slice.weekStart,
+        weekEnd: slice.weekEnd,
+        daysLeftInWeek: slice.daysLeftInWeek,
+        spentBeforeWeek,
+        spentThisWeek,
+        ...calculateWeeklyAllowance({
+          budget: budget.amount,
+          spentBeforeWeek,
+          spentThisWeek,
+          weekDays: slice.weekDays,
+          daysLeftFromWeekStart: slice.daysLeftFromWeekStart,
+        }),
+      };
     }
 
-    return { month, amount: budget.amount, totalExpense, ...budgetRemaining(budget.amount, totalExpense), today };
+    return { month, amount: budget.amount, totalExpense, ...budgetRemaining(budget.amount, totalExpense), today, week };
+  }
+
+  /** Total pengeluaran (tanpa pemasukan) milik `userId` dalam rentang tanggal inklusif. */
+  private async spentBetween(userId: string, from: string, to: string): Promise<number> {
+    return summarizeMonth(await this.transactions.sumByCategory(userId, from, to)).totalExpense;
   }
 
   private validateTransaction(input: TransactionInput): { category: Category; amount: number; date: string; note: string | null } {

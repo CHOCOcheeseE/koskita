@@ -55,6 +55,18 @@ export type DailyAllowance = {
   overTodayAmount: number;
 };
 
+/** Jatah minggu ini (DPT-08). Semua angka dan tanggal dihitung server (K105). */
+export type WeeklyAllowance = {
+  weekStart: string;
+  weekEnd: string;
+  daysLeftInWeek: number;
+  spentBeforeWeek: number;
+  weekAllowance: number;
+  spentThisWeek: number;
+  remainingThisWeek: number;
+  overWeekAmount: number;
+};
+
 export type BudgetStatus = {
   month: string;
   amount: number;
@@ -62,6 +74,8 @@ export type BudgetStatus = {
   remainingBudget: number;
   overBudgetAmount: number;
   today: DailyAllowance | null;
+  /** `null` untuk bulan lampau atau server lama tanpa field ini (K103). */
+  week: WeeklyAllowance | null;
 };
 
 export interface WalletRepository {
@@ -203,6 +217,40 @@ export function monthNotEditableReason(
   refreshedServerMonth: string | null,
 ): 'month-changed' | 'device-clock' {
   return refreshedServerMonth !== null && refreshedServerMonth > attemptedMonth ? 'month-changed' : 'device-clock';
+}
+
+/** Jenis baris "Minggu ini" (K104). Urutan cek: lewat dulu, baru Rp0. */
+export type WeekLine =
+  | { kind: 'remaining'; remaining: number; allowance: number; daysLeft: number }
+  | { kind: 'over'; amount: number }
+  | { kind: 'empty' };
+
+export function weekLine(week: WeeklyAllowance | null | undefined): WeekLine | null {
+  if (!week) return null;
+  if (week.overWeekAmount > 0) return { kind: 'over', amount: week.overWeekAmount };
+  if (week.weekAllowance === 0) return { kind: 'empty' };
+  return {
+    kind: 'remaining',
+    remaining: week.remainingThisWeek,
+    allowance: week.weekAllowance,
+    daysLeft: week.daysLeftInWeek,
+  };
+}
+
+const WEEK_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+const dayAndMonth = (date: string) => ({ day: Number(date.slice(8, 10)), month: Number(date.slice(5, 7)) });
+
+/**
+ * Rentang potongan minggu: `'4–10 Jan'`, `'28–31 Des'`, atau `'31 Mei'` bila satu hari.
+ * Potongan selalu di satu bulan (K97), jadi bulan cukup ditulis sekali.
+ */
+export function weekRangeLabel(weekStart: string, weekEnd: string): string {
+  const start = dayAndMonth(weekStart);
+  const end = dayAndMonth(weekEnd);
+  const month = WEEK_MONTH_SHORT[end.month - 1];
+  if (weekStart === weekEnd) return `${end.day} ${month}`;
+  return `${start.day}–${end.day} ${month}`;
 }
 
 /** Porsi bilah anggaran 0..1 untuk tampilan (bukan rumus jatah harian). */

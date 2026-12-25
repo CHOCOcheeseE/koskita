@@ -216,8 +216,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Anggaran bulan, sisa, dan jatah harian (DPT-03, DPT-07)
-         * @description Jatah harian (`today`) hanya diisi untuk bulan berjalan; bulan lain bernilai `null`.
+         * Anggaran bulan, sisa, jatah harian, dan jatah minggu ini (DPT-03, DPT-07, DPT-08)
+         * @description Jatah harian (`today`) dan jatah minggu ini (`week`) hanya diisi untuk bulan berjalan; bulan lain bernilai `null`.
          *     Bulan yang sudah lewat boleh dibaca. Mobile memakainya untuk membaca anggaran bulan lalu
          *     (DPT-07: isian awal form, kilas bulan lalu, dan tombol "Pakai Rp… lagi"). Angka kilas
          *     (`amount`, `totalExpense`, `remainingBudget`, `overBudgetAmount`) dipakai apa adanya, tidak dihitung ulang klien.
@@ -229,7 +229,9 @@ export interface paths {
          *     yang dihitung ulang saat tombol diketuk. Server membandingkannya dengan bulan berjalan WIB.
          *     Kalau bulan sudah berganti sejak layar dimuat, server membalas `422 MONTH_NOT_EDITABLE` dan tidak
          *     menyimpan apa pun; klien memuat ulang data bulan yang baru. Nominal untuk tombol "Pakai Rp… lagi"
-         *     (DPT-07) dikirim lewat endpoint ini juga, sama dengan form anggaran.
+         *     (DPT-07) dikirim lewat endpoint ini juga, sama dengan form anggaran. Respons `200` memuat `today`
+         *     dan `week` yang sudah dihitung dengan nominal baru (DPT-08: mengubah anggaran di tengah minggu
+         *     langsung mengubah `week.weekAllowance`).
          */
         put: operations["setBudget"];
         post?: never;
@@ -777,6 +779,53 @@ export interface components {
             overBudgetAmount: components["schemas"]["Rupiah"];
             /** @description Hanya untuk bulan berjalan; selain itu `null`. */
             today: components["schemas"]["DailyAllowance"] | null;
+            /**
+             * @description DPT-08 "Jatah minggu ini". Hanya untuk bulan berjalan; selain itu `null`.
+             *     Sengaja **tidak** ada di `required` (ditambah di 1.5.0): server 1.5.0 selalu mengirimnya,
+             *     tetapi klien wajib menganggap field yang tidak ada sama dengan `null` (sembunyikan baris "Minggu ini").
+             */
+            week?: components["schemas"]["WeeklyAllowance"] | null;
+        };
+        /**
+         * @description DPT-08. Dihitung backend dengan zona Asia/Jakarta. Minggu kalender = Senin s.d. Minggu (WIB).
+         *     Potongan minggu = bagian minggu kalender yang jatuh di bulan berjalan:
+         *       weekStart = max(Senin minggu ini, tanggal 1 bulan ini)
+         *       weekEnd = min(Minggu minggu ini, tanggal terakhir bulan ini)
+         *       weekDays = weekEnd - weekStart + 1 (1 s.d. 7)
+         *       daysLeftFromWeekStart = tanggal terakhir bulan - weekStart + 1
+         *       spentBeforeWeek = total pengeluaran bulan ini bertanggal < weekStart
+         *       weekAllowance = max(0, floor((amount - spentBeforeWeek) * weekDays / daysLeftFromWeekStart))
+         *       spentThisWeek = total pengeluaran bertanggal weekStart s.d. hari ini (termasuk hari ini)
+         *       remainingThisWeek = max(0, weekAllowance - spentThisWeek)
+         *       overWeekAmount = max(0, spentThisWeek - weekAllowance)
+         *       daysLeftInWeek = weekEnd - hari ini + 1 (1 s.d. 7)
+         *     Jatah minggu dibekukan di awal potongan minggu: pengeluaran bertanggal minggu ini tidak mengecilkan
+         *     `weekAllowance`, hanya `remainingThisWeek`. Yang mengubah `weekAllowance` hanya perubahan anggaran atau
+         *     transaksi bertanggal sebelum `weekStart`. Pemasukan tidak dihitung. `weekStart` dan `weekEnd` selalu
+         *     di bulan yang sama (`BudgetStatus.month`).
+         *     Contoh: anggaran Januari 2027 1.550.000, Rabu 6 Jan, pengeluaran 1–3 Jan 200.000 dan 4–6 Jan 100.000
+         *     maka weekStart 2027-01-04, weekEnd 2027-01-10, weekAllowance floor(1.350.000 × 7 / 28) = 337.500,
+         *     remainingThisWeek 237.500, daysLeftInWeek 5.
+         */
+        WeeklyAllowance: {
+            /**
+             * Format: date
+             * @description Hari pertama potongan minggu (Senin, atau tanggal 1 bila minggu melintasi awal bulan).
+             */
+            weekStart: string;
+            /**
+             * Format: date
+             * @description Hari terakhir potongan minggu (Minggu, atau tanggal terakhir bulan). Boleh sama dengan `weekStart`.
+             */
+            weekEnd: string;
+            /** @description Sisa hari potongan minggu termasuk hari ini. Hari terakhir potongan = 1. */
+            daysLeftInWeek: number;
+            spentBeforeWeek: components["schemas"]["Rupiah"];
+            weekAllowance: components["schemas"]["Rupiah"];
+            spentThisWeek: components["schemas"]["Rupiah"];
+            remainingThisWeek: components["schemas"]["Rupiah"];
+            /** @description > 0 berarti tampilkan "Lewat jatah minggu ini Rp…" (bukan angka negatif). */
+            overWeekAmount: components["schemas"]["Rupiah"];
         };
         /**
          * @description Dihitung backend dengan zona Asia/Jakarta:

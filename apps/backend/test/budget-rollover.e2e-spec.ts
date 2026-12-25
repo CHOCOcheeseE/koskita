@@ -41,8 +41,8 @@ describe('anggaran saat bulan berganti (e2e, DPT-07)', () => {
 
   it('GET bulan lalu → 200 dengan today null, angka kilas sama seperti akhir Desember', async () => {
     const res = await t.http.get('/v1/wallet/budgets/2026-12').set(me.auth).expect(200);
-    const { today: _today, ...rest } = decemberAtYearEnd;
-    expect(res.body).toEqual({ ...rest, today: null });
+    const { today: _today, week: _week, ...rest } = decemberAtYearEnd;
+    expect(res.body).toEqual({ ...rest, today: null, week: null });
   });
 
   it('GET bulan berjalan sebelum diatur → 404 BUDGET_NOT_FOUND, Beranda budget null', async () => {

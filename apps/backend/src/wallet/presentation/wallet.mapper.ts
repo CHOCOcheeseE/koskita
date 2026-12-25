@@ -50,5 +50,17 @@ export function toBudgetStatusResponse(b: BudgetStatus): Schemas['BudgetStatus']
           overTodayAmount: b.today.overTodayAmount,
         }
       : null,
+    week: b.week
+      ? {
+          weekStart: b.week.weekStart,
+          weekEnd: b.week.weekEnd,
+          daysLeftInWeek: b.week.daysLeftInWeek,
+          spentBeforeWeek: b.week.spentBeforeWeek,
+          weekAllowance: b.week.weekAllowance,
+          spentThisWeek: b.week.spentThisWeek,
+          remainingThisWeek: b.week.remainingThisWeek,
+          overWeekAmount: b.week.overWeekAmount,
+        }
+      : null,
   };
 }

@@ -6,9 +6,9 @@ import { clock } from '@/data/container';
 import { initialsOf } from '@/domain/auth/auth';
 import { allowanceState, splitState, type AllowanceState, type HomeSummary } from '@/domain/home/home';
 import { homeUpcomingTasks } from '@/domain/study/study';
-import type { BudgetStatus } from '@/domain/wallet/wallet';
+import { weekLine, type BudgetStatus } from '@/domain/wallet/wallet';
 import { formatLongDate, formatRupiah } from '@/shared/format';
-import { motion, spacing } from '@/shared/theme/tokens';
+import { fonts, motion, spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
 import { Button, Fab } from '@/shared/ui/button';
 import { DueShareRow } from '@/shared/ui/due';
@@ -23,6 +23,7 @@ import { studyOpenParams, type Segment } from '../study/open-request';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from '../study/task-badge';
 import { NoBudgetSection, useAllowanceFocus } from '../wallet/budget-reuse-prompt';
 import { openBudgetForm } from '../wallet/open-budget-form';
+import { weekHomeSpeech, weekHomeText } from '../wallet/week-line-text';
 import { useHomeToday } from './hooks';
 
 /** Baris yang hilang (sudah transfer) memudar 220 ms; diam jika kurangi gerakan aktif. */
@@ -135,7 +136,35 @@ function AllowanceBlock({ budget, state }: { budget: BudgetStatus; state: Allowa
         dari jatah {formatRupiah(today.dailyAllowance)} · sisa anggaran {formatRupiah(budget.remainingBudget)},{' '}
         {today.daysLeftIncludingToday} hari
       </Txt>
+      <WeekHomeRow week={budget.week} />
     </View>
+  );
+}
+
+/** DPT-08c: satu baris ringkas "Minggu ini"; `week = null` → tidak dirender (desain 18.3). */
+function WeekHomeRow({ week }: { week: BudgetStatus['week'] }) {
+  const line = weekLine(week);
+  if (!line) return null;
+  if (line.kind === 'remaining') {
+    return (
+      <Txt variant="label" color="inkMuted" accessibilityLabel={weekHomeSpeech(line)}>
+        {'Minggu ini sisa '}
+        <Txt variant="label" style={styles.strong} tabular>
+          {formatRupiah(line.remaining)}
+        </Txt>
+      </Txt>
+    );
+  }
+  return (
+    <Txt
+      variant="label"
+      color={line.kind === 'over' ? 'statusUnpaid' : 'inkMuted'}
+      style={line.kind === 'over' ? styles.strong : null}
+      tabular={line.kind === 'over'}
+      accessibilityLabel={weekHomeSpeech(line)}
+    >
+      {weekHomeText(line)}
+    </Txt>
   );
 }
 
@@ -264,6 +293,8 @@ function TasksSection({ data }: { data: HomeSummary }) {
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.md, marginBottom: spacing.xl },
   block: { gap: spacing.xs },
+  // Atkinson 700 di ukuran label 14 (desain 18.3).
+  strong: { fontFamily: fonts.bodyBold },
   pair: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 36 },
   inline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
   alignEnd: { alignSelf: 'flex-end' },

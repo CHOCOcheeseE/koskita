@@ -1,5 +1,7 @@
 import {
+  addDays,
   daysLeftInMonthWib,
+  isoWeekdayOfDate,
   isCalendarDate,
   isIsoDateTime,
   monthDateRange,
@@ -51,6 +53,19 @@ describe('wib', () => {
     expect(isIsoDateTime('9999-12-31T23:59:00-01:00')).toBe(false);
     expect(isIsoDateTime('1000-01-01T00:30:00+01:00')).toBe(true);
     expect(isIsoDateTime('-010000-01-01T00:00:00.000Z')).toBe(false);
+  });
+
+  it('addDays: lintas tahun, mundur ke Februari, tahun kabisat (17.7 no. 16)', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2027-03-01', -1)).toBe('2027-02-28');
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
+    expect(addDays('2027-01-04', 0)).toBe('2027-01-04');
+  });
+
+  it('isoWeekdayOfDate: Senin 1, Minggu 7 (17.7 no. 17)', () => {
+    expect(isoWeekdayOfDate('2027-01-04')).toBe(1);
+    expect(isoWeekdayOfDate('2026-12-27')).toBe(7);
+    expect(isoWeekdayOfDate('2027-01-01')).toBe(5);
   });
 
   it('validasi tanggal kalender', () => {
