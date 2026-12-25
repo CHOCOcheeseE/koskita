@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 8 · 24 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; perubahan Versi 8 ada di bagian 18, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 9 · 25 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; perubahan Versi 9 ada di bagian 19, Iterasi)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -96,6 +96,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | KLH-04 | Tandai ujian di daftar tugas (lihat bagian 16) | KLH/BRD | Iterasi 2026-12-17 |
 | DPT-07 | Lanjut anggaran bulan lalu (lihat bagian 17) | DPT/BRD | Iterasi 2026-12-22 |
 | PRB-05 s.d. PRB-07 | Paket perbaikan "Bulan anggaran ikut server" (lihat bagian 18) | DPT/BRD | Iterasi 2026-12-24 |
+| DPT-08 | Jatah minggu ini (lihat bagian 19) | DPT/BRD | Iterasi 2026-12-25 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -1221,3 +1222,145 @@ Istilah: **bulan server** = bulan dari `HomeSummary.date` (`GET /v1/home/today`,
 - `createSingleFlight` tidak terkunci setelah lemparan sinkron.
 - Semua contoh uji PRB-05, PRB-06, dan PRB-07 lolos tes mobile. Catatan QA DPT-07 dan iterasi ini ada di `docs/qa/`.
 - **Kontrak, skema database, dan kode backend tidak berubah.** Tes lama tetap hijau: backend unit 308 dan e2e 198 tes, serta mobile typecheck, lint, dan 266 tes (angka dari review akhir ulang 22 Des).
+
+---
+
+## 19. Iterasi 2026-12-25: Jatah minggu ini (DPT-08)
+
+> Ditulis Rina, Jumat 25 Desember 2026. Iterasi kecil kedelapan, setelah paket PRB-05 s.d. PRB-07 lolos QA, audit keamanan, review akhir Joko, dan build lokal (24 Desember).
+
+### 19.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| `docs/qa/2026-12-24-review.md` | LOLOS. Tidak ada bug kritis/tinggi. Sisa: **QA-PRB-01** (rendah: GET helper 422 yang gagal membuat Beranda jadi ErrorPanel dan toast salah pilih; butuh jaringan putus tepat di antara dua GET lokal), **QA-PRB-02** (nit: `serverMonthOf` menerima `2027-01-99`; server selalu mengirim tanggal sah), info I-1 (deep link bulan jauh) dan I-2 (D2 Ringkasan masih jam HP). |
+| `docs/security/audit-20261224.md` | LOLOS. H1 info (deep link bulan jauh, server tetap menolak 422), N1 info, D1/D2 rendah (tooling), S3–S7/S9/R2–R4 lama. Tidak ada yang wajib untuk iterasi berikutnya. |
+| Review akhir Joko 24 Des, catatan non-blok | (1) QA-PRB-01, perlu persetujuan Bagus karena menyentuh K93. (2) QA-PRB-02. (3) `home-screen.tsx` memakai `data.date.slice(0, 7)`, sebaiknya lewat `serverMonthOf`. (4) H1/I-1. (5) I-2. (6) Toast 6 detik belum ada. (7) D1/D2. |
+| Backlog 18.7 | Urutan 1: **jatah mingguan di Dompet** (T36), calon iterasi Dompet berikutnya. |
+| Kontrak 1.4.1 (dicek langsung) | `BudgetStatus` punya `today` (`DailyAllowance`, nullable, hanya bulan berjalan). Pola yang sama bisa dipakai untuk minggu tanpa memecah klien lama. |
+
+Kesimpulan: **tidak ada bug yang dirasakan pengguna dalam pemakaian normal.** Semua sisa temuan rendah/nit/info dan butuh kondisi langka (jaringan putus di jeda milidetik, tanggal server rusak, deep link buatan). Dua iterasi terakhir (PRB-01..04 dan PRB-05..07) sudah berupa paket perbaikan, jadi giliran nilai baru untuk pengguna, selama tetap kecil dan nyambung dengan modul yang ada.
+
+### 19.2 Riset tren singkat (25 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T40 | Tips anak kos yang paling sering muncul: setelah bayar kebutuhan tetap, **pecah sisa anggaran per minggu** (contoh Rp1,2 juta → Rp300 ribu/minggu), lalu **evaluasi tiap akhir minggu**. Sebagian menyarankan tarik tunai seminggu sekali. | [Popbela](https://www.popbela.com/career/inspiration/cara-mengatur-keuangan-bulanan-anak-kos-n3v01-00-3hqh1-x76y8b), [Viva](https://www.viva.co.id/arsip/807176-cara-hemat-atur-keuangan-untuk-anak-kos), [Momsmoney](https://momsmoney.kontan.co.id/news/tips-menghemat-pengeluaran-anak-kos-biar-uang-aman-sampai-akhir-bulan-1), [IDX Channel](https://www.idxchannel.com/milenomic/5-tips-mengatur-keuangan-anak-kos-agar-tidak-kehabisan-uang-di-akhir-bulan) |
+| T41 | "Uang saku cepat habis sebelum akhir bulan" masih disebut tantangan utama mahasiswa (Desember 2026), dengan penyebab pembelian kecil berulang dan impulsif. | [RCTI+/iNews, Des 2026](https://www.rctiplus.com/news/detail/inews/5531219/uang-saku-cepat-habis--ovo-ajak-mahasiswa-belajar-atur-keuangan-sejak-kuliah), [Bisnis.com, Des 2026](https://finansial.bisnis.com/read/20261203/55/2026622/belum-punya-gaji-mahasiswa-tetap-perlu-mengatur-keuangan-sejak-dini) |
+| T42 | Liputan mahasiswa Jogja dengan uang bulanan sekitar Rp1 juta: ada yang sampai melewatkan makan demi bertahan sampai akhir bulan. Makan adalah pos terbesar (26%, survei UPN "Veteran" Jogja + BI, 2024). | [Mojok, Feb 2026](https://mojok.co/liputan/harian/mahasiswa-jogja-mau-menabung-tapi-harus-irit/), [Katadata](https://katadata.co.id/indepth/opini/6b18bba55984f/siapa-yang-sanggup-kuliah-dengan-perut-kosong) |
+
+Catatan kejujuran data: T40 berupa artikel tips gaya hidup (contoh nominal berbeda-beda), T41 liputan berita, T42 liputan + satu survei regional 2024. Tidak ketemu survei 2026 yang mengukur kapan uang mahasiswa habis. Cukup untuk arah iterasi, bukan untuk klaim angka.
+
+### 19.3 Pilihan yang dipertimbangkan
+
+| Opsi | Nilai buat pengguna | Ukuran kerja | Risiko kontrak | Keputusan |
+|---|---|---|---|---|
+| A. **DPT-08 Jatah minggu ini** | Langsung menjawab T40: Nadia melihat "sisa minggu ini" di Beranda/Dompet. Jatah harian sering terasa terlalu ketat (sehari jajan lebih langsung "terlampaui"); jatah minggu memberi ruang tanpa kehilangan kendali | **Kecil**: satu objek hitungan backend, tampil di dua blok yang sudah ada | **Penambahan saja**: satu field opsional nullable di `BudgetStatus` | **Dipilih** |
+| B. Paket kerapian sisa (QA-PRB-01, QA-PRB-02, `slice`, H1) | Hampir tidak terasa; kondisi langka | Kecil, mobile, tapi QA-PRB-01 butuh keputusan Bagus soal K93 | Nol | Backlog urutan 2 (19.7) |
+| C. DPT-06 Target tabungan | Sedang | Sedang–besar: tabel, endpoint, layar baru | Endpoint baru | Belum |
+| D. KLH-03 Pengingat lokal | Sedang–besar | Sedang, butuh uji di HP sungguhan | Nol | Belum, tetap menunggu uji HP |
+| E. Paket pengerasan S3–S7, D1 | Tidak terasa untuk pemakaian lokal | Sedang, backend | Kecil | Backlog |
+
+### 19.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu fitur: DPT-08 Jatah minggu ini.**
+
+1. **Cara anak kos mengatur uang memang per minggu** (T40), sedangkan KosKita baru punya per bulan dan per hari. Minggu adalah satuan yang dipakai di tips, saat tarik tunai, dan saat evaluasi.
+2. **Menambal kelemahan jatah harian.** Jatah harian bagus untuk "hari ini boleh jajan berapa", tapi satu hari bayar galon atau fotokopi langsung bikin label "terlampaui" muncul, padahal minggunya masih aman. Jatah minggu menjawab "minggu ini masih aman nggak".
+3. **Nyambung dengan modul yang ada.** Masuk ke Dompet (DPT-03) dan Beranda (BRD-01), tanpa layar, tabel, atau modul baru. Sesuai prinsip "Fokus, bukan palugada".
+4. **Kecil dan aman untuk kontrak.** Hitungan memakai data yang sudah ada (anggaran + transaksi pengeluaran). Kontrak cuma bertambah satu field opsional; klien lama tetap jalan. Tidak ada input teks baru dari pengguna, jadi permukaan keamanan tidak bertambah.
+5. **Tepat waktu.** 1 Januari 2027 (7 hari lagi) adalah awal bulan anggaran baru sekaligus bulan heregistrasi (T37). Minggu pertama Januari 2027 hanya 3 hari (Jumat 1 s.d. Minggu 3), jadi aturan "minggu dipotong batas bulan" langsung teruji di dunia nyata.
+6. **Kenapa bukan paket kerapian dulu:** semua sisa temuan rendah/nit/info, sudah dinyatakan tidak memblokir oleh Gilang, Hendra, dan Joko, dan dua iterasi terakhir sudah berupa perbaikan. Paket itu naik ke backlog urutan 2 dengan isi yang jelas.
+
+### 19.5 Daftar fitur iterasi
+
+| ID | Fitur | Modul | Pemilik utama |
+|---|---|---|---|
+| DPT-08a | Hitungan jatah minggu ini di backend (`BudgetStatus.week`) | DPT | kontrak, backend |
+| DPT-08b | Baris "Minggu ini" di blok anggaran Dompet | DPT | desain, mobile |
+| DPT-08c | Baris "Minggu ini" di kartu anggaran Beranda | BRD | desain, mobile |
+
+Di luar lingkup iterasi ini: anggaran mingguan yang diatur terpisah (jatah minggu selalu turunan anggaran bulanan), pilihan minggu mulai hari Minggu, riwayat/grafik per minggu, pengingat akhir minggu, mengubah rumus jatah harian DPT-03, dan semua item paket kerapian di 19.7.
+
+Istilah: **minggu kalender** = Senin s.d. Minggu, WIB. **Potongan minggu** = bagian minggu kalender yang jatuh di bulan anggaran (minggu yang melintasi pergantian bulan dipotong di tanggal 1 dan di akhir bulan).
+
+#### DPT-08a · Hitungan jatah minggu ini (backend)
+
+**Sebagai** anak kos yang membagi uang per minggu, **saya ingin** tahu jatah minggu ini dan sisanya **agar** bisa mengerem lebih awal sebelum uang habis di akhir bulan.
+
+- Dihitung backend (WIB) hanya untuk **bulan berjalan** yang punya anggaran; selain itu `week = null` (sama seperti `today`).
+- **Rumus** (semua bilangan bulat rupiah):
+  - `weekStart = max(Senin minggu ini, tanggal 1 bulan ini)`
+  - `weekEnd = min(Minggu minggu ini, tanggal terakhir bulan ini)`
+  - `weekDays = weekEnd − weekStart + 1` (1–7)
+  - `daysLeftFromWeekStart = tanggal terakhir bulan − weekStart + 1`
+  - `spentBeforeWeek` = total pengeluaran bulan ini bertanggal `< weekStart`
+  - `weekAllowance = max(0, floor((amount − spentBeforeWeek) × weekDays / daysLeftFromWeekStart))`
+  - `spentThisWeek` = total pengeluaran bertanggal `weekStart` s.d. hari ini (termasuk hari ini)
+  - `remainingThisWeek = max(0, weekAllowance − spentThisWeek)`
+  - `overWeekAmount = max(0, spentThisWeek − weekAllowance)`
+  - `daysLeftInWeek = weekEnd − hari ini + 1` (1–7)
+- Artinya jatah minggu **dibekukan di awal potongan minggu**: pengeluaran di hari-hari minggu ini tidak mengecilkan jatah minggu ini (beda dengan jatah harian yang dihitung ulang tiap hari). Yang mengubahnya hanya perubahan anggaran atau perubahan transaksi bertanggal sebelum `weekStart`, dan hitungan langsung menyesuaikan (sama seperti DPT-03).
+- Pemasukan tidak memengaruhi jatah (sama seperti DPT-03).
+- Jatah harian DPT-03 **tidak berubah** sama sekali.
+- **Contoh uji wajib** (WIB):
+  1. Anggaran Januari 2027 Rp1.550.000. Hari ini Jumat 1 Jan, belum ada pengeluaran sebelumnya, hari ini keluar Rp20.000. Potongan minggu 1–3 Jan (`weekDays` 3, `daysLeftFromWeekStart` 31) → `weekAllowance` 150.000, `spentThisWeek` 20.000, `remainingThisWeek` 130.000, `daysLeftInWeek` 3.
+  2. Lanjutan no. 1. Hari ini Rabu 6 Jan, pengeluaran 1–3 Jan total 200.000, pengeluaran 4–6 Jan total 100.000. Potongan 4–10 Jan (7 hari, `daysLeftFromWeekStart` 28) → `weekAllowance` floor(1.350.000 × 7 / 28) = 337.500, `remainingThisWeek` 237.500, `daysLeftInWeek` 5.
+  3. Sama dengan no. 2, lalu anggaran diubah jadi Rp1.830.000 → `weekAllowance` 407.500, `remainingThisWeek` 307.500.
+  4. Anggaran Desember 2026 Rp1.500.000. Hari ini Selasa 29 Des, pengeluaran 1–27 Des total 1.300.000, pengeluaran 28–29 Des total 250.000. Potongan 28–31 Des (4 hari, `daysLeftFromWeekStart` 4) → `weekAllowance` 200.000, `remainingThisWeek` 0, `overWeekAmount` 50.000, `daysLeftInWeek` 3.
+  5. Anggaran Rp1.500.000, pengeluaran sebelum `weekStart` sudah 1.600.000, minggu ini keluar 30.000 → `weekAllowance` 0, `remainingThisWeek` 0, `overWeekAmount` 30.000 (tidak pernah negatif).
+  6. Pembulatan: anggaran Januari 2027 Rp1.000.000, 1 Jan → floor(1.000.000 × 3 / 31) = 96.774.
+  7. Minggu penuh: anggaran Februari 2027 Rp1.000.000, Senin 1 Feb → potongan 1–7 Feb, `weekAllowance` 250.000.
+  8. Hari Minggu: Minggu 27 Des 2026 → potongan 21–27 Des, `daysLeftInWeek` 1.
+  9. Bulan lampau atau bulan tanpa anggaran → `week = null` (bulan tanpa anggaran tetap `budget = null` seperti sekarang).
+  10. Transaksi bertanggal di luar bulan berjalan tidak ikut dihitung; transaksi pengguna lain tidak ikut dihitung.
+
+#### DPT-08b · Baris "Minggu ini" di Dompet
+
+**Sebagai** pengguna, **saya ingin** melihat sisa jatah minggu ini di blok anggaran Dompet **agar** bisa evaluasi tanpa menghitung manual.
+
+- Blok anggaran Dompet bulan berjalan menampilkan baris baru di bawah jatah harian, contoh: **"Minggu ini (4–10 Jan): sisa Rp237.500 dari Rp337.500 · 5 hari lagi"**.
+- Diberikan `overWeekAmount > 0`, maka tampil label "Lewat jatah minggu ini Rp…" (warna sama dengan label terlampaui yang sudah ada), bukan angka negatif.
+- Diberikan `weekAllowance = 0` karena anggaran bulan sudah terlampaui, maka baris tetap tampil "Jatah minggu ini Rp0" tanpa teks tambahan; label "Anggaran terlampaui Rp…" yang sudah ada sudah menjelaskan.
+- Diberikan `week = null` (bulan lampau, atau server lama yang belum mengirim field ini), maka baris **disembunyikan**, tanpa error.
+- Semua angka dari server apa adanya; mobile tidak menghitung ulang.
+- Rentang tanggal memakai `weekStart`–`weekEnd` dari server, jadi minggu terpotong tampil jujur (contoh "1–3 Jan", "28–31 Des").
+
+#### DPT-08c · Baris "Minggu ini" di Beranda
+
+**Sebagai** anak kos, **saya ingin** Beranda menunjukkan sisa jatah minggu ini **agar** sekali lihat tahu hari ini dan minggu ini masih aman atau tidak.
+
+- Kartu anggaran Beranda (BRD-01 bagian a) mendapat satu baris ringkas di bawah jatah harian: **"Minggu ini sisa Rp237.500"**, atau "Lewat jatah minggu ini Rp…" bila `overWeekAmount > 0`.
+- Ketuk kartu tetap membuka Dompet seperti sekarang (tidak ada tujuan baru).
+- `week = null` → baris disembunyikan. Beranda tetap ringkas: tidak ada kartu atau bagian baru.
+- Ajakan DPT-07 ("Pakai Rp… lagi") dan ajakan "Atur anggaran" tidak berubah.
+
+### 19.6 Catatan untuk peran lain (kontrak tetap kompatibel)
+
+- **Bagus (Arsitek, kontrak):** **penambahan saja**, naik ke 1.5.0. Usulan (keputusan akhir di Bagus): skema baru `WeeklyAllowance` dengan `weekStart`, `weekEnd` (`format: date`), `daysLeftInWeek` (1–7), `spentBeforeWeek`, `weekAllowance`, `spentThisWeek`, `remainingThisWeek`, `overWeekAmount` (semua `Rupiah`), dan rumus 19.5 di `description`-nya. Tambahkan `BudgetStatus.week: WeeklyAllowance | null` **tanpa** memasukkannya ke `required`, supaya klien dan tes lama tetap valid. Mohon catat "minggu = Senin–Minggu WIB, dipotong batas bulan" sebagai keputusan arsitektur.
+- **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Mohon cek indeks transaksi yang ada (user + tanggal) cukup untuk dua jumlah tambahan (`< weekStart` dan `weekStart..hari ini`), cukup ditulis di laporan.
+- **Eko (Backend):** fungsi murni di `domain/` untuk rumus minggu (tanpa import framework), pakai helper `common/time/wib.ts`. Isi `week` di semua tempat `BudgetStatus` dikirim (`GET /v1/wallet/budgets/{month}`, `PUT` anggaran, `GET /v1/home/today`). Tes wajib: semua contoh 19.5 DPT-08a, plus regresi `today` dan tes lama tetap hijau. Hindari overflow: `(amount − spentBeforeWeek) × 7` maksimal 700.000.000, masih aman di integer 32-bit.
+- **Citra (Desain):** teks final baris "Minggu ini" di Dompet dan Beranda, label "Lewat jatah minggu ini", dan format rentang tanggal minggu terpotong. Hati-hati kata **"Minggu"** yang bisa berarti hari Minggu atau satu minggu; usulanku "Minggu ini (4–10 Jan)" dan "5 hari lagi", tanpa menyebut nama hari. Tidak ada layar atau komponen baru.
+- **Dimas (Mobile):** `gen:api` ulang, tampilkan baris dari `budget.week` di Dompet dan Beranda, sembunyikan saat `null`/tidak ada. Pemilihan teks (sisa vs lewat) sebagai fungsi murni di `domain/` supaya bisa dites tanpa render. Jangan hitung minggu di HP.
+- **Gilang (QA):** kasus tepi: minggu yang melintasi pergantian bulan (28 Des–3 Jan), Minggu malam 23.59 vs Senin 00.00 WIB, ubah/hapus transaksi bertanggal sebelum `weekStart` (jatah minggu berubah) vs bertanggal minggu ini (jatah tetap, sisa berubah), anggaran diubah tengah minggu, anggaran terlampaui, Februari 28 hari, dan klien lama tanpa field `week`.
+- **Hendra (Keamanan):** tidak ada endpoint, input, atau teks bebas baru. Cukup pastikan dua jumlah tambahan tetap difilter `userId` dari token.
+- **Indah (DevOps):** tidak ada skrip atau migrasi baru.
+
+### 19.7 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Paket kerapian Beranda/Dompet (mobile):** QA-PRB-01 (cadangan `getQueryData` atau `home.getToday()` tanpa menulis error ke cache; perlu persetujuan Bagus soal K93), QA-PRB-02 (regex `YYYY-MM-DD` di `serverMonthOf`), `home-screen.tsx` pakai `serverMonthOf` alih-alih `slice(0, 7)`, H1/I-1 (batasi param bulan D3 ke bulan server ±1), toast 6 detik untuk 422 (butuh opsi durasi di `useToast`).
+2. **Sisa paket kerapian lama:** nit Joko (baris kosong `study-screen.tsx:27-28` dan `study.dto.ts:8`, alias `TEXT` di `task-form-screen.tsx:25`, ikon LJK di K3, urutan impor `budget-reuse.test.ts`, parameter `current` di `reuseOffer`), `safeText` untuk nama grup lama di pesan undangan, fokus ulang kolom Judul di P5, QA-03 (definisi 60 karakter judul), urutan validasi `dueDate`, tipe `DueShare.dueStatus`, dan smoke test Prisma ke PostgreSQL asli.
+3. **Label "Hari ini/Kemarin", batas tanggal transaksi, dan D2 Ringkasan ikut tanggal server** (lanjutan PRB-06, I-2).
+4. **Keputusan kontrak (Bagus/Hendra):** daftar karakter terlarang (U+061C, U+200B, U+2060, U+FEFF).
+5. **Paket pengerasan:** S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S6 CORS default lokal, S5 batas gagal per email, S7 `helmet`, N1 throttle buat tagihan, D1 naikkan Prisma bersama-sama, D2 ikuti patch SDK Expo stabil berikutnya (jangan `npm audit fix --force`).
+6. KLH-03 Pengingat lokal untuk deadline, tenggat, ujian, dan (baru) evaluasi akhir minggu, setelah aplikasi teruji di HP sungguhan.
+7. DPT-06 Target tabungan (T38: dana awal semester).
+8. DPT-05 Tagihan rutin otomatis.
+
+### 19.8 Selesai jika
+
+- `BudgetStatus.week` terisi untuk bulan berjalan yang punya anggaran, dan `null` untuk bulan lampau, di `GET`/`PUT` anggaran dan `GET /v1/home/today`.
+- Semua contoh uji DPT-08a no. 1–10 lolos tes backend (unit untuk rumus, e2e untuk respons API).
+- Dompet dan Beranda menampilkan baris "Minggu ini" sesuai DPT-08b/08c, termasuk label lewat jatah, dan menyembunyikannya saat `week` tidak ada.
+- Kontrak hanya bertambah (1.5.0), `week` tidak masuk `required`, tidak ada migrasi database.
+- Tes lama tetap hijau: backend unit + e2e (308 + 198 tes per QA 24 Des), mobile typecheck, lint, dan 313 tes.
