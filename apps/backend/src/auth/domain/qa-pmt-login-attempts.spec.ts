@@ -92,3 +92,95 @@ describe('QA-PMT-01 review ulang: hitungan gagal per email', () => {
     expect(await status(uc.login({ email: 'a@b.id', password: 'rahasia123' }))).toBe(200);
   });
 });
+
+// QA (Gilang) - review PMT-11 (K140 s.d. K146, K155): kasus tepi di luar contoh uji 20.7.
+describe('QA PMT-11: pengembalian jatah login', () => {
+  function flaky() {
+    const state = { down: false };
+    const s = setup((inner): UserRepository => ({
+      create: (input) => inner.create(input),
+      findById: (id) => inner.findById(id),
+      update: (id, input) => inner.update(id, input),
+      findByEmail: async (email) => {
+        if (state.down) throw new Error('koneksi database putus');
+        return inner.findByEmail(email);
+      },
+    }));
+    return { ...s, state };
+  }
+
+  it('10 error server PARALEL tidak meninggalkan sisa hitungan; sandi benar sesudahnya 200', async () => {
+    const { uc, state, attempts } = flaky();
+    await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
+    state.down = true;
+    const results = await Promise.all(Array.from({ length: 10 }, () => status(uc.login({ email: 'a@b.id', password: 'x' }))));
+    // Lima pertama memesan jatah lalu mengembalikannya; sisanya bisa kena 429 selama jatah masih dipesan.
+    expect(results.every((s) => s === 500 || s === 429)).toBe(true);
+    expect(await attempts.get('a@b.id')).toBeNull();
+    state.down = false;
+    expect(await status(uc.login({ email: 'a@b.id', password: 'rahasia123' }))).toBe(200);
+  });
+
+  it('error server untuk email beda huruf/spasi mengembalikan jatah ke kunci yang sama', async () => {
+    const { uc, state, attempts } = flaky();
+    await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
+    for (let i = 0; i < 4; i++) expect(await status(uc.login({ email: 'a@b.id', password: 'salah' }))).toBe(401);
+    state.down = true;
+    expect(await status(uc.login({ email: '  A@B.ID ', password: 'salah' }))).toBe(500);
+    expect((await attempts.get('a@b.id'))?.failures).toBe(4);
+    state.down = false;
+    expect(await status(uc.login({ email: 'A@b.id', password: 'salah' }))).toBe(401);
+    expect(await status(uc.login({ email: 'a@b.id', password: 'rahasia123' }))).toBe(429);
+  });
+
+  it('release gagal (store rusak) -> klien tetap terima error asli, jatah tetap terpakai (perilaku lama, K142)', async () => {
+    const { uc, state, attempts } = flaky();
+    await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
+    attempts.release = async () => {
+      throw new Error('store rusak');
+    };
+    state.down = true;
+    const err = await uc.login({ email: 'a@b.id', password: 'rahasia123' }).catch((e: Error) => e);
+    expect((err as Error).message).toBe('koneksi database putus');
+    expect((await attempts.get('a@b.id'))?.failures).toBe(1);
+  });
+
+  it('sandi 73 byte yang 72 byte pertamanya benar -> 401 dan TETAP dihitung (bukan jalur release)', async () => {
+    const { uc, attempts } = setup();
+    const base = 'a'.repeat(72);
+    await uc.register({ email: 'a@b.id', password: base, name: 'Aa' });
+    expect(await status(uc.login({ email: 'a@b.id', password: `${base}b` }))).toBe(401);
+    expect((await attempts.get('a@b.id'))?.failures).toBe(1);
+  });
+
+  it('hash tiruan ditolak saat login email TERDAFTAR -> login itu 200, email tak terdaftar berikutnya 500 lalu pulih 401', async () => {
+    let failDummy = true;
+    const db = new MemoryDb();
+    const clock = new FixedClock(new Date('2026-12-27T03:00:00Z'));
+    const attempts = new InMemoryLoginAttemptStore(settings.loginWindowMs, () => clock.now());
+    const flakyHasher: PasswordHasher = {
+      hash: async (p) => {
+        if (p === 'akun-tidak-ada' && failDummy) {
+          failDummy = false;
+          throw new Error('bcrypt gagal');
+        }
+        return `hash:${p}`;
+      },
+      compare: hasher.compare,
+    };
+    const uc = new AuthUseCases(new MemoryUserRepository(db), new MemoryRefreshTokenRepository(db), flakyHasher, signer, factory, clock, settings, attempts);
+    await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
+    const swallowed: unknown[] = [];
+    const onUnhandled = (reason: unknown) => swallowed.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      expect(await status(uc.login({ email: 'a@b.id', password: 'rahasia123' }))).toBe(200);
+      // Promise tiruan yang ditolak tersimpan di cache; login email tak terdaftar berikutnya kena 500 sekali.
+      expect(await status(uc.login({ email: 'hantu@b.id', password: 'x' }))).toBe(500);
+      expect(await attempts.get('hantu@b.id')).toBeNull();
+      expect(await status(uc.login({ email: 'hantu@b.id', password: 'x' }))).toBe(401);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+});
