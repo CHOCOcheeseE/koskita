@@ -1,9 +1,11 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 10 · 27 Desember 2026 (fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06)
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–20 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–18 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.6.0)
+> Pemilik dokumen: Citra (Designer) · Versi 11 · 27 Desember 2026 (fase pematangan, iterasi #2 smoke test PostgreSQL PMT-07 s.d. PMT-10: tanpa perubahan layar)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–21 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–19 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.6.0)
 
 Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, paket PRB-05 s.d. PRB-07, DPT-08, dan paket pengerasan keamanan PMT-01 s.d. PMT-06 (fase pematangan): arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 11** (detail di bagian 20). **Tidak ada perubahan desain.** Iterasi ini hanya menguji backend ke PostgreSQL asli. Tidak ada layar, rute, token, warna, komponen, teks, atau state baru. Bagian 20 cuma memetakan alur smoke test ke layar yang memakai datanya, supaya kalau ditemukan beda perilaku repository Prisma, kita tahu layar mana yang ikut kena.
 
 **Yang berubah di versi 10** (ringkas; detail di bagian 19). Fase pematangan: tidak ada layar, rute, token, warna, komponen, atau teks baru.
 
@@ -2710,3 +2712,51 @@ salah biasa (≤ 5 kali)              terkunci (percobaan ke-6, sandi benar pun)
 - **Hendra (Keamanan):** A1 menampilkan teks dan nada yang sama untuk email terdaftar dan tidak terdaftar saat terkunci (19.4). Tidak ada teks yang menyebut "dikunci", durasi, atau sisa percobaan.
 - **Bagus (Arsitek):** tidak ada celah kontrak. Skema `TooManyRequests` yang sudah ada cukup; layar tidak butuh header `Retry-After`.
 - **Rina (PM):** dua tambahan kecil dari permintaan produk: saran nada kuning untuk `429` di P5 (19.8 no. 4) dan usulan pesan khusus refresh untuk paket kerapian (19.8 no. 6). Dua-duanya bukan fitur baru.
+
+## 20. Fase pematangan, Iterasi 2026-12-27 #2: Smoke test ke PostgreSQL asli (PMT-07 s.d. PMT-10)
+
+Acuan: [`01-produk.md`](01-produk.md) bagian 21 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 19. **Kontrak tetap 1.6.0.** Isi iterasi ini cuma tes backend ke database sungguhan, jadi **desain tidak berubah**: tidak ada layar, rute, token, warna, komponen, teks antarmuka, atau state baru. Produk 21.6 juga menyatakan bagian desain "tidak ada perubahan".
+
+Bagian ini sengaja pendek. Isinya cuma satu peta: alur smoke test PMT-07 dipakai oleh layar mana. Kalau suite `npm run test:db` menemukan beda perilaku antara repository Prisma dan repository memori, Eko dan Gilang bisa langsung tahu layar mana yang ikut kena dan perlu dicek ulang di HP.
+
+### 20.1 Dari alur smoke test ke layar
+
+```mermaid
+flowchart LR
+  subgraph Smoke["Alur smoke test PMT-07 (database asli)"]
+    S1["1. GET /v1/health"]
+    S2["2-3. Daftar, masuk, refresh,<br/>reuse, keluar, email unik"]
+    S4["4. Dompet: anggaran, transaksi,<br/>ringkasan, jatah minggu"]
+    S5["5. Patungan: grup, gabung, tagihan<br/>bertenggat, porsi nol, lunas, 429"]
+    S6["6. Kuliah: jadwal, tugas, ujian,<br/>saring, centang"]
+    S7["7. Akses silang 403/404"]
+  end
+  S1 -.->|tidak ada layar| X["(dipakai panduan dan skrip saja)"]
+  S2 --> A["A1 Masuk · A2 Daftar · A3 Profil<br/>+ alur sesi berakhir 19.1"]
+  S4 --> D["B1 Beranda · D1 Dompet · D2 Transaksi<br/>D3 Anggaran · D4 Ringkasan"]
+  S5 --> P["B1 (jatuh tempo) · P1–P6"]
+  S6 --> K["B1 (deadline) · K1 · K2 · K3"]
+  S7 --> E["Pola error bagian 5<br/>(bilah/panel pesan 9.2)"]
+```
+
+| Alur PMT-07 | Layar yang memakai data ini | Kalau repository Prisma berbeda dari memori, yang akan terlihat di HP |
+|---|---|---|
+| 1. Health | Tidak ada (aplikasi tidak memanggil `/health`) | Tidak ada di layar. Hanya mempengaruhi panduan dan skrip Indah |
+| 2. Daftar → masuk → refresh → reuse → keluar | A1, A2, A3, alur 19.1 | Pengguna ter-logout tiba-tiba, atau malah tidak ter-logout setelah reuse (19.2) |
+| 3. Email huruf besar/spasi, daftar ganda `409` | A1, A2 | "Email atau kata sandi salah" padahal benar, atau akun ganda. Pesan `409` di A2 tidak muncul |
+| 4. Dompet (anggaran, transaksi, ringkasan, jatah minggu) | B1, D1, D2, D3, D4 | Angka jatah harian, baris "Minggu ini" (18), bilah anggaran, atau total kategori beda dari yang diharapkan. Rupiah muncul dengan pecahan atau format aneh |
+| 5. Patungan (tenggat, porsi nol, lunas, konfirmasi, `429`) | B1 "Patungan jatuh tempo", P1, P4, P5, P6 | Label tenggat salah, baris peserta Rp0 tidak tampil "Lunas" (14), saldo grup meleset, atau bilah `429` di P5 (19.5) tidak pernah muncul |
+| 6. Kuliah (jadwal, tugas, ujian, saring) | B1 deadline, K1, K2, K3 | Lencana "Ujian" hilang, saringan Ujian kosong padahal ada data (15) |
+| 7. Akses silang | Semua layar detail (D2, P4, P6, K2, K3) lewat tautan atau ID lama | Data orang lain kebaca. Yang benar: pola error bagian 5 dengan pesan 9.2 |
+
+### 20.2 Keputusan desain
+
+1. **Nol perubahan.** Fase pematangan dan produk 21.6 melarang fitur baru, dan smoke test memang tidak menyentuh mobile. Tidak ada state "database bermasalah" yang perlu dibuat: kalau PostgreSQL mati, API membalas `5xx` dan layar sudah punya pola "Terjadi kesalahan. Coba lagi." (bagian 5 dan 19.3).
+2. **Tidak ada layar status server di aplikasi.** `GET /v1/health` cukup dipakai skrip dan panduan. Layar khusus berarti fitur baru.
+3. **Bug yang ketemu diperbaiki di backend, bukan di layar.** Kontrak tetap acuan (produk PMT-07). Kalau ada temuan, layar di tabel 20.1 cukup dicek ulang dengan daftar cek manual di paket pematangan 4. Wireframe tidak perlu diubah.
+
+### 20.3 Catatan untuk peran lain
+
+- **Gilang (QA) dan Eko (Backend):** kalau `npm run test:db` merah, pakai tabel 20.1 untuk menulis dampak di laporan ("layar mana yang terlihat salah"). Yang paling sensitif: angka uang (D1, B1, P6) dan baris Rp0 di P6.
+- **Dimas (Mobile):** tidak ada pekerjaan dari desain.
+- **Rina (PM):** tabel 20.1 bisa jadi bahan daftar cek manual di HP untuk paket pematangan 4 (butir 4 checklist 21.7).
