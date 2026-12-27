@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 9 · 25 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; perubahan Versi 9 ada di bagian 19, Iterasi)
+> Pemilik dokumen: Rina (Product Manager) · Versi 10 · 27 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; Versi 9: 25 Desember 2026, bagian 19; perubahan Versi 10 ada di bagian 20, Fase pematangan)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -97,6 +97,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | DPT-07 | Lanjut anggaran bulan lalu (lihat bagian 17) | DPT/BRD | Iterasi 2026-12-22 |
 | PRB-05 s.d. PRB-07 | Paket perbaikan "Bulan anggaran ikut server" (lihat bagian 18) | DPT/BRD | Iterasi 2026-12-24 |
 | DPT-08 | Jatah minggu ini (lihat bagian 19) | DPT/BRD | Iterasi 2026-12-25 |
+| PMT-01 s.d. PMT-06 | Pematangan 1: paket pengerasan keamanan, **bukan fitur baru** (lihat bagian 20) | AKN/PTG | Pematangan 2026-12-27 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -1364,3 +1365,192 @@ Istilah: **minggu kalender** = Senin s.d. Minggu, WIB. **Potongan minggu** = bag
 - Dompet dan Beranda menampilkan baris "Minggu ini" sesuai DPT-08b/08c, termasuk label lewat jatah, dan menyembunyikannya saat `week` tidak ada.
 - Kontrak hanya bertambah (1.5.0), `week` tidak masuk `required`, tidak ada migrasi database.
 - Tes lama tetap hijau: backend unit + e2e (308 + 198 tes per QA 24 Des), mobile typecheck, lint, dan 313 tes.
+
+---
+
+## 20. Fase pematangan, Iterasi 2026-12-27: Paket pengerasan keamanan (PMT-01 s.d. PMT-06)
+
+> Ditulis Rina, Minggu 27 Desember 2026. Iterasi pertama **fase pematangan** (keputusan Lead PM, 27 Des 2026): KosKita dimatangkan dulu sebelum pindah ke super app lain. **Selama fase ini tidak ada fitur baru.** Kontrak API harus tetap kompatibel.
+
+### 20.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Backlog 19.7 | Urutan lama: kerapian Beranda/Dompet, nit lama, tanggal server, karakter terlarang, paket pengerasan, lalu fitur. Urutan ini **diganti** oleh urutan Lead PM (20.3). |
+| `docs/qa/2026-12-25-review.md` | LOLOS, tanpa bug. Info: I-1 (5 query agregat tanpa transaksi baca), I-2 (backend belum punya skrip `lint`), I-3 (skenario 18.8 belum diuji di HP). |
+| `docs/security/audit-20261225.md` dan `audit-20261222.md` | LOLOS. Masih terbuka: **S3** (refresh token curian yang dipakai lagi tidak memicu pencabutan), **S4** (`/auth/refresh` tanpa throttle), **S5** (batas login hanya per IP), **S6** (`CORS_ORIGINS` kosong memantulkan origin apa pun), **S7** (tanpa `helmet`), **N1** (anggota grup bisa spam tagihan), S9, D1, D2, R2–R4, W1, W2. |
+| Review akhir Joko 25 Des, catatan non-blok | (1) W1/I-1 query tanpa transaksi baca, perlu keputusan Bagus. (2) W2 `maxWorkers: 1` untuk e2e. (3) `WeekRow` merakit ulang kalimat `weekDetailText`, cek `week` dobel. (4) Skrip `lint` backend. (5) Skenario 18.8 belum diuji di HP. |
+| Kode (dicek langsung, 27 Des) | `apps/backend/src/main.ts`: `enableCors({ origin: origins.length > 0 ? origins : true })`, belum ada `helmet`. `auth.controller.ts`: `register` dan `login` pakai `ThrottlerGuard`, `refresh` **tidak**. `prisma-auth.repositories.ts`: token yang `usedAt` terisi cukup ditolak (`return null`), tanpa pencabutan sesi lain. `split-bill.controller.ts`: throttle hanya untuk gabung grup. **Mobile** `apps/mobile/src/data/api/client.ts` `doRefresh`: `if (!res.ok) return false`, artinya respons apa pun selain 2xx dari `/auth/refresh` (termasuk 429 dan 5xx) langsung menghapus sesi. |
+| `infra/docker-compose.yml` | Sudah ada layanan `db` (PostgreSQL 17) dan `backend`. Bahan untuk butir pematangan 2. |
+
+Kesimpulan: semua butir paket keamanan **masih terbuka di kode**, dan ada satu jebakan yang belum pernah dicatat: kalau S4 dipasang tanpa menyentuh mobile, refresh yang kena 429 akan membuat pengguna ter-logout. Ini harus ikut dalam paket.
+
+### 20.2 Riset singkat (27 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T43 | Pola umum rotasi refresh token: token lama tidak berlaku setelah dipakai, dan kalau token yang **sudah diputar** muncul lagi, itu dianggap tanda pencurian lalu sesi terkait dicabut. Pengguna asli cukup masuk ulang. Kasus tepi utamanya permintaan bersamaan dari klien yang sama. | [Auth0, Refresh Token Rotation](https://auth0.com/docs/secure/tokens/refresh-tokens/refresh-token-rotation), [Auth0 blog](https://auth0.com/blog/refresh-token-security-detecting-hijacking-and-misuse-with-auth0/) |
+| T44 | OWASP Top 10 2025 (A07) menyarankan membatasi atau memperlambat login gagal, tapi hati-hati jangan sampai jadi celah DoS. Contoh praktik: sekitar 5 gagal per akun dalam 10–15 menit, dipasangkan dengan batas per IP, karena batas per IP saja kalah oleh banyak alamat. | [OWASP A07:2025](https://owasp.org/Top10/2025/A07%5F2025-Authentication%5FFailures/), [OWASP Credential Stuffing Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html), [Arcjet](https://arcjet.com/learn/secure-login-pages) |
+| T45 | Sepanjang 2026, keluhan "akun dibobol" di aplikasi keuangan Indonesia terus muncul (GoPay sampai menyiapkan ganti saldo, kasus "DANA QR", APK palsu). Pengguna makin peka soal keamanan akun, walau KosKita tidak memindahkan uang. | [Bisnis.com, Jan 2026](https://finansial.bisnis.com/read/20260107/563/1943119/akun-kena-bobol-gopay-siapkan-fitur-ganti-saldo), [Bisnis.com, Sep 2026](https://finansial.bisnis.com/read/20260923/563/2006594/dana-buka-suara-soal-marak-pembobolan-kartu-kredit-via-dana-qr), [Bisnis.com, Apr 2026](https://teknologi.bisnis.com/read/20260402/84/1964011/hindari-8-kebiasaan-ini-permudah-peretas-membobol-mobile-banking) |
+
+Catatan kejujuran data: T43 dari dokumentasi vendor (bukan OWASP langsung). Angka "5 gagal" di T44 adalah contoh praktik umum, bukan angka wajib OWASP. T45 berupa liputan berita. Cukup untuk menentukan perilaku, bukan untuk klaim.
+
+### 20.3 Urutan pematangan dari Lead PM dan pilihan iterasi ini
+
+| Paket | Isi | Keputusan |
+|---|---|---|
+| **1. Pengerasan keamanan** | S3, S4, S5, S6, S7, N1 | **Dipilih, dikerjakan utuh di iterasi ini** |
+| 2. Smoke test Prisma ke PostgreSQL asli | Lewat `infra/docker-compose.yml` bila Docker ada; kalau tidak, skrip + langkah di `docs/cara-menjalankan.md`, dicatat "belum teruji" | Iterasi pematangan berikutnya |
+| 3. Sisa kerapian dan bug QA/review | Paket Beranda/Dompet ikut tanggal server, nit Joko, keputusan karakter terlarang | Sesudah paket 2 |
+| 4. Kesiapan tes di HP sungguhan | Panduan Expo Go + daftar cek manual untuk Lead PM | Terakhir |
+
+### 20.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: pengerasan keamanan S3, S4, S5, S6, S7, dan N1, sekaligus.**
+
+1. **Urutan pertama dari Lead PM.** Lead PM menaruh paket ini di prioritas 1, dan semua butirnya sudah tertunda sejak 24 November (lima audit berturut-turut).
+2. **Tidak dipecah, karena kecil dan sejenis.** Keenamnya ada di backend, polanya mirip (throttle, guard, konfigurasi `main.ts`), dan tidak ada yang butuh migrasi database. Kalau dipecah, QA, audit, dan review harus diulang untuk hal yang sama. Satu paket = satu putaran uji.
+3. **Menutup jebakan logout di mobile.** S4 menambah kemungkinan 429 di `/auth/refresh`. Mobile sekarang menganggap semua refresh gagal = sesi habis. Jadi paket ini **wajib** menyertakan perbaikan kecil di `doRefresh` (PMT-02b). Tanpa ini, pengerasan justru merusak pengalaman pengguna.
+4. **Bukan fitur baru.** Tidak ada layar, field data, atau endpoint baru. Yang berubah hanya perilaku keamanan dan respons `429` yang sudah ada skemanya (`TooManyRequests`).
+5. **Tetap kompatibel.** Kontrak hanya bertambah respons `429` di dua operasi (`refreshTokens`, `createBill`). Klien lama tetap jalan.
+6. **Kenapa D1 (naikkan Prisma) tidak ikut:** tidak ada di daftar paket 1 dari Lead PM, risikonya beda (bisa merusak build), dan cocok dikerjakan bareng smoke test PostgreSQL di paket 2 supaya langsung teruji ke database asli.
+
+### 20.5 Daftar butir iterasi
+
+| ID | Butir | Asal | Pemilik utama |
+|---|---|---|---|
+| PMT-01 | Deteksi pemakaian ulang refresh token | S3 | backend |
+| PMT-02a | Throttle `POST /v1/auth/refresh` | S4 | kontrak, backend |
+| PMT-02b | Mobile tidak menghapus sesi saat refresh kena 429/5xx | jebakan S4 | mobile |
+| PMT-03 | Batas login gagal per email | S5 | backend |
+| PMT-04 | CORS default ke daftar asal lokal | S6 | backend, devops (`.env.example`) |
+| PMT-05 | Header keamanan `helmet` | S7 | backend |
+| PMT-06 | Throttle buat tagihan per pengguna | N1 | kontrak, backend, mobile (pesan) |
+
+Di luar lingkup iterasi ini: D1, D2, S9 (HTTPS), R2–R4, W1/I-1, W2, skrip `lint` backend, semua butir paket 2–4, verifikasi email, 2FA, notifikasi "ada login baru", layar daftar perangkat. Tidak ada layar, field, endpoint, atau migrasi baru.
+
+#### PMT-01 · Deteksi pemakaian ulang refresh token (S3)
+
+**Sebagai** pengguna yang refresh token-nya dicuri, **saya ingin** sesi saya dicabut begitu token lama dipakai lagi **agar** pencuri tidak bisa terus masuk ke akun saya.
+
+- Diberikan refresh token yang **sudah pernah ditukar** (`usedAt` terisi), ketika token itu dikirim lagi ke `POST /v1/auth/refresh`, maka server **mencabut semua refresh token aktif milik pengguna itu** (semua perangkat) dan membalas `401 UNAUTHENTICATED`, sama persis dengan respons token tidak sah sekarang (tidak membocorkan bahwa deteksi terpicu).
+- Setelah itu, refresh token terbaru yang dipegang pencuri **maupun** pengguna asli sama-sama ditolak `401`. Pengguna asli diarahkan ke layar Masuk dengan pesan yang sudah ada "Sesi berakhir, silakan masuk lagi".
+- Token yang sudah **dicabut lewat Keluar** (`revokedAt`) atau **kedaluwarsa** yang dikirim lagi: tetap `401`, **tanpa** mencabut sesi lain (itu bukan tanda pencurian).
+- Token acak yang tidak ada di database: tetap `401`, tanpa efek samping.
+- Tidak ada jeda toleransi (grace window). Alasannya: mobile sudah menjalankan satu refresh untuk semua permintaan bersamaan (`refreshOnce`). Risiko yang diterima: kalau aplikasi mati tepat setelah server memutar token tapi sebelum token baru tersimpan, pengguna harus masuk ulang. Jarang dan aman.
+- Access token yang sudah terbit tetap berlaku sampai masa berlakunya habis (pendek). Tidak ada daftar hitam access token di iterasi ini.
+- **Tanpa migrasi database:** pencabutan per pengguna memakai kolom yang sudah ada (`revokedAt`). Tidak perlu kolom "family".
+- Contoh uji wajib:
+  1. Masuk → dapat R1. Refresh dengan R1 → dapat R2. Refresh lagi dengan R1 → `401`. Refresh dengan R2 → `401`.
+  2. Pengguna punya dua sesi (HP A: RA, HP B: RB). Reuse terdeteksi di sesi A → RB juga ditolak `401`.
+  3. Keluar dengan R1, lalu refresh dengan R1 → `401`. Sesi lain milik pengguna yang sama **tetap** bisa refresh.
+  4. Reuse pada pengguna X tidak mencabut sesi pengguna Y.
+
+#### PMT-02a · Throttle `/v1/auth/refresh` (S4)
+
+- `POST /v1/auth/refresh` dibatasi **30 permintaan per menit per IP** (bisa diatur lewat env, default 30/60 detik).
+- Melewati batas → `429 TOO_MANY_REQUESTS` dengan skema `TooManyRequests` yang sudah ada di kontrak.
+- Batas ini **terpisah** dari batas login/register (bucket sendiri), jadi refresh normal tidak menghabiskan jatah login dan sebaliknya.
+- Contoh uji: 30 refresh dalam satu menit dari satu IP tidak ada yang `429`; permintaan ke-31 `429`; login dari IP yang sama tetap jalan.
+
+#### PMT-02b · Mobile tidak menghapus sesi saat refresh kena 429/5xx
+
+**Sebagai** pengguna, **saya ingin** tetap masuk kalau server sedang sibuk sebentar **agar** tidak perlu mengetik kata sandi lagi hanya karena gangguan sesaat.
+
+- Di `doRefresh` (`apps/mobile/src/data/api/client.ts`): **hanya** respons `401` (dan `400`, token rusak) dari `/auth/refresh` yang dianggap sesi habis → hapus sesi + layar Masuk, seperti sekarang.
+- Respons `429` atau `5xx` dari `/auth/refresh`: sesi **tidak dihapus**, permintaan asal gagal dengan error biasa. Untuk `429` pesan yang dipakai: "Terlalu banyak percobaan. Coba lagi sebentar." (pesan `429` yang sudah ada). Untuk `5xx`: pesan error server yang sudah ada. Pengguna bisa tarik untuk muat ulang nanti.
+- Jaringan putus saat refresh: perilaku tetap seperti sekarang (error jaringan, sesi tidak dihapus).
+- Pemisahan status ke "sesi habis / sementara" dibuat sebagai fungsi murni supaya bisa dites tanpa jaringan.
+- Contoh uji: refresh dibalas 429 → token di penyimpanan tetap ada, `onSessionExpired` tidak terpanggil; refresh dibalas 401 → token dihapus dan `onSessionExpired` terpanggil sekali; refresh dibalas 503 → sesi tetap.
+
+#### PMT-03 · Batas login gagal per email (S5)
+
+**Sebagai** pengguna, **saya ingin** akun saya tidak bisa ditebak kata sandinya berulang-ulang dari banyak alamat **agar** akun tetap aman walau penyerang ganti-ganti IP.
+
+- Hitungan per **email yang dinormalkan** (trim + huruf kecil, sama dengan normalisasi login sekarang), **bukan** per IP. Batas per IP yang sudah ada **tetap jalan**; ini lapis tambahan.
+- **5 kali gagal** (`401 INVALID_CREDENTIALS`) untuk email yang sama dalam **15 menit** → percobaan login berikutnya untuk email itu dibalas `429 TOO_MANY_REQUESTS` sampai 15 menit sejak gagal pertama di jendela itu lewat. Angka bisa diatur lewat env (default 5 / 15 menit).
+- Saat terkunci, **kata sandi benar pun dibalas `429`** (kalau tidak, penyerang tahu tebakannya benar).
+- Login **berhasil** sebelum mencapai batas me-reset hitungan email itu.
+- Perilaku **sama** untuk email yang terdaftar dan yang tidak terdaftar (tidak membuka celah cek email).
+- Pesan di mobile: pakai pesan `429` yang sudah ada. Tidak ada teks baru yang menyebut "akun dikunci" (supaya tidak memberi tahu penyerang).
+- Penyimpanan hitungan boleh di memori proses (backend lokal satu proses). Konsekuensi yang diterima: hitungan hilang kalau backend restart. Dicatat di laporan backend.
+- Register tidak ikut dihitung.
+- Contoh uji wajib:
+  1. 5 kali sandi salah untuk `nadia@kampus.ac.id` → percobaan ke-6 (sandi benar) `429`.
+  2. Jam tiruan maju 15 menit → login benar berhasil `200`.
+  3. 4 kali salah lalu 1 kali benar → hitungan reset; 4 kali salah lagi masih `401`, bukan `429`.
+  4. `Nadia@Kampus.ac.id ` (huruf besar + spasi) dihitung sama dengan `nadia@kampus.ac.id`.
+  5. Email A terkunci tidak memengaruhi login email B dari IP yang sama (selama batas per IP belum habis).
+  6. Email yang tidak terdaftar: 5 gagal → `429` juga.
+
+#### PMT-04 · CORS default ke daftar asal lokal (S6)
+
+- Kalau `CORS_ORIGINS` kosong atau tidak diisi, backend **tidak lagi memantulkan origin apa pun**. Default diganti ke daftar asal lokal untuk Expo web: `http://localhost:8081` dan `http://127.0.0.1:8081`.
+- Kalau `CORS_ORIGINS` diisi, hanya daftar itu yang dipakai (perilaku sekarang).
+- Nilai `*` di `CORS_ORIGINS` tidak boleh membuka semua origin (abaikan atau tolak saat start dengan pesan jelas; keputusan Eko, tulis di laporan).
+- Aplikasi di HP (Expo Go / build native) tidak mengirim header `Origin`, jadi **tidak terpengaruh**. Permintaan tanpa `Origin` (HP, `curl`, tes Supertest) tetap dilayani.
+- `apps/backend/.env.example` dan `docs/cara-menjalankan.md` menjelaskan default ini dan cara menambah origin.
+- Contoh uji: preflight dari `http://localhost:8081` → header `Access-Control-Allow-Origin` berisi origin itu; dari `http://evil.example` → tanpa header izin; tanpa `Origin` → `200` biasa.
+
+#### PMT-05 · Header keamanan `helmet` (S7)
+
+- Backend memakai `helmet` (gratis, lisensi MIT) dengan pengaturan bawaan, dipasang sekali di `main.ts` / `app.setup.ts` supaya tes e2e ikut memakainya.
+- `x-powered-by` tetap mati.
+- Semua respons JSON dan kode status **tidak berubah**; hanya header yang bertambah.
+- Contoh uji: `GET /v1/health` punya header `x-content-type-options: nosniff` dan tidak punya `x-powered-by`; seluruh tes e2e lama tetap hijau.
+
+#### PMT-06 · Throttle buat tagihan per pengguna (N1)
+
+**Sebagai** anggota grup, **saya ingin** grup kos tidak bisa dibanjiri tagihan palsu oleh satu orang **agar** daftar tagihan tetap bisa dipercaya.
+
+- `POST /v1/groups/{groupId}/bills` dibatasi **20 tagihan per 10 menit per pengguna** (dihitung dari `userId` di token, bukan IP; bisa diatur lewat env).
+- Alasan angka: Raka yang paling rajin pun membuat beberapa tagihan per bulan (wifi, galon, listrik, ditambah "Buat lagi" PTG-07). 20 per 10 menit tidak akan pernah tersentuh pemakaian normal, tapi menghentikan spam otomatis.
+- Melewati batas → `429 TOO_MANY_REQUESTS`.
+- Mobile: form tagihan menampilkan pesan `429` yang sudah ada sebagai toast/error form, **isian form tidak hilang**, tombol simpan bisa dicoba lagi.
+- Batas ini tidak memengaruhi endpoint tagihan lain (tandai lunas, konfirmasi, hapus, daftar).
+- Contoh uji: pengguna A membuat 20 tagihan dalam 10 menit → ke-21 `429`; pengguna B di grup yang sama tetap bisa membuat tagihan; setelah jam tiruan maju 10 menit, A bisa lagi.
+
+### 20.6 Catatan untuk peran lain (kontrak tetap kompatibel)
+
+- **Bagus (Arsitek, kontrak):** **penambahan saja**, usul naik ke **1.5.1** (atau 1.6.0, keputusan Bagus). Tambahkan respons `'429': $ref TooManyRequests` di `refreshTokens` dan `createBill`. Perbarui `description` `refreshTokens`: "Kalau refresh token yang sudah dipakai dikirim lagi, semua sesi pengguna dicabut." dan `login`: batas gagal per email. Mohon catat sebagai keputusan arsitektur: (a) deteksi reuse = cabut semua refresh token pengguna, (b) hitungan per email di memori proses, (c) daftar CORS default. Kalau Bagus memilih penyimpanan hitungan di database, itu butuh migrasi dan harus ditulis alasannya.
+- **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Cek apakah indeks `refresh_tokens(user_id)` sudah ada untuk `updateMany` pencabutan per pengguna; cukup tulis di laporan.
+- **Eko (Backend):** logika reuse di `domain/` (use case `refresh`): repository mengembalikan alasan penolakan (dipakai / dicabut / kedaluwarsa / tidak ada) supaya use case yang memutuskan pencabutan, plus method port baru `revokeAllForUser`. Throttle memakai `@nestjs/throttler` yang sudah ada (bucket bernama baru untuk refresh, login-per-email, buat tagihan); tracker per email dan per `userId` lewat guard kustom di `presentation/`. Semua angka lewat env dengan default di 20.5, dan env tes diatur supaya tes lama tidak kena batas. Tambah dependensi `helmet` saja. Tes wajib: semua contoh uji 20.5.
+- **Dimas (Mobile):** PMT-02b di `client.ts` (fungsi murni pemilah status + tes), dan pastikan form tagihan menampilkan pesan `429` tanpa mengosongkan isian (PMT-06). `gen:api` ulang setelah kontrak naik. Tidak ada layar baru.
+- **Citra (Desain):** tidak ada layar baru. Cukup konfirmasi di dokumen desain bahwa pesan `429` yang sudah ada dipakai untuk login terkunci, refresh sibuk, dan tagihan terlalu banyak, serta isian form tagihan tetap utuh.
+- **Gilang (QA):** semua contoh uji 20.5, plus regresi: alur inti lengkap (daftar → anggaran → tagihan → lunas → Beranda) tidak pernah kena `429` dalam pemakaian normal; dua permintaan bersamaan yang sama-sama kedaluwarsa tetap memicu **satu** refresh saja dan **tidak** memicu deteksi reuse.
+- **Hendra (Keamanan):** verifikasi S3, S4, S5, S6, S7, N1 tertutup, cek tidak ada celah cek email lewat beda respons `429`/`401`, dan nilai ulang risiko DoS dari batas per email (penyerang bisa mengunci email korban 15 menit; diterima untuk pemakaian lokal, catat di audit).
+- **Indah (DevOps):** `.env.example` backend menambah variabel batas baru dan `CORS_ORIGINS` dengan penjelasan default. `docs/cara-menjalankan.md`: satu paragraf "kalau buka lewat Expo web di port lain, tambahkan ke `CORS_ORIGINS`".
+
+### 20.7 Checklist fase pematangan (status 27 Desember 2026)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a | S3 deteksi reuse refresh token | Dikerjakan di iterasi ini (PMT-01) |
+| 1b | S4 throttle `/auth/refresh` (+ mobile tidak logout saat 429) | Dikerjakan di iterasi ini (PMT-02a/b) |
+| 1c | S5 batas gagal per email | Dikerjakan di iterasi ini (PMT-03) |
+| 1d | S6 CORS default lokal | Dikerjakan di iterasi ini (PMT-04) |
+| 1e | S7 `helmet` | Dikerjakan di iterasi ini (PMT-05) |
+| 1f | N1 throttle buat tagihan | Dikerjakan di iterasi ini (PMT-06) |
+| 2 | Smoke test Prisma ke PostgreSQL asli (docker compose di `infra/`, atau skrip + langkah di `docs/cara-menjalankan.md` dan dicatat belum teruji) + D1 naikkan Prisma | Belum, iterasi pematangan berikutnya |
+| 3a | Paket Beranda/Dompet ikut tanggal server (QA-PRB-01, QA-PRB-02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan) | Belum |
+| 3b | Nit Joko (lihat backlog 19.7 no. 2 + catatan 25 Des: `WeekRow`, W1 butuh keputusan Bagus, W2 `maxWorkers`, skrip `lint` backend) | Belum |
+| 3c | Keputusan karakter terlarang (U+061C, U+200B, U+2060, U+FEFF) | Belum, butuh keputusan Bagus/Hendra |
+| 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM (termasuk skenario 18.8) | Belum |
+
+Status "selesai" baru diisi setelah butirnya lolos QA, audit, review akhir, dan build lokal. **KosKita belum siap untuk tes di HP**: butir 2–4 belum dikerjakan.
+
+### 20.8 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Pematangan 2:** smoke test Prisma ke PostgreSQL asli + D1 (naikkan `prisma` dan `@prisma/client` bersamaan, langsung diuji ke database asli).
+2. **Pematangan 3:** paket kerapian 3a, 3b, 3c (boleh dipecah jadi dua iterasi kalau 3c belum diputuskan).
+3. **Pematangan 4:** panduan Expo Go dan daftar cek manual di HP.
+4. Sisa rendah/info yang tidak masuk daftar Lead PM: D2 (ikut patch SDK Expo stabil, jangan `npm audit fix --force`), S9 (HTTPS di luar jaringan rumah/kos), R2–R4.
+5. **Dibekukan selama fase pematangan** (hanya dibuka lagi atas arahan Lead PM): KLH-03 pengingat lokal, DPT-06 target tabungan, DPT-05 tagihan rutin otomatis.
+
+### 20.9 Selesai jika
+
+- Semua contoh uji PMT-01 s.d. PMT-06 lolos tes backend (unit + e2e) dan tes mobile PMT-02b.
+- Kontrak hanya bertambah respons `429` di `refreshTokens` dan `createBill` (+ deskripsi), tanpa field atau endpoint baru, tanpa migrasi database.
+- Alur inti dari aplikasi tidak pernah kena `429` dalam pemakaian normal, dan refresh yang kena `429`/`5xx` tidak membuat pengguna ter-logout.
+- Audit Hendra menyatakan S3, S4, S5, S6, S7, dan N1 tertutup.
+- Tes lama tetap hijau: backend unit + e2e (351 tes per review 25 Des), mobile typecheck, lint, dan 344 tes.
