@@ -2393,12 +2393,12 @@ Pesan (dikunci di sini, tanpa sandi, tanpa URL):
 | Hal | Status |
 |---|---|
 | `info.version` | **1.7.0** |
-| Empat `pattern` (`RegisterRequest.name`, `UpdateProfileRequest.name`, `CreateGroupRequest.name`, `CreateBillRequest.title`) | Diganti ke pola K154: `'^[^\u0000-\u001F\u007F-\u009F؜​‎‏  ‪-‮⁠⁦-⁩﻿]*$'`. Keempatnya identik. |
+| Empat `pattern` (`RegisterRequest.name`, `UpdateProfileRequest.name`, `CreateGroupRequest.name`, `CreateBillRequest.title`) | Diganti ke pola K154: `'^[^\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069\uFEFF]*$'`. Keempatnya identik. |
 | `info.description` | Teks saja: daftar karakter di aturan umum "Teks satu baris" ditambah empat karakter baru dan penegasan ZWJ/ZWNJ tetap boleh, plus entri riwayat versi 1.7.0. Bukan perubahan bentuk. |
 | Path, skema, field, `required`, status, kode error, pesan `details` | **Tidak berubah.** Pesan tetap "Tidak boleh berisi baris baru atau karakter tersembunyi". |
 | Kompatibilitas | Bentuk request dan respons sama. Request yang dulu lolos dan berisi salah satu dari empat karakter itu sekarang `400 VALIDATION_FAILED`; mobile dan backend diubah di iterasi yang sama, jadi tidak ada klien yang tertinggal. Respons tetap tanpa `pattern`, jadi data lama tetap lolos tes kontrak. |
 
-Sudah dicek dengan `js-yaml` + `RegExp(..., 'u')`: YAML terbaca, empat pattern sama, `Wifi​Des`, `﻿Nadia`, `a⁠b`, `a؜b` ditolak; `Kos 👨‍👩‍👧 Melati` (ZWJ) dan kata Persia dengan ZWNJ diterima.
+Sudah dicek dengan `js-yaml` + `RegExp(..., 'u')`: YAML terbaca, empat pattern sama, `Wifi\u200BDes`, `\uFEFFNadia`, `a\u2060b`, `a\u061Cb` ditolak; `Kos \u{1F468}\u200D\u{1F469}\u200D\u{1F467} Melati` (ZWJ) dan kata Persia dengan ZWNJ diterima.
 
 ### 21.2 Keputusan iterasi
 
@@ -2567,12 +2567,12 @@ const matches = await this.hasher.compare(input.password, found?.passwordHash ??
 
 | Masukan | `hasControlChars` | `safeText` |
 |---|---|---|
-| `Wifi​Desember` | true | `Wifi Desember` |
-| `﻿Nadia` (bentuk BOM di awal) | true | `Nadia` |
-| `Kos⁠Melati` | true | `Kos Melati` |
-| `Kos؜X` | true | `Kos X` |
-| `Kos 👨‍👩‍👧 Melati` (ZWJ) | false | sama persis |
-| `می‌خواهم` (ZWNJ U+200C) | false | sama persis |
+| `Wifi\u200BDesember` | true | `Wifi Desember` |
+| `\uFEFFNadia` (bentuk BOM di awal) | true | `Nadia` |
+| `Kos\u2060Melati` | true | `Kos Melati` |
+| `Kos\u061CX` | true | `Kos X` |
+| `Kos \u{1F468}\u200D\u{1F469}\u200D\u{1F467} Melati` (emoji keluarga dengan ZWJ U+200D) | false | sama persis |
+| `\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645` (kata Persia dengan ZWNJ U+200C) | false | sama persis |
 
 Plus tes backend yang membandingkan kelas karakter `text.ts` dengan keempat `pattern` kontrak (baca YAML). Mobile cukup memakai contoh di atas.
 
