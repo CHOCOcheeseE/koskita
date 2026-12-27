@@ -350,6 +350,17 @@ Catatan: hitungan batas laju dan kunci per email disimpan di memori backend. Res
 
 Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:backend` (termasuk `test/qa-pmt-security.e2e-spec.ts`) dan `npm run test:mobile`.
 
+### Update iterasi 2026-12-27 #2 (pematangan paket 2: smoke test ke PostgreSQL asli, PMT-07 s.d. PMT-10)
+
+Bukan fitur baru. Aplikasi, kontrak API (tetap 1.6.0), dan migrasi **tidak berubah**, jadi backend dan Expo yang sudah jalan tidak perlu diapa-apakan. Yang baru hanya tes: `npm run test:db` menjalankan alur inti (daftar/masuk, Dompet, Patungan, Kuliah, akses antar pengguna) lewat HTTP ke **PostgreSQL sungguhan**, bukan ke database tiruan di memori. Caranya ada di [langkah 6](#6-smoke-test-ke-postgresql-asli-opsional).
+
+```powershell
+git pull                 # ambil kode terbaru (dilakukan sendiri)
+npm run doctor           # tetap hijau, tidak ada migrasi baru
+```
+
+`npm test` / `npm run test:backend` tetap **tidak butuh** PostgreSQL dan tidak pernah menjalankan smoke test ini.
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -387,6 +398,106 @@ Opsi lain:
 
 `npm run dev` menjalankan backend dan Expo sekaligus di satu terminal. Outputnya bercampur, jadi dua terminal terpisah biasanya lebih nyaman.
 
+## 6. Smoke test ke PostgreSQL asli (opsional)
+
+Tes harian (`npm test`) memakai database tiruan di memori supaya cepat dan tidak butuh PostgreSQL. Smoke test ini melengkapinya: alur inti dijalankan ke PostgreSQL sungguhan, jadi query Prisma ikut teruji. Sebelum mulai, migrasi diterapkan dan skema dicek cocok dengan `schema.prisma` (cek drift otomatis).
+
+> **Penting: tes ini MENGOSONGKAN semua tabel di database `koskita_test`** di awal setiap berkas tes. Jangan simpan data apa pun di sana. Database `koskita` (yang dipakai aplikasi di HP) **tidak pernah disentuh**: skrip menolak jalan kalau nama databasenya tidak berakhiran `_test` atau sama dengan `DATABASE_URL`, dan penolakan itu terjadi sebelum ada satu query pun.
+
+Pilih salah satu jalur.
+
+### Jalur A: PostgreSQL Windows (yang dipasang di langkah 1), disarankan
+
+1. Buat database tes, cukup sekali. Buka **SQL Shell (psql)**, masuk sebagai `postgres`, lalu:
+
+   ```sql
+   CREATE DATABASE koskita_test OWNER koskita;
+   ```
+
+   Kalau database ini belum ada, tes berhenti dengan pesan `Database koskita_test belum ada. Buat dulu dengan SQL di docs/cara-menjalankan.md.`, jadi baris di atas memang perlu dijalankan dulu.
+
+2. Tambahkan satu baris ini ke `apps/backend/.env` (sudah ada contohnya di `apps/backend/.env.example`):
+
+   ```
+   DATABASE_URL_TEST="postgresql://koskita:koskita@localhost:5432/koskita_test?schema=public"
+   ```
+
+   Kalau sandi user `koskita` bukan `koskita`, sesuaikan seperti di `DATABASE_URL`.
+
+3. Jalankan:
+
+   ```powershell
+   npm run test:db
+   ```
+
+### Jalur B: Docker Desktop (kalau terpasang)
+
+```powershell
+npm run db:test:up     # PostgreSQL 17 sekali pakai di port 5434, database koskita_test
+npm run test:db
+npm run db:test:down   # matikan dan hapus database tes
+```
+
+Jalur ini cocok kalau database `koskita`-mu sendiri sudah jalan di Docker (`DATABASE_URL` memakai port `5433`, lihat bagian Docker di bawah).
+
+`db:test:up` memakai project compose terpisah (`koskita-test`) dengan volume sendiri dan port **5434**, jadi container dan volume database `koskita` (port `5433`) tidak tersentuh dan boleh tetap menyala. Setelah siap, skrip mencetak baris yang perlu dipakai:
+
+```
+DATABASE_URL_TEST="postgresql://koskita:koskita@localhost:5434/koskita_test?schema=public"
+```
+
+Taruh di `apps/backend/.env` (ganti baris Jalur A kalau ada), atau set sementara di terminal yang sama:
+
+```powershell
+$env:DATABASE_URL_TEST="postgresql://koskita:koskita@localhost:5434/koskita_test?schema=public"
+npm run test:db
+```
+
+Nilai dari terminal selalu menang atas `.env`. Kalau Docker tidak ada atau Docker Desktop belum dibuka, `db:test:up` hanya mencetak pesan singkat (buka Docker Desktop, atau pakai Jalur A) lalu berhenti, tanpa error panjang.
+
+### Kalau lolos
+
+Keluarannya kira-kira seperti ini (jumlah tes bisa bertambah):
+
+```
+PASS test/db/health-auth.db-spec.ts
+PASS test/db/wallet.db-spec.ts
+PASS test/db/split-bill.db-spec.ts
+PASS test/db/bill-throttle.db-spec.ts
+PASS test/db/study.db-spec.ts
+PASS test/db/access.db-spec.ts
+
+Test Suites: 6 passed, 6 total
+Tests:       .. passed, .. total
+```
+
+Target waktunya di bawah 2 menit.
+
+### Pesan penolakan (pengaman database)
+
+Kalau `DATABASE_URL_TEST` tidak aman, tes berhenti **sebelum** migrasi atau query apa pun, dengan salah satu pesan ini:
+
+| Pesan | Artinya dan solusinya |
+|---|---|
+| `Isi DATABASE_URL_TEST, lihat docs/cara-menjalankan.md` | Baris `DATABASE_URL_TEST` belum ada. Ikuti langkah 2 Jalur A. |
+| `DATABASE_URL_TEST bukan URL PostgreSQL yang valid` | Salah ketik. Harus diawali `postgresql://`. |
+| `Parameter <nama> tidak diizinkan di DATABASE_URL_TEST` | Ada parameter setelah `?` selain `schema`, `connection_limit`, `connect_timeout`, `pool_timeout`, `sslmode`. Hapus parameternya. |
+| `DATABASE_URL_TEST harus memakai schema=public` | Ganti `schema=...` menjadi `schema=public`. |
+| `Nama database di DATABASE_URL_TEST harus berakhiran _test (sekarang: <nama>)` | Kamu menunjuk database biasa (misal `koskita`). Pakai `koskita_test`. |
+| `DATABASE_URL_TEST menunjuk database yang sama dengan DATABASE_URL. Tes ini mengosongkan tabel, pakai database terpisah` | Isi `DATABASE_URL_TEST` dan `DATABASE_URL` mengarah ke database yang sama. Pakai database tes terpisah. |
+
+Pesan lain yang mungkin muncul:
+
+| Pesan | Solusi |
+|---|---|
+| `PostgreSQL tidak bisa dihubungi di localhost:5432` (atau `:5434`) | Jalur A: nyalakan service PostgreSQL di `services.msc`. Jalur B: jalankan `npm run db:test:up` dulu. |
+| `Database koskita_test belum ada` | Jalankan `CREATE DATABASE` di langkah 1 Jalur A. |
+| `User atau sandi PostgreSQL ditolak` | Samakan user/sandi di `DATABASE_URL_TEST` dengan langkah 1. |
+| `Skema dan migrasi tidak cocok, lihat docs/04-database.md` | Ada perubahan `schema.prisma` tanpa migrasi. Laporkan ke tim database (Fitri). |
+| `Paket prisma lokal tidak ditemukan` | Jalankan `npm run setup` dulu. |
+
+Status: skrip dan langkah ini siap. Kalau di laptop tim belum ada PostgreSQL maupun Docker, hasilnya ditulis "belum teruji" di laporan dan menunggu dijalankan Lead PM lewat Jalur A.
+
 ## Skrip di root
 
 | Skrip | Fungsi |
@@ -404,6 +515,8 @@ Opsi lain:
 | `npm run build` | Build backend ke `apps/backend/dist` + typecheck mobile |
 | `npm test` | Tes backend (unit + e2e, tanpa database, dijalankan berurutan supaya tidak timeout di laptop yang lambat) lalu tes mobile |
 | `npm run test:backend` / `test:mobile` | Tes salah satu aplikasi saja |
+| `npm run test:db` | Smoke test alur inti ke PostgreSQL asli (`DATABASE_URL_TEST`, database berakhiran `_test`, **dikosongkan**). Lihat langkah 6 |
+| `npm run db:test:up` / `db:test:down` | Nyalakan / matikan PostgreSQL tes sekali pakai di Docker (port 5434, project `koskita-test`). Butuh Docker Desktop yang sedang jalan |
 | `npm run lint` | Typecheck backend dan mobile + ESLint mobile |
 | `npm run audit:backend` / `audit:mobile` | `npm audit` dependensi produksi |
 
@@ -452,3 +565,5 @@ docker compose --env-file .env -f infra/docker-compose.yml up --build
 ```
 
 PostgreSQL container dibuka di port `5433` (supaya tidak bentrok dengan PostgreSQL yang dipasang langsung) dan API di port `3000`. Migrasi dijalankan otomatis setiap backend start.
+
+PostgreSQL untuk smoke test (`npm run db:test:up`, langkah 6) memakai file compose yang sama tapi project lain (`koskita-test`) di port `5434`, jadi tidak pernah menyentuh database di atas.

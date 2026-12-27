@@ -76,7 +76,7 @@ if (!be) {
 
 // Cek apakah semua migrasi (termasuk yang baru, misalnya bill_due_date) sudah diterapkan.
 function checkMigrations() {
-  const res = spawnSync('npx', ['prisma', 'migrate', 'status'], {
+  const res = spawnSync('npx', ['--no-install', 'prisma', 'migrate', 'status'], {
     cwd: 'apps/backend',
     encoding: 'utf8',
     shell: process.platform === 'win32',
