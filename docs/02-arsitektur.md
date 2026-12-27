@@ -1,6 +1,6 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 1.9 · 25 Desember 2026 · Kontrak `info.version` 1.5.0
+> Pemilik dokumen: Bagus (Architect) · Versi 2.0 · 27 Desember 2026 · Kontrak `info.version` 1.6.0
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
@@ -9,6 +9,7 @@
 > Versi 1.7: iterasi DPT-07 "Lanjut anggaran bulan lalu", mobile saja, kontrak 1.4.1 (teks), lihat [bagian 15](#15-iterasi-2026-12-22-dpt-07-lanjut-anggaran-bulan-lalu).
 > Versi 1.8: paket perbaikan PRB-05 s.d. PRB-07 "Bulan anggaran ikut server", mobile saja, kontrak tetap 1.4.1, lihat [bagian 16](#16-iterasi-2026-12-24-prb-bulan-anggaran-ikut-server).
 > Versi 1.9: iterasi DPT-08 "Jatah minggu ini", backend + mobile, kontrak 1.5.0 (penambahan saja), lihat [bagian 17](#17-iterasi-2026-12-25-dpt-08-jatah-minggu-ini).
+> Versi 2.0: fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06, backend + sedikit mobile, kontrak 1.6.0 (perilaku, tanpa skema baru), lihat [bagian 18](#18-pematangan-2026-12-27-paket-pengerasan-keamanan).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -1644,3 +1645,250 @@ Contoh no. 1–10 = produk 19.5 DPT-08a. No. 11–17 tambahan arsitektur. Semua 
 1. Indeks transaksi yang ada cukup untuk dua query agregat tambahan; kalau Fitri menemukan sebaliknya, ditulis di laporannya dan ditangani di iterasi berikut.
 2. Teks final baris "Minggu ini" mengikuti desain Citra; `weekLine` hanya memilih jenis baris.
 3. Transaksi bertanggal masa depan tetap ditolak backend (validasi lama), sehingga "s.d. hari ini" dan "s.d. `weekEnd`" memberi angka yang sama.
+
+---
+
+## 18. Pematangan 2026-12-27: Paket pengerasan keamanan
+
+> Acuan produk: `docs/01-produk.md` bagian 20 (PMT-01 s.d. PMT-06). **Fase pematangan: tidak ada fitur baru.** **Kontrak 1.5.0 → 1.6.0.** Tidak ada field, skema, endpoint, request, kode error, tabel, kolom, atau migrasi baru. Tidak ada layar, rute, atau modul baru.
+
+**Tujuan:** menutup S3, S4, S5, S6, S7, dan N1 di backend, plus satu perbaikan kecil di klien HTTP mobile supaya batas baru di `/auth/refresh` tidak membuat pengguna ter-logout.
+
+**Arsitektur singkat:** keputusan keamanan yang punya aturan bisnis (deteksi reuse, kunci per email) ditaruh di `auth/domain` sebagai logika murni + port, implementasinya di `auth/data`. Batas laju murni per permintaan (refresh, buat tagihan) memakai `@nestjs/throttler` yang sudah ada lewat satu dekorator bersama di `common/presentation`. CORS dan `helmet` pindah ke `configureApp` supaya tes e2e ikut memakainya.
+
+### 18.1 Perubahan kontrak 1.5.0 → 1.6.0
+
+| Bagian | Perubahan |
+|---|---|
+| `info.description` | Blok baru "Batas laju" (semua batas dan angka default di satu tempat) + aturan klien: `429` bukan sesi habis. Riwayat versi 1.6.0. |
+| `refreshTokens` | `description`: deteksi pemakaian ulang mencabut semua sesi pengguna, tetap `401 SESSION_EXPIRED`; batas 30/menit/IP; klien tidak boleh hapus sesi saat `429`/`5xx`. Respons baru `'429': TooManyRequests`. Teks `401` menyebut "dicabut". |
+| `login` | `description` baru: batas per email 5 gagal / 15 menit, `429` walau sandi benar, sama untuk email tak terdaftar. Respons `429` sudah ada sejak 1.0.0. |
+| `createBill` | `description`: batas 20 / 10 menit / pengguna, dihitung untuk semua percobaan. Respons baru `'429': TooManyRequests`. |
+
+Yang **tidak** berubah: semua skema, semua request, semua kode error (`TOO_MANY_REQUESTS` dan pesannya sudah ada di `HttpErrorFilter`), endpoint lain.
+
+Kompatibilitas: klien 1.5.x sudah menangani `429` lewat pesan umum di `toAppError`. Satu-satunya perubahan perilaku klien yang wajib adalah PMT-02b (K112), dan itu memperbaiki klien lama, bukan memecahnya.
+
+### 18.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K106 | Versi naik **minor** ke 1.6.0, bukan patch 1.5.1 | Patch dipakai untuk perubahan teks saja (preseden 1.4.1). Di sini server berperilaku baru (`429` baru, pencabutan sesi) yang wajib ditangani klien (PMT-02b). Tidak ada skema baru, jadi `gen:api`/`gen:contract` hanya mengubah tipe respons dua operasi. |
+| K107 | **Deteksi reuse = cabut semua refresh token aktif milik pengguna** (`revokedAt = now` untuk semua baris `userId` yang `revokedAt IS NULL`). Tanpa kolom "family", tanpa migrasi | Produk PMT-01. Satu `updateMany` pada kolom yang sudah ada. Mencabut per keluarga butuh kolom baru dan tidak lebih aman untuk aplikasi lokal. |
+| K108 | `RefreshTokenRepository.consume` mengembalikan **alasan** (`ConsumeResult`, 18.4), plus port baru `revokeAllForUser(userId, now): Promise<number>`. **Use case** `refresh` yang memutuskan pencabutan | Aturan "kapan dianggap pencurian" adalah aturan bisnis, jadi tempatnya `domain` dan bisa dites dengan repository tiruan. Repository hanya melaporkan fakta. |
+| K109 | Urutan klasifikasi di repository: tidak ada → `not_found`; `usedAt` terisi → `reused` (walau juga dicabut/kedaluwarsa); `revokedAt` terisi → `revoked`; `expiresAt <= now` → `expired`; lalu `updateMany` bersyarat: `count === 1` → `ok`, `count === 0` → `race` | Token yang pernah ditukar lalu muncul lagi selalu tanda bahaya, berapa pun umurnya. Logout hanya mengisi `revokedAt` pada token yang belum dipakai, jadi `revoked` tidak tertukar dengan `reused`. Mencabut ulang bersifat idempoten. |
+| K110 | `race` (dua request bersamaan dengan token sama, satu kalah di `updateMany`) → `401` **tanpa** mencabut sesi | Hanya terjadi bila dua permintaan datang di milidetik yang sama. Mobile sudah `refreshOnce`, jadi mencabut semua sesi karena ini = salah tuduh. Pencuri yang benar-benar balapan dengan korban tetap terdeteksi di percobaan berikutnya. |
+| K111 | Semua cabang penolakan di `refresh` melempar error yang **sama persis** (`401 SESSION_EXPIRED`, pesan lama). Tidak ada log yang memuat token | Produk PMT-01: tidak membocorkan deteksi. Log keamanan sengaja tidak masuk (18.9). |
+| K112 | Mobile: `doRefresh` mengembalikan hasil bertipe, bukan `boolean`: `'ok' \| 'expired' \| { kind: 'transient'; error: AppError }`. Pemilah status = fungsi murni `classifyRefreshFailure(status): 'expired' \| 'transient'` di `apps/mobile/src/data/api/refresh-outcome.ts`: `400` dan `401` → `expired`; selain itu (`429`, `5xx`, status tak terduga) → `transient`. `transient` → lempar `toAppError(res)` tanpa `expireSession()` | Produk PMT-02b. Ini aturan protokol HTTP, jadi tempatnya `data`, bukan `domain`. Default `transient` untuk status tak dikenal: lebih baik pengguna melihat error lalu muat ulang daripada kehilangan sesi. Error jaringan tetap seperti sekarang. |
+| K113 | **Kunci per email ada di `auth/domain`**, bukan di guard throttler. Fungsi murni `auth/domain/login-attempts.ts` + port `LoginAttemptStore` (`get`, `set`, `delete`, semua `Promise`), implementasi `InMemoryLoginAttemptStore` di `auth/data` | `ThrottlerGuard` menghitung **semua** permintaan sebelum handler jalan, sedangkan PMT-03 hanya menghitung **gagal**, me-reset saat berhasil, dan membalas `429` walau sandi benar. Itu aturan bisnis login. Port berbentuk `Promise` supaya bisa diganti penyimpanan database nanti tanpa mengubah use case. |
+| K114 | Penyimpanan hitungan **di memori proses**, bukan database | Produk PMT-03. Backend lokal satu proses; tanpa migrasi. Konsekuensi yang diterima: hitungan hilang saat restart dan tidak dibagi antarproses. Dicatat untuk audit Hendra. |
+| K115 | Cek kunci dilakukan **paling awal** di `login` (sebelum `findByEmail` dan bcrypt). Gagal dicatat di semua cabang `INVALID_CREDENTIALS` (email tidak ada, sandi salah, sandi > 72 byte). Berhasil → `delete(key)` | Terkunci = balasan sama dan cepat untuk email terdaftar maupun tidak, jadi tidak ada celah cek email. Sandi benar saat terkunci tidak pernah dicek, jadi waktu respons tidak membocorkan apa pun. |
+| K116 | Jendela tetap sejak gagal pertama: rekaman `{ firstFailureAt, failures }`. Terkunci bila `failures >= max` dan `now < firstFailureAt + window`. Gagal saat jendela sudah lewat memulai rekaman baru | Sama persis dengan kalimat produk "sampai 15 menit sejak gagal pertama di jendela itu lewat". Mudah dites dengan `Clock` tiruan. |
+| K117 | Memori dibatasi: `InMemoryLoginAttemptStore` membuang rekaman yang jendelanya sudah lewat setiap kali jumlah entri > 10.000 (sapuan saat `set`). Tanpa timer | Email acak dari penyerang tidak boleh membuat `Map` tumbuh tanpa batas. Tanpa `setInterval` supaya Jest tidak tertahan handle terbuka. |
+| K118 | Satu dekorator bersama `@RateLimit(name, guard?)` di `common/presentation/rate-limit.ts`: memasang `ThrottlerGuard` (atau guard yang diberikan) **dan** `SkipThrottle` untuk semua nama bucket lain. Nama bucket = satu konstanta `THROTTLE_BUCKETS = ['default', 'join', 'refresh', 'bill']`. `register`, `login`, `joinGroup` ikut pindah ke dekorator ini | `ThrottlerGuard` menjalankan **semua** bucket terdaftar kecuali di-skip. Pola sekarang (`@SkipThrottle({ join: true })` manual) akan diam-diam membuat login ikut terkena bucket `refresh` dan `bill` begitu bucket ditambah. Dekorator ini menutup jebakan itu sekali untuk seterusnya. |
+| K119 | Bucket baru di `ThrottlerModule`: `refresh` (`REFRESH_THROTTLE_LIMIT` 30, `REFRESH_THROTTLE_TTL_MS` 60000, tracker IP bawaan) dan `bill` (`BILL_THROTTLE_LIMIT` 20, `BILL_THROTTLE_TTL_MS` 600000). Kunci per email: `LOGIN_EMAIL_MAX_FAILURES` 5, `LOGIN_EMAIL_WINDOW_MS` 900000. Semua masuk `POSITIVE_NUMBERS` di `config/env.ts` | Angka produk 20.5. Semua lewat env seperti batas lama, divalidasi saat start. |
+| K120 | `bill` memakai `UserThrottlerGuard extends ThrottlerGuard` (di `common/presentation/rate-limit.ts`) dengan `getTracker` = `user:<req.user.id>` | Produk PMT-06: per pengguna, bukan IP. Guard global `JwtAuthGuard` jalan lebih dulu, jadi `req.user` sudah terisi. Bila kosong, jatuh ke IP (batas tidak pernah terlewat). |
+| K121 | CORS: fungsi murni `resolveCorsOrigins(raw: string \| undefined): string[]` di `apps/backend/src/config/cors.ts`. Kosong/tidak diisi → `['http://localhost:8081', 'http://127.0.0.1:8081']`. Diisi → daftar itu saja. Ada `*` → **backend menolak start** lewat `validateEnv` dengan pesan "CORS_ORIGINS tidak boleh berisi *; tulis origin satu per satu, pisahkan koma" | Produk PMT-04 menyerahkan "abaikan atau tolak"; saya pilih tolak karena gagal jelas saat start lebih mudah dipahami daripada CORS yang diam-diam tidak jalan. Permintaan tanpa `Origin` (HP, `curl`, Supertest) tidak terpengaruh. |
+| K122 | `enableCors` dan `helmet()` pindah dari `main.ts` ke `configureApp(app)`, membaca `CORS_ORIGINS` lewat `app.get(ConfigService)`. `helmet` dengan pengaturan bawaan, dipasang paling awal di `configureApp`. `app.disable('x-powered-by')` tetap di `main.ts` | Produk PMT-05: tes e2e memakai header dan CORS yang sama dengan backend lokal. Satu-satunya dependensi baru di seluruh iterasi: `helmet` (MIT, gratis). |
+| K123 | W1/I-1 (query agregat tanpa transaksi baca) **tidak** diputuskan di iterasi ini | Bukan bagian paket 1. Diputuskan di paket pematangan 3 (checklist 3b) supaya risiko tidak tercampur. |
+
+### 18.3 Alur
+
+```mermaid
+flowchart LR
+  subgraph B["apps/backend"]
+    direction TB
+    CFG["app.setup.ts configureApp<br/>helmet + CORS (resolveCorsOrigins)"]
+    RL["common/presentation/rate-limit.ts<br/>@RateLimit(name), UserThrottlerGuard"]
+    AC["auth.controller<br/>register/login: RateLimit('default')<br/>refresh: RateLimit('refresh')"]
+    SC["split-bill.controller<br/>join: RateLimit('join')<br/>createBill: RateLimit('bill', UserThrottlerGuard)"]
+    RL -.-> AC
+    RL -.-> SC
+    AC --> UC["AuthUseCases (domain)<br/>login: cek kunci → cek sandi → catat gagal / reset<br/>refresh: consume → reused? revokeAllForUser"]
+    UC --> LA["login-attempts.ts (murni)<br/>isLocked, recordFailure"]
+    UC --> P1["port LoginAttemptStore"] --> IM["InMemoryLoginAttemptStore (data)"]
+    UC --> P2["port RefreshTokenRepository<br/>consume → status, revokeAllForUser"] --> PR["PrismaRefreshTokenRepository (data)"]
+  end
+  PR --> DB[("PostgreSQL<br/>tanpa migrasi")]
+  subgraph Mo["apps/mobile"]
+    CL["data/api/client.ts doRefresh"] --> CF["refresh-outcome.ts<br/>classifyRefreshFailure (murni)"]
+    CF -->|"400/401"| EX["expireSession → layar Masuk"]
+    CF -->|"429/5xx"| TR["lempar AppError, sesi tetap"]
+  end
+  CL -->|"POST /v1/auth/refresh"| AC
+  CT["contracts/openapi.yaml 1.6.0"] -.-> AC
+  CT -.-> CL
+```
+
+### 18.4 Antarmuka domain backend (TS murni, tanpa import framework)
+
+```ts
+// auth/domain/ports.ts (perubahan)
+export type ConsumeResult =
+  | { status: 'ok'; userId: string }
+  | { status: 'reused'; userId: string }
+  | { status: 'revoked' }
+  | { status: 'expired' }
+  | { status: 'not_found' }
+  | { status: 'race' };
+
+export interface RefreshTokenRepository {
+  create(input: { userId: string; tokenHash: string; expiresAt: Date }): Promise<void>;
+  /** Tandai terpakai secara atomik bila masih berlaku. Selain itu laporkan alasannya (K109). */
+  consume(tokenHash: string, now: Date): Promise<ConsumeResult>;
+  revoke(tokenHash: string, userId: string, now: Date): Promise<void>;
+  /** Cabut semua token aktif milik `userId`. Balas jumlah baris yang dicabut. */
+  revokeAllForUser(userId: string, now: Date): Promise<number>;
+}
+
+export interface LoginAttemptRecord { firstFailureAt: Date; failures: number }
+export interface LoginAttemptStore {
+  get(key: string): Promise<LoginAttemptRecord | null>;
+  set(key: string, record: LoginAttemptRecord): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export interface AuthSettings {
+  refreshTokenTtlDays: number;
+  loginMaxFailures: number; // default 5
+  loginWindowMs: number;    // default 900_000
+}
+export const LOGIN_ATTEMPT_STORE = Symbol('LOGIN_ATTEMPT_STORE');
+
+// auth/domain/login-attempts.ts (baru)
+export interface LoginLimit { maxFailures: number; windowMs: number }
+/** Terkunci bila failures >= max dan now < firstFailureAt + window. */
+export function isLocked(record: LoginAttemptRecord | null, now: Date, limit: LoginLimit): boolean;
+/** Rekaman sesudah satu gagal: null / jendela lewat → { now, 1 }; selain itu failures + 1. */
+export function recordFailure(record: LoginAttemptRecord | null, now: Date, limit: LoginLimit): LoginAttemptRecord;
+/** Kunci = email.trim().toLowerCase() (sama dengan normalisasi login). */
+export function loginAttemptKey(email: string): string;
+```
+
+Kerangka use case:
+
+```ts
+async login(input) {
+  const key = loginAttemptKey(input.email);
+  const now = this.clock.now();
+  if (isLocked(await this.attempts.get(key), now, limit)) throw tooManyRequests();
+  // ... findByEmail + bcrypt seperti sekarang ...
+  if (!found || !ok) {
+    await this.attempts.set(key, recordFailure(await this.attempts.get(key), now, limit));
+    throw invalidCredentials();
+  }
+  await this.attempts.delete(key);
+  // ... issueTokens ...
+}
+
+async refresh(token) {
+  const now = this.clock.now();
+  const result = await this.refreshTokens.consume(this.tokenFactory.hash(token), now);
+  if (result.status === 'reused') await this.refreshTokens.revokeAllForUser(result.userId, now);
+  if (result.status !== 'ok') throw sessionExpired(); // satu error untuk semua cabang (K111)
+  return this.issueTokens(result.userId);
+}
+```
+
+`tooManyRequests()` = `new AppError(429, 'TOO_MANY_REQUESTS', 'Terlalu banyak percobaan. Coba lagi sebentar.')`, pesan sama dengan `HttpErrorFilter` untuk `429` throttler. Taruh sebagai helper di `common/domain/app-error.ts` supaya satu sumber.
+
+### 18.5 Rincian per lapisan
+
+| App | Lapisan | Berkas | Perubahan |
+|---|---|---|---|
+| backend | domain | `auth/domain/ports.ts` | `ConsumeResult`, `revokeAllForUser`, `LoginAttemptStore`, `AuthSettings` bertambah (18.4). |
+| backend | domain | `auth/domain/login-attempts.ts` (baru) | `isLocked`, `recordFailure`, `loginAttemptKey`. |
+| backend | domain | `auth/domain/auth.use-cases.ts` | `login` dan `refresh` sesuai 18.4. Konstruktor menerima `LoginAttemptStore`. |
+| backend | domain | `common/domain/app-error.ts` | Helper `tooManyRequests()`. |
+| backend | data | `auth/data/prisma-auth.repositories.ts` | `consume` melapor status (K109), `revokeAllForUser`. |
+| backend | data | `auth/data/in-memory-login-attempt.store.ts` (baru) | `Map` + sapuan > 10.000 entri (K117). |
+| backend | presentation | `common/presentation/rate-limit.ts` (baru) | `THROTTLE_BUCKETS`, `@RateLimit(name, guard?)`, `UserThrottlerGuard`. |
+| backend | presentation | `auth/presentation/auth.controller.ts`, `split-bill/presentation/split-bill.controller.ts` | Pindah ke `@RateLimit`; `refresh` → `'refresh'`; `createBill` → `'bill'` + `UserThrottlerGuard`. |
+| backend | wiring | `app.module.ts`, `auth/auth.module.ts` | Bucket `refresh`, `bill`; provider `LOGIN_ATTEMPT_STORE`; `AuthSettings` dari env. |
+| backend | config | `config/env.ts`, `config/cors.ts` (baru), `app.setup.ts`, `main.ts` | Env baru di `POSITIVE_NUMBERS`, tolak `*` (K121); CORS + `helmet` di `configureApp` (K122). |
+| backend | contract | `src/contract/schema.d.ts` | `npm --prefix apps/backend run gen:contract`. |
+| backend | tes | `test/support/env.ts` | Batas baru dinaikkan (mis. 1000) supaya tes lama tidak kena; tes batas khusus menurunkannya di berkasnya sendiri seperti `throttle.e2e-spec.ts`. |
+| mobile | data | `data/api/refresh-outcome.ts` (baru), `data/api/client.ts` | K112. |
+| mobile | data | `data/api/schema.d.ts` | `npm --prefix apps/mobile run gen:api`. |
+| mobile | presentation | form buat tagihan | Hanya dicek: error `429` tampil, isian tidak hilang (PMT-06). Ubah hanya bila ternyata mengosongkan isian. |
+| database | | `apps/backend/prisma/` | **Tidak berubah.** |
+
+### 18.6 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain)** · `docs/03-desain.md`
+- [ ] Konfirmasi pesan `429` yang sudah ada dipakai untuk login terkunci, refresh sibuk, dan tagihan terlalu banyak; isian form tagihan tetap utuh. Tanpa layar baru.
+
+**Langkah B: Fitri (Database)**
+- [ ] Tidak ada perubahan skema. Di laporan: apakah ada indeks pada `refresh_tokens(user_id)` untuk `revokeAllForUser`. Kalau belum ada, cukup dicatat (data lokal kecil); tidak ada migrasi di iterasi ini.
+
+**Langkah C: Eko (Backend)** · `apps/backend/` (kecuali `prisma/`)
+- [ ] `gen:contract`, `npm --prefix apps/backend install helmet`.
+- [ ] Tes dulu: `login-attempts.spec.ts` (18.7 no. 1–6), `auth.use-cases.spec.ts` (no. 7–14), `cors.spec.ts` (no. 15–16), `env.spec.ts` (env baru, no. 17).
+- [ ] Implementasi baris backend di 18.5.
+- [ ] E2e: contoh uji produk 20.5 PMT-01 s.d. PMT-06 (refresh reuse, dua sesi, logout, 31 refresh, login per email, preflight CORS, header helmet, 21 tagihan, pengguna B tidak terpengaruh). Untuk per email pakai `Clock` yang bisa digeser; untuk throttler pakai TTL pendek lewat env di berkas tes tersendiri.
+- [ ] Bukti: `npm --prefix apps/backend run test`, `run test:e2e`, `run lint`, `run build` hijau (351 tes lama tetap hijau).
+
+**Langkah D: Dimas (Mobile)** · `apps/mobile/`
+- [ ] `gen:api`, tes `classifyRefreshFailure` dan tes `ApiClient` (18.7 no. 18–21).
+- [ ] Implementasi K112; cek form tagihan saat `429`.
+- [ ] Bukti: `npm --prefix apps/mobile run typecheck`, `run lint`, `run test` hijau (344 tes lama tetap hijau).
+
+**Langkah E: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Gilang: contoh uji produk 20.5 + regresi alur inti tanpa `429`; dua request kedaluwarsa bersamaan memicu satu refresh dan tidak memicu reuse.
+- [ ] Hendra: S3–S7 + N1 tertutup; respons terkunci identik untuk email terdaftar/tidak; nilai risiko DoS kunci email dan `race` tanpa pencabutan (K110).
+- [ ] Indah: `.env.example` (variabel K119 + `CORS_ORIGINS` dengan default K121), paragraf CORS di `docs/cara-menjalankan.md`.
+- [ ] Joko: `git diff apps/backend/prisma/` kosong; tidak ada `@SkipThrottle` manual tersisa di controller (semua lewat `@RateLimit`); kontrak hanya beda di 18.1.
+
+### 18.7 Contoh uji bersama (tambahan arsitektur, melengkapi produk 20.5)
+
+`limit` = `{ maxFailures: 5, windowMs: 900000 }`, `T` = `2026-12-27T03:00:00Z`.
+
+| # | Fungsi | Masukan | Hasil |
+|---|---|---|---|
+| 1 | `isLocked` | `null` | `false` |
+| 2 | `isLocked` | `{ T, 4 }`, now = T + 1 menit | `false` |
+| 3 | `isLocked` | `{ T, 5 }`, now = T + 14:59.999 | `true` |
+| 4 | `isLocked` | `{ T, 5 }`, now = T + 15:00 | `false` |
+| 5 | `recordFailure` | `{ T, 5 }`, now = T + 15:00 | `{ T + 15:00, 1 }` (jendela baru) |
+| 6 | `loginAttemptKey` | `' Nadia@Kampus.ac.id '` | `'nadia@kampus.ac.id'` |
+| 7 | use case `refresh` | repo `consume` → `reused` (user U) | `revokeAllForUser(U)` dipanggil sekali; `401 SESSION_EXPIRED` |
+| 8 | use case `refresh` | `revoked` / `expired` / `not_found` / `race` | `revokeAllForUser` **tidak** dipanggil; `401` dengan kode dan pesan identik dengan no. 7 |
+| 9 | use case `refresh` | `ok` | token baru terbit, `revokeAllForUser` tidak dipanggil |
+| 10 | use case `login` | store terkunci, sandi benar | `429`; `findByEmail` dan `hasher.compare` **tidak** dipanggil |
+| 11 | use case `login` | sandi salah | store `set` dengan `failures` + 1, `401` |
+| 12 | use case `login` | email tidak terdaftar | store `set` juga dipanggil (perilaku sama), `401` |
+| 13 | use case `login` | 4 gagal lalu berhasil | store `delete(key)` dipanggil |
+| 14 | use case `login` | sandi > 72 byte | dihitung gagal, `401` |
+| 15 | `resolveCorsOrigins` | `undefined` / `''` / `' , '` | `['http://localhost:8081', 'http://127.0.0.1:8081']` |
+| 16 | `resolveCorsOrigins` | `'http://192.168.1.5:8081, http://localhost:19006'` | dua origin itu saja, sudah di-trim |
+| 17 | `validateEnv` | `CORS_ORIGINS: 'http://localhost:8081,*'` | lempar error yang menyebut `CORS_ORIGINS` |
+| 18 | `classifyRefreshFailure` | 400 / 401 | `'expired'` |
+| 19 | `classifyRefreshFailure` | 429 / 500 / 503 / 418 | `'transient'` |
+| 20 | `ApiClient` | request kena 401, refresh dibalas 429 | token di storage tetap, `onSessionExpired` tidak terpanggil, error `TOO_MANY_REQUESTS` dilempar |
+| 21 | `ApiClient` | request kena 401, refresh dibalas 401 | token dihapus, `onSessionExpired` terpanggil sekali |
+
+### 18.8 Titik rawan untuk direview
+
+1. **Bucket bocor** (K118): setelah bucket `refresh` dan `bill` ditambah, login yang masih memakai `@SkipThrottle({ join: true })` manual akan ikut dihitung di dua bucket baru. E2e "login dari IP yang sama tetap jalan setelah 30 refresh" menangkap ini.
+2. **`reused` vs `revoked`** (K109): `usedAt` dicek sebelum `revokedAt`. Kalau terbalik, token yang sudah diputar lalu ikut dicabut massal tidak lagi memicu deteksi pada percobaan berikutnya.
+3. **Cek kunci sebelum bcrypt** (K115): kalau cek kunci ditaruh sesudah `compare`, waktu respons membocorkan apakah sandi benar.
+4. **CORS hanya di `configureApp`** (K122): `main.ts` tidak boleh lagi memanggil `enableCors`, supaya tidak ada dua konfigurasi.
+5. **Mobile default `transient`** (K112): hanya `400`/`401` yang menghapus sesi. Jangan dibalik jadi "hanya 429/5xx yang transient".
+6. **Env tes** (18.5): `test/support/env.ts` harus menaikkan semua batas baru, kalau tidak e2e lama yang sering login atau membuat banyak tagihan akan gagal acak.
+
+### 18.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Kolom "family" refresh token, daftar hitam access token | K107; tanpa migrasi, access token berumur pendek. |
+| Penyimpanan hitungan login di database atau Redis | K114; lokal satu proses, Redis bukan bagian stack. |
+| Log/notifikasi "deteksi reuse terpicu", layar daftar perangkat, 2FA, verifikasi email | Fitur baru, dibekukan selama fase pematangan (produk 20.5). |
+| Jeda toleransi (grace window) untuk reuse | Produk PMT-01; mobile sudah `refreshOnce`. |
+| Indeks baru `refresh_tokens(user_id)` | Butuh migrasi; dicek Fitri, ditangani di paket 2 bila perlu. |
+| D1 (naik Prisma), W1/I-1, W2, skrip `lint` backend, paket 2–4 | Produk 20.4–20.5, checklist pematangan. |
+
+### 18.10 Asumsi iterasi
+
+1. Backend lokal berjalan sebagai satu proses, jadi throttler bawaan (memori) dan `InMemoryLoginAttemptStore` cukup.
+2. `req.ip` di lokal adalah alamat HP/emulator di jaringan yang sama (tanpa proxy), jadi bucket per IP masuk akal. Kalau nanti ada reverse proxy, `trust proxy` perlu diatur; di luar lingkup.
+3. Risiko yang diterima: kalau respons refresh hilang di jaringan setelah server memutar token lalu klien mengulang dengan token lama, itu terbaca `reused` dan semua sesi dicabut. Pengguna cukup masuk lagi (produk PMT-01, tanpa grace window).

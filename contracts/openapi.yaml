@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: KosKita API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Kontrak API KosKita, satu-satunya acuan untuk apps/mobile dan apps/backend.
 
@@ -26,7 +26,20 @@ info:
       (`Bill.title`, `User.name`, `MemberRef.name`, nama grup) bisa saja masih berisi karakter itu,
       jadi klien yang menyalin teks ke luar aplikasi tetap wajib menetralkannya.
 
+    Batas laju (semua membalas `429 TOO_MANY_REQUESTS`, angka default, bisa diatur lewat env backend):
+    - `register`, `login`: per IP (bawaan sejak 1.0.0). `login` juga per email: 5 gagal dalam 15 menit (1.6.0).
+    - `refreshTokens`: 30 per menit per IP (1.6.0).
+    - `joinGroup`: per IP (didokumentasikan sejak 1.2.0).
+    - `createBill`: 20 per 10 menit per pengguna (1.6.0).
+    Klien tidak boleh menganggap `429` sebagai sesi habis. Hanya `401` yang berarti harus masuk lagi.
+
     Riwayat versi (semua perubahan sejak 1.0.0 kompatibel, bentuk request/respons klien lama tetap jalan):
+    - 1.6.0 (27 Des 2026, fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06): tidak ada field,
+      skema, endpoint, request, atau kode error baru. Perilaku keamanan baru: respons `429` (skema
+      `TooManyRequests` yang sudah ada) di `refreshTokens` dan `createBill`; `login` membalas `429` setelah
+      5 gagal per email dalam 15 menit, termasuk bila sandi benar dan bila email tidak terdaftar; refresh token
+      yang sudah pernah ditukar lalu dikirim lagi mencabut **semua** sesi pengguna itu (tetap `401
+      SESSION_EXPIRED`, sama dengan token tidak sah). Header keamanan dan CORS tidak tampak di kontrak.
     - 1.5.0 (25 Des 2026, DPT-08 "Jatah minggu ini"): penambahan saja. Skema baru `WeeklyAllowance` dan field
       `BudgetStatus.week` (`WeeklyAllowance` atau `null`), **tidak** masuk `required` supaya klien dan tes lama
       tetap valid. Server 1.5.0 selalu mengirim `week` (objek untuk bulan berjalan, `null` untuk bulan lain);
@@ -129,6 +142,14 @@ paths:
       tags: [auth]
       operationId: login
       summary: Masuk dengan email dan kata sandi (AKN-02)
+      description: |
+        Dua lapis batas (PMT-03, sejak 1.6.0):
+        - Per IP, seperti sebelumnya.
+        - Per email yang dinormalkan (spasi awal/akhir dibuang, huruf kecil): 5 kali `401 INVALID_CREDENTIALS`
+          untuk email yang sama dalam 15 menit → percobaan berikutnya untuk email itu dibalas `429` sampai
+          15 menit sejak gagal pertama di jendela itu lewat. Saat terkunci, sandi yang benar pun dibalas `429`.
+          Login berhasil sebelum batas me-reset hitungan. Perilaku sama untuk email terdaftar dan tidak terdaftar.
+        Pesan `429` sama dengan batas lain; tidak menyebut "akun dikunci".
       security: []
       requestBody:
         required: true
@@ -159,7 +180,18 @@ paths:
       tags: [auth]
       operationId: refreshTokens
       summary: Tukar refresh token dengan pasangan token baru (rotasi)
-      description: Refresh token lama langsung tidak berlaku setelah dipakai.
+      description: |
+        Refresh token lama langsung tidak berlaku setelah dipakai.
+
+        Deteksi pemakaian ulang (PMT-01, sejak 1.6.0): kalau refresh token yang sudah dipakai dikirim lagi,
+        semua sesi pengguna dicabut (semua refresh token aktif miliknya, di semua perangkat). Balasannya tetap
+        `401 SESSION_EXPIRED`, sama persis dengan token tidak sah, jadi tidak membocorkan bahwa deteksi terpicu.
+        Token yang dicabut lewat `logout`, kedaluwarsa, atau tidak dikenal: `401` tanpa mencabut sesi lain.
+        Access token yang sudah terbit tetap berlaku sampai `accessTokenExpiresAt`.
+
+        Batas laju (PMT-02a, sejak 1.6.0): 30 permintaan per menit per IP, terpisah dari batas login/register.
+        Klien **tidak boleh** menghapus sesi saat menerima `429` atau `5xx` dari endpoint ini; hanya `401` (dan
+        `400`, token rusak) yang berarti sesi habis.
       security: []
       requestBody:
         required: true
@@ -177,11 +209,13 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
-          description: 'Refresh token tidak valid, sudah dipakai, atau kedaluwarsa (`SESSION_EXPIRED`). Mobile mengarahkan ke layar Masuk dengan pesan "Sesi berakhir, silakan masuk lagi".'
+          description: 'Refresh token tidak valid, sudah dipakai, dicabut, atau kedaluwarsa (`SESSION_EXPIRED`). Mobile mengarahkan ke layar Masuk dengan pesan "Sesi berakhir, silakan masuk lagi".'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /v1/auth/logout:
     post:
@@ -675,6 +709,9 @@ paths:
         `dueDate` opsional (PTG-06a). Tanggal di luar rentang hari ini (WIB) s.d. hari ini + 366 hari,
         format bukan `YYYY-MM-DD`, atau tanggal mustahil (`2026-02-30`) → `400 VALIDATION_FAILED`
         dengan `details.dueDate`, contoh pesan "Jatuh tempo tidak boleh sebelum hari ini".
+
+        Batas laju (PMT-06, sejak 1.6.0): 20 permintaan per 10 menit per pengguna (dari token, bukan IP),
+        dihitung untuk semua percobaan termasuk yang gagal validasi. Endpoint tagihan lain tidak ikut dibatasi.
       requestBody:
         required: true
         content:
@@ -709,6 +746,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /v1/bills/{billId}:
     parameters:
