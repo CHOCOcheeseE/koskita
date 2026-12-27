@@ -21,6 +21,8 @@
     "build": "npm --prefix apps/backend run build && npm --prefix apps/mobile run typecheck",
     "test": "npm run test:backend && npm run test:mobile",
     "test:backend": "npm --prefix apps/backend test",
+    "test:backend:unit": "npm --prefix apps/backend run test:unit --",
+    "test:backend:e2e": "npm --prefix apps/backend run test:e2e --",
     "test:db": "npm --prefix apps/backend run test:db",
     "db:test:up": "node scripts/db-test.mjs up",
     "db:test:down": "node scripts/db-test.mjs down",

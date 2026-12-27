@@ -383,6 +383,32 @@ Yang bisa dirasakan di HP:
 - Salah ketik sandi tetap dihitung untuk kunci 5 kali per email, tapi gangguan server (misal backend sempat error) **tidak lagi** ikut menghabiskan jatah percobaan (PMT-11).
 - Kalau sesi berakhir, layar Masuk dan bilah "Sesi berakhir" muncul **sekali saja**, walau beberapa permintaan gagal bersamaan (PMT-12).
 
+### Update iterasi 2026-12-27 #3 (pematangan: sesi dan teks aman, PMT-17 s.d. PMT-22)
+
+Bukan fitur baru. Kontrak API naik ke **1.7.0**, tapi bentuk request dan respons tidak berubah (hanya pola validasi nama/judul). **Tidak ada migrasi** dan tidak ada dependensi baru (lockfile backend hanya menaikkan satu paket alat dev lewat `npm audit fix`). Cukup:
+
+```powershell
+git pull                 # ambil kode terbaru (dilakukan sendiri)
+npm run setup            # sinkronkan dependensi dengan lockfile terbaru
+npm run doctor           # tetap hijau, tidak ada migrasi baru
+npm run lint             # typecheck + ESLint backend dan mobile
+npm test                 # tes backend lalu mobile, tanpa database
+```
+
+Backend yang sedang jalan perlu di-restart (Ctrl+C lalu `npm run dev:backend`), dan Expo dibuka ulang dengan cache bersih: `npm --prefix apps/mobile run start -- -c`. Backend dan aplikasi di HP harus versi yang sama, karena keduanya sama-sama memakai daftar karakter terlarang yang baru.
+
+Yang berubah untuk perintah di laptop (PMT-21):
+
+- Skrip baru `npm run test:backend:unit -- <pola>` dan `npm run test:backend:e2e -- <pola>` untuk menyaring tes backend dengan benar. Penjelasan lengkap, termasuk kenapa `npm test -- <pola>` menyesatkan, ada di [Menyaring tes](#menyaring-tes).
+- `npm run test:backend` tidak meneruskan flag tambahan ke npm, dan kode keluarnya tetap bukan nol kalau unit atau e2e gagal.
+
+Yang bisa dirasakan di HP:
+
+- Baru masuk lagi setelah "Sesi berakhir", lalu ada balasan lama dari sesi sebelumnya yang telat datang (sinyal lambat): kamu **tetap masuk**, tidak ditendang ke layar Masuk lagi (PMT-17).
+- Saat sesi memang berakhir, pesan yang muncul tetap "Sesi berakhir", bukan pesan error umum, walau penyimpanan HP sedang bermasalah (PMT-18).
+- Nama, nama grup, atau judul tagihan yang ditempel dan membawa karakter tak terlihat (misal spasi lebar-nol) sekarang ditolak dengan pesan yang sama seperti sebelumnya: "Tidak boleh berisi baris baru atau karakter tersembunyi". Emoji gabungan seperti 👨‍👩‍👧 tetap boleh (PMT-20). Data lama tidak diubah dan tetap tampil rapi.
+- Backend tidak lagi bisa mati mendadak karena satu proses hash login yang gagal (PMT-19).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -537,6 +563,7 @@ Status: skrip dan langkah ini siap. Kalau di laptop tim belum ada PostgreSQL mau
 | `npm run build` | Build backend ke `apps/backend/dist` + typecheck mobile |
 | `npm test` | Tes backend (unit paralel setengah core CPU, e2e berurutan, tanpa database) lalu tes mobile |
 | `npm run test:backend` / `test:mobile` | Tes salah satu aplikasi saja |
+| `npm run test:backend:unit -- <pola>` / `test:backend:e2e -- <pola>` | Tes unit / e2e backend saja, disaring nama berkas. Lihat [Menyaring tes](#menyaring-tes) |
 | `npm run test:db` | Smoke test alur inti ke PostgreSQL asli (`DATABASE_URL_TEST`, database berakhiran `_test`, **dikosongkan**). Lihat langkah 6 |
 | `npm run db:test:up` / `db:test:down` | Nyalakan / matikan PostgreSQL tes sekali pakai di Docker (port 5434, project `koskita-test`). Butuh Docker Desktop yang sedang jalan |
 | `npm run lint` | Typecheck + ESLint backend dan mobile |
@@ -544,6 +571,22 @@ Status: skrip dan langkah ini siap. Kalau di laptop tim belum ada PostgreSQL mau
 | `npm run audit:backend` / `audit:mobile` | `npm audit` dependensi produksi |
 
 Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo Go, dan EAS Build tidak dipakai.
+
+### Menyaring tes
+
+Mau menjalankan sebagian tes saja (misal saat memperbaiki satu bug)? `<pola>` dicocokkan ke nama/jalur berkas tes, tidak peka huruf besar-kecil.
+
+| Mau menyaring | Perintah dari root | Contoh |
+|---|---|---|
+| Tes unit backend | `npm run test:backend:unit -- <pola>` | `npm run test:backend:unit -- dummy-hash` |
+| Tes e2e backend | `npm run test:backend:e2e -- <pola>` | `npm run test:backend:e2e -- safe-text` |
+| Tes mobile | `npm run test:mobile -- <pola>` | `npm run test:mobile -- session-match` |
+
+Bentuk panjangnya sama saja: `npm --prefix apps/backend run test:unit -- <pola>` dan `npm --prefix apps/backend run test:e2e -- <pola>`.
+
+> **Hati-hati, ini jebakan:** `npm test -- <pola>` (di root) dan `npm --prefix apps/backend test -- <pola>` **tidak** menyaring semuanya. Skrip itu gabungan beberapa perintah (`... && ...`), dan npm hanya menempelkan `<pola>` ke perintah **terakhir**. Akibatnya di backend hanya bagian e2e yang tersaring, sedangkan unit tetap jalan semua; di root hanya bagian mobile yang tersaring. Jadi kalau terlihat "lolos", belum tentu tes yang kamu maksud yang jalan. Pakai tabel di atas.
+>
+> Jangan menambahkan `--runInBand` atau flag Jest lain setelah `npm test`, karena bisa terbaca sebagai flag npm, bukan flag Jest. Pengaturan worker sudah ada di skrip `test:unit` (setengah core) dan `test:e2e` (berurutan).
 
 ## Masalah umum
 
