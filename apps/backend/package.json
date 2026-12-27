@@ -16,6 +16,7 @@
     "test": "jest",
     "test:unit": "jest --selectProjects unit",
     "test:e2e": "jest --selectProjects e2e",
+    "test:db": "jest --config test/db/jest.config.json --runInBand",
     "test:cov": "jest --coverage"
   },
   "dependencies": {
@@ -64,7 +65,8 @@
           "ts"
         ],
         "testMatch": [
-          "<rootDir>/src/**/*.spec.ts"
+          "<rootDir>/src/**/*.spec.ts",
+          "<rootDir>/test/db/**/*.spec.ts"
         ],
         "transform": {
           "^.+\\.ts$": "ts-jest"

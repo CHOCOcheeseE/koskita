@@ -24,6 +24,7 @@ Build produksi lokal: `npm --prefix apps/backend run build` lalu `npm --prefix a
 | `typecheck` | Cek tipe termasuk tes |
 | `test` | Semua tes (unit + e2e) |
 | `test:unit` / `test:e2e` | Hanya unit (rumus dan use case) / hanya e2e (HTTP) |
+| `test:db` | Smoke test ke PostgreSQL asli (butuh `DATABASE_URL_TEST`, tidak ikut `test`) |
 | `gen:contract` | Buat ulang `src/contract/schema.d.ts` dari kontrak |
 
 ## Struktur
@@ -46,6 +47,7 @@ src/
 test/
   support/        app tes + repository in-memory + validator kontrak (Ajv)
   *.e2e-spec.ts   Supertest per modul + contract.e2e-spec.ts
+  db/             smoke test ke PostgreSQL asli (*.db-spec.ts, support/ berisi pengaman URL dan global setup)
 ```
 
 ## Aturan penting
@@ -69,4 +71,16 @@ test/
 
 Tes e2e memakai repository in-memory (`test/support/in-memory.ts`) yang meniru perilaku repository Prisma. Jadi tes bisa jalan tanpa PostgreSQL. `test/contract.e2e-spec.ts` memanggil ke-34 operasi kontrak. Setiap respons (sukses dan error) divalidasi dengan Ajv terhadap skema OpenAPI, dan field di luar kontrak juga ditolak.
 
-Repository Prisma (`*/data/prisma-*.ts`) tidak ikut dites di sini. Untuk mengujinya, jalankan backend dengan PostgreSQL lokal (lihat `docs/cara-menjalankan.md`).
+Repository Prisma (`*/data/prisma-*.ts`) tidak ikut dites di `npm test`. Untuk itu ada lapisan ketiga, **smoke test ke PostgreSQL asli** (`test/db/`, PMT-07):
+
+| Lapisan | Pola berkas | Perintah | Database |
+|---|---|---|---|
+| Unit | `src/**/*.spec.ts`, `test/db/**/*.spec.ts` | `test:unit` | tidak ada |
+| E2e memori | `test/**/*.e2e-spec.ts` | `test:e2e` | repository in-memory |
+| Smoke DB asli | `test/db/**/*.db-spec.ts` | `test:db` (konfigurasi sendiri `test/db/jest.config.json`, tidak ikut `npm test`) | PostgreSQL, nama database wajib berakhiran `_test` |
+
+- `test:db` butuh `DATABASE_URL_TEST` (dari shell atau `apps/backend/.env`). Pengaman `test/db/support/test-db-url.ts` menolak jalan **sebelum** ada query kalau URL kosong, bukan PostgreSQL, punya parameter di luar `schema`/`connection_limit`/`connect_timeout`/`pool_timeout`/`sslmode`, schema selain `public`, nama database tidak berakhiran `_test`, atau host+port+database sama dengan `DATABASE_URL`.
+- Global setup menjalankan Prisma CLI lokal (`node_modules/prisma/build/index.js`, bukan `npx`) dengan `DATABASE_URL` = url tes: `migrate deploy`, lalu `migrate diff --exit-code` untuk cek drift.
+- Tiap berkas mulai dari tabel kosong (`TRUNCATE ... CASCADE`, kecuali `_prisma_migrations` dan `wallet_categories`). App memakai `AppModule` asli, hanya `CLOCK` yang ditimpa.
+- `wallet.db-spec.ts` menjalankan skenario Dompet yang sama ke repository memori dan PostgreSQL lalu membandingkan hasilnya.
+- **Tes ini mengosongkan database tes.** Langkah menyiapkan PostgreSQL ada di `docs/cara-menjalankan.md`.

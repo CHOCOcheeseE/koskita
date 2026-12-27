@@ -1,0 +1,13 @@
+{
+  "displayName": "db",
+  "rootDir": "../..",
+  "testEnvironment": "node",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "testMatch": ["<rootDir>/test/db/**/*.db-spec.ts"],
+  "globalSetup": "<rootDir>/test/db/support/global-setup.ts",
+  "setupFiles": ["<rootDir>/test/db/support/db-env.ts"],
+  "transform": {
+    "^.+\\.ts$": "ts-jest"
+  },
+  "testTimeout": 30000
+}

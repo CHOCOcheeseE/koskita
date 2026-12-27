@@ -91,7 +91,7 @@ export interface Session {
 }
 
 /** Daftar akun baru dan kembalikan token-nya. */
-export async function registerUser(t: TestApp, name = 'Anak Kos'): Promise<Session> {
+export async function registerUser(t: Pick<TestApp, 'app'>, name = 'Anak Kos'): Promise<Session> {
   counter += 1;
   const res = await request(t.app.getHttpServer())
     .post('/v1/auth/register')
