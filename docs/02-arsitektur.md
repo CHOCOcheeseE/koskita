@@ -1,6 +1,6 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 2.1 · 27 Desember 2026 · Kontrak `info.version` 1.6.0
+> Pemilik dokumen: Bagus (Architect) · Versi 2.3 · 28 Desember 2026 · Kontrak `info.version` 1.7.0
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
@@ -11,6 +11,8 @@
 > Versi 1.9: iterasi DPT-08 "Jatah minggu ini", backend + mobile, kontrak 1.5.0 (penambahan saja), lihat [bagian 17](#17-iterasi-2026-12-25-dpt-08-jatah-minggu-ini).
 > Versi 2.0: fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06, backend + sedikit mobile, kontrak 1.6.0 (perilaku, tanpa skema baru), lihat [bagian 18](#18-pematangan-2026-12-27-paket-pengerasan-keamanan).
 > Versi 2.1: fase pematangan, smoke test PostgreSQL ([bagian 19](#19-pematangan-2026-12-27-2-smoke-test-ke-postgresql-asli)) dan paket 3b "Rapikan temuan rendah dan nit" PMT-11 s.d. PMT-16, kontrak tetap 1.6.0, plus keputusan W1 dan karakter terlarang (3c), lihat [bagian 20](#20-pematangan-2026-12-27-2-lanjutan-rapikan-temuan-rendah-dan-nit).
+> Versi 2.2: fase pematangan, paket "Sesi dan teks aman" PMT-17 s.d. PMT-22, kontrak 1.7.0 (pola K154), lihat [bagian 21](#21-pematangan-2026-12-27-3-sesi-dan-teks-aman).
+> Versi 2.3: fase pematangan, paket "Sesi tuntas dan Beranda/Dompet ikut tanggal server" PMT-23 s.d. PMT-29, mobile saja, kontrak tetap 1.7.0, lihat [bagian 22](#22-pematangan-2026-12-28-4-sesi-tuntas-dan-berandadompet-ikut-tanggal-server).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -2650,3 +2652,322 @@ Plus tes backend yang membandingkan kelas karakter `text.ts` dengan keempat `pat
 1. `TokenStorage.get()` mengembalikan `StoredTokens` yang bisa dibandingkan per string; tidak ada token kosong `''` yang dipakai sebagai "tidak ada sesi".
 2. `toAppError` tidak pernah melempar (sudah punya `try/catch` sendiri), jadi error API asli selalu tersedia sebelum `expireSession`.
 3. Hasher bcrypt backend mengembalikan `Promise` biasa, jadi `.catch` yang dipasang saat dibuat cukup menandainya sudah ditangani.
+
+---
+
+## 22. Pematangan 2026-12-28 #4: Sesi tuntas dan Beranda/Dompet ikut tanggal server
+
+> Acuan produk: `docs/01-produk.md` bagian 24 (PMT-23 s.d. PMT-29). **Fase pematangan: tidak ada fitur baru.** Tidak ada endpoint, skema, field, status, kode error, layar, teks layar, modul, atau migrasi baru. **Kontrak tetap 1.7.0, tidak disentuh sama sekali.** `apps/backend/` dan `apps/backend/prisma/` tidak berubah.
+
+**Tujuan:** menutup bug sedang QA-PMT17-01 (refresh lama yang berhasil menimpa sesi yang sudah berganti), menutup QA-PRB-01 dan QA-PRB-02, membuat semua "hari ini" dan "bulan ini" di Beranda/Dompet ikut tanggal server, membatasi param bulan D3, dan merapikan nit layar lama yang terlihat di HP.
+
+**Arsitektur singkat:** semua perubahan ada di `apps/mobile/`, di lapisan yang sudah ada. Aturan sesi tetap di `data/api/` (K163). Aturan tanggal dan bulan berupa fungsi murni di `domain/shared/wib.ts` dan `domain/wallet/wallet.ts`. Layar hanya memanggil fungsi itu dengan tanggal dari `useServerMonth()` (cache `queryKeys.home` yang dipakai bersama Beranda) dan jam HP sebagai cadangan.
+
+### 22.1 Kontrak: tetap 1.7.0
+
+| Hal | Status |
+|---|---|
+| `contracts/openapi.yaml` | **Tidak berubah.** `git diff contracts/` harus kosong. |
+| Endpoint yang dipakai | Sudah ada semua: `POST /v1/auth/refresh` (PMT-23), `GET /v1/home/today` (`HomeSummary.date`, PMT-24 s.d. PMT-27). |
+| `DueShare.dueStatus` | Kontrak sudah menyatakan "tidak pernah `none`" (`openapi.yaml:1457`), tapi skemanya tetap `$ref: DueStatus` empat nilai. Penyempitan tipe dilakukan di mobile (K175), kontrak tidak perlu diubah. |
+| `schema.d.ts` mobile | Tidak perlu `gen:api` ulang. |
+
+### 22.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K165 | **PMT-23: hasil refresh disimpan hanya kalau sesi tersimpan masih sesi yang di-refresh.** Di `attemptRefresh`, setelah `POST /v1/auth/refresh` dibalas `2xx` dan badan dibaca, baca ulang `tokens.get()` lalu cek `isSameSession(stored, { refreshToken: current.refreshToken })` (fungsi K163 yang sudah ada). Sama: `save` lalu `'ok'` seperti sekarang. Beda, kosong, atau `get()` melempar: **jangan `save`**, kembalikan hasil baru `'superseded'` | Produk T55: baca ulang sebelum menulis, tulis hanya kalau masih milik sesi aktif. Pembanding memakai refresh token yang benar-benar dikirim (`current`), sama dengan prinsip K157. Gagal baca = tidak bisa memastikan = jangan tulis (gagal aman, sejalan K159). |
+| K166 | **`'superseded'` ditolak dengan `SESSION_EXPIRED`** (`AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi')`, pesan yang sama dengan jalur `expired`). **Tidak** memanggil `expireSession`, **tidak** memanggil `onSessionExpired`, sesi tersimpan tidak disentuh, dan request asal **tidak** dikirim ulang | Konsisten dengan contoh uji 21.6 D no. 2: refresh basi dari sesi lama selalu berakhir `SESSION_EXPIRED` apa pun balasan servernya, jadi layar cukup mengenal satu kode. Request asal milik sesi yang sudah tidak ada, jadi tidak boleh diulang dengan token siapa pun. Semua 401 yang menunggu `refreshOnce` yang sama ikut menerima error ini, jadi tidak ada request terkirim dengan `akses-A2` (contoh uji produk no. 3). |
+| K167 | **Token yatim hasil refresh basi tidak dicabut** (opsi `POST /v1/auth/logout` dari produk tidak dipilih) | Butuh request tambahan dengan token yang baru dibuang, tepat saat sinyal buruk, dan kalau gagal tidak ada yang bisa dilakukan. Token itu tidak pernah tersimpan di HP, jadi tidak bisa dipakai dari aplikasi; di server ia kedaluwarsa sendiri sesuai umur refresh token. Dicatat sebagai info untuk Hendra. |
+| K168 | **PMT-24 (revisi K93): helper 422 tidak lagi memakai `qc.fetchQuery`.** `monthNotEditableToast` memanggil `home.getToday()` langsung. Berhasil: `qc.setQueryData(queryKeys.home, summary)` lalu pakai `summary.date`. Gagal: pakai `qc.getQueryData<HomeSummary>(queryKeys.home)?.date` (hasil muat ulang `onError` yang sudah selesai). Tetap tidak pernah menolak dan tetap tanpa `PUT` ulang | `fetchQuery` dengan `retry: false` menulis status error ke query `home`, dan Beranda membaca `isError` sebelum data, jadi satu GET gagal membuat Beranda jadi ErrorPanel (QA-PRB-01a). Memanggil use case langsung tidak pernah menulis error ke cache. Cadangan dari cache memakai tanggal yang baru dimuat `onError` (TanStack menunggu promise `onError` sebelum `mutate` menolak), jadi toast tetap "Bulan sudah berganti" (QA-PRB-01b). Kalau cache juga belum segar, hasilnya toast jam HP, sama dengan perilaku lama. `setQueryData` saat sukses menjaga perilaku lama: layar di belakang toast sudah bulan server. |
+| K169 | **PMT-25: tanggal server sah = tanggal kalender nyata.** Fungsi murni baru `isValidIsoDate(value: unknown): value is string` di `domain/shared/wib.ts`: pola `^[0-9]{4}-(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])$` lalu cek bolak-balik `Date.UTC` (hari tidak melewati akhir bulan, termasuk kabisat). `serverMonthOf` memakai fungsi ini. `home-screen.tsx` mengganti kedua `data.date.slice(0, 7)` (baris 94 dan 101) dengan `resolveCurrentMonth(data.date, container.wallet.currentMonth())` | Satu pintu validasi untuk semua pemakai tanggal server (bulan, hari ini, batas form). Fungsi tanggal sudah ada di `wib.ts`, jadi tidak perlu berkas baru. Beranda dan Dompet sekarang membentuk bulan lewat jalur yang sama. |
+| K170 | **PMT-26: satu fungsi "hari ini".** Fungsi murni baru `resolveToday(serverDate, deviceToday): string` di `domain/wallet/wallet.ts` = `serverDate` kalau `isValidIsoDate`, selain itu `deviceToday`. Dipakai `wallet-screen.tsx` (label Hari ini/Kemarin) dan `transaction-form-screen.tsx` (`maxDate`, label tanggal, nilai awal tanggal transaksi baru). Keduanya mengambil `serverDate` dari `useServerMonth()` | Pola K85/K91: tanggal server kalau ada dan sah, jam HP kalau belum ada atau gagal, tanpa ErrorPanel. `useServerMonth` memakai key yang sama dengan Beranda, jadi biasanya data sudah ada di cache tanpa request baru. |
+| K171 | **Nilai awal tanggal di form transaksi baru ikut menyesuaikan.** Karena `defaultValues` dibaca sekali, `TransactionFormBody` menambah satu efek: bila **bukan** mode ubah, field `date` belum disentuh (`!getFieldState('date').isDirty`), dan nilainya beda dengan `today` terbaru, `setValue('date', today)`. Mode ubah tidak pernah diubah | Kalau form dibuka sebelum tanggal server datang dan jam HP lebih cepat (contoh uji produk no. 2), nilai awal bisa melewati `maxDate`. Efek ini menyamakan tanpa menimpa pilihan pengguna. Server tetap memvalidasi `DATE_IN_FUTURE`. |
+| K172 | **PMT-26: Ringkasan (D4) ikut bulan server.** `summary-screen.tsx` memakai `useServerMonth()` + `resolveCurrentMonth` seperti Dompet. Bulan awal dihitung fungsi murni baru `summaryStartMonth(param, currentMonth)` di `domain/wallet/wallet.ts` (param tunggal yang sah dan `<= currentMonth`, selain itu `currentMonth`; aturan yang sama dengan baris 22 sekarang). Perilaku "ikut pindah bulan hanya kalau masih di bulan berjalan" (K92) memakai pola efek `lastCurrent` yang sama dengan `wallet-screen.tsx:43-48`; boleh diekstrak jadi hook `useFollowCurrentMonth` di `presentation/wallet/` dan dipakai keduanya | Dompet dan Ringkasan harus menunjuk bulan yang sama. Aturan bulan awal di domain membuat contoh uji produk no. 3 bisa dites tanpa render layar. `budget-screen.tsx` tidak berubah (produk PMT-26). |
+| K173 | **PMT-27 (revisi K86): param bulan D3 dibatasi bulan berjalan ±1.** `budgetMonthFromParam(param, serverDate, deviceMonth)` tetap satu fungsi: `current = resolveCurrentMonth(serverDate, deviceMonth)`; param tunggal yang lolos `isValidMonth` **dan** berada di `shiftMonth(current, -1)` s.d. `shiftMonth(current, 1)` dipakai; selain itu `current`. Tanpa toast | Produk PMT-27. Nama dan tanda tangan fungsi tidak berubah, jadi pemanggilan di `budget-screen.tsx` tetap. K86 "param sah selalu menang, server yang menolak" diganti untuk bulan di luar ±1; di dalam ±1 tetap server yang memutuskan (422). |
+| K174 | **PMT-27: durasi toast.** Berkas TS murni baru `apps/mobile/src/shared/ui/toast-duration.ts`: `TOAST_DEFAULT_MS = 3000`, `TOAST_LONG_MS = 6000`, `toastDurationMs(options?: { durationMs?: number }): number`. `ToastContextValue.show` jadi `show(message: string, options?: { durationMs?: number })`; `ToastProvider` memakai `toastDurationMs(options)`. Dua pemanggil toast 422 (`budget-screen.tsx:108`, `budget-reuse-prompt.tsx:94`) mengirim `{ durationMs: TOAST_LONG_MS }`. Pemanggil lain tidak berubah | Berkas terpisah tanpa import React Native supaya bisa dites di Jest node. Parameter opsional menjaga semua pemanggil lama tetap 3 detik. Angka 6 detik dikonfirmasi Citra. |
+| K175 | **PMT-28: penyempitan `DueShare.dueStatus` di batas data.** `domain/home/home.ts`: `export type ActiveDueStatus = Exclude<DueStatus, 'none'>`, `DueShare.dueStatus: ActiveDueStatus`, plus penjaga murni `isActiveDueStatus(s: DueStatus): s is ActiveDueStatus`. `data/home/http-home-repository.ts` `toHome` memetakan `dueShares` lewat penjaga itu dan **membuang** baris berstatus `none` | Skema hasil `openapi-typescript` tetap empat nilai, jadi `...dto` tidak lagi lolos typecheck; batas data adalah tempat menyesuaikan bentuk API ke entitas. Kontrak menjamin `none` tidak pernah datang di sini, jadi membuangnya tidak mengubah perilaku dan lebih aman daripada `as`. `due.tsx` yang juga dipakai `Bill` tetap menerima `DueStatus` penuh. |
+| K176 | **PMT-28: pesan undangan lewat fungsi murni.** Baru: `buildInviteMessage(groupName: string, code: string): string` di `domain/split-bill/invite-message.ts`. `g = safeText(groupName)`; `g` tidak kosong: ``Gabung grup ${g} di KosKita pakai kode ${code}`` (teks sama persis dengan sekarang); `g` kosong: ``Gabung grup di KosKita pakai kode ${code}``. `InviteCodeCard` (`shared/ui/misc.tsx:128`) memanggilnya | Pola K48 (`remind-bill.ts`): teks bebas lewat `safeText` di domain, bisa dites tanpa render. Cabang nama kosong hanya membuang satu kata kosong, bukan teks baru. |
+| K177 | **PMT-28: fokus ulang Judul (P5).** Di `create-bill-screen.tsx` `submit()`, kalau `next.title` ada, panggil `titleRef.current?.focus()` langsung. Efek di baris 184-186 tetap untuk error judul dari server | Efek sekarang hanya jalan saat **teks** error berubah, jadi menekan Simpan kedua kali dengan error yang sama tidak memindahkan fokus. Memanggil dari `submit` membuat setiap percobaan gagal memindahkan fokus. |
+| K178 | **Diterima sampai pasca-pematangan, tanpa perubahan:** QA-03 (aturan panjang judul di kontrak), urutan validasi `dueDate` di backend, `slice` berlebih di backend (`apps/backend/src/split-bill/domain/split-bill.use-cases.ts:292`, `apps/backend/src/home/domain/home.use-cases.ts:45-46`), H28-1, H28-2 (K162 tetap berlaku) | Produk 24.4 no. 4 dan 5. Semuanya hanya bisa dipicu lewat API langsung atau tanpa efek perilaku, dan menyentuh kontrak/backend yang sengaja dibekukan iterasi ini. |
+
+### 22.3 Alur refresh setelah PMT-23
+
+```mermaid
+flowchart TD
+  A["401 TOKEN_EXPIRED"] --> R["refreshOnce() lalu doRefresh()<br/>current = tokens.get()"]
+  R -->|"current null"| X1["'expired': expireSession(null) = tidak apa-apa<br/>lempar SESSION_EXPIRED"]
+  R --> P["POST /v1/auth/refresh { refreshToken: current.refreshToken }"]
+  P -->|"400/401"| X2["'expired': expireSession({ refreshToken }) (K157/K158)<br/>lempar SESSION_EXPIRED"]
+  P -->|"429/5xx/jaringan"| X3["'transient': lempar error, sesi tetap (PMT-02b)"]
+  P -->|"2xx, badan dibaca"| C{"K165: baca ulang tokens.get()<br/>isSameSession(stored, { refreshToken: current.refreshToken })?"}
+  C -->|"sama"| S["save(token baru), 'ok'<br/>request asal dikirim ulang sekali"]
+  C -->|"beda / kosong / get() melempar"| D["'superseded': token baru dibuang<br/>tanpa save, tanpa expireSession, tanpa callback (K166)"]
+  D --> X4["semua penunggu refreshOnce menerima SESSION_EXPIRED<br/>tidak ada pengiriman ulang"]
+```
+
+### 22.4 Antarmuka (TS murni kecuali disebut lain)
+
+```ts
+// apps/mobile/src/data/api/refresh-outcome.ts (perubahan)
+/** Hasil satu percobaan refresh. `superseded` = server setuju, tapi sesi di HP sudah berganti (K165). */
+export type RefreshOutcome = 'ok' | 'expired' | 'superseded' | { kind: 'transient'; error: AppError };
+```
+
+```ts
+// apps/mobile/src/data/api/client.ts (perubahan, kerangka)
+private async doRefresh(): Promise<void> {
+  const current = await this.options.tokens.get();
+  const outcome = await this.attemptRefresh(current);
+  if (outcome === 'ok') return;
+  if (outcome === 'superseded') {
+    // K166: sesi sudah berganti selama refresh; jangan sentuh sesi yang ada.
+    throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
+  }
+  if (outcome === 'expired') {
+    await this.expireSession(current ? { refreshToken: current.refreshToken } : null);
+    throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
+  }
+  throw outcome.error;
+}
+
+private async attemptRefresh(current: StoredTokens | null): Promise<RefreshOutcome> {
+  if (!current) return 'expired';
+  const body: Schemas['RefreshRequest'] = { refreshToken: current.refreshToken };
+  const { res } = await this.send('POST', '/v1/auth/refresh', { body }, false);
+  if (!res.ok) { /* sama seperti sekarang */ }
+  const tokens = (await res.json()) as Schemas['AuthTokens'];
+  let stillSame = false;
+  try {
+    stillSame = isSameSession(await this.options.tokens.get(), { refreshToken: current.refreshToken });
+  } catch {
+    stillSame = false; // K165: penyimpanan tak terbaca = jangan tulis. Tanpa log.
+  }
+  if (!stillSame) return 'superseded';
+  await this.options.tokens.save({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
+  return 'ok';
+}
+```
+
+`request()`, `send()`, `expireSession()`, `doExpireSession()`, dan `isSameSession` **tidak berubah**. `refreshOnce` tetap satu refresh bersama.
+
+```ts
+// apps/mobile/src/presentation/wallet/budget-save.ts (perubahan, K168)
+export async function monthNotEditableToast(
+  qc: QueryClient,
+  home: Pick<HomeUseCases, 'getToday'>,
+  attemptedMonth: string,
+): Promise<string> {
+  let serverDate: string | undefined;
+  try {
+    const summary = await home.getToday();
+    qc.setQueryData(queryKeys.home, summary);
+    serverDate = summary.date;
+  } catch {
+    serverDate = qc.getQueryData<HomeSummary>(queryKeys.home)?.date;
+  }
+  return monthNotEditableReason(attemptedMonth, serverMonthOf(serverDate)) === 'month-changed'
+    ? MONTH_CHANGED_TOAST
+    : DEVICE_CLOCK_TOAST;
+}
+```
+
+```ts
+// apps/mobile/src/domain/shared/wib.ts (tambahan, K169)
+/** true hanya untuk `YYYY-MM-DD` yang merupakan tanggal kalender nyata (termasuk 29 Feb kabisat). */
+export function isValidIsoDate(value: unknown): value is string;
+```
+
+```ts
+// apps/mobile/src/domain/wallet/wallet.ts (perubahan dan tambahan)
+/** K169: `null` kecuali `serverDate` lolos `isValidIsoDate`. */
+export function serverMonthOf(serverDate: string | null | undefined): string | null;
+
+/** K170: hari ini dari server bila sah, selain itu hari ini menurut HP. */
+export function resolveToday(serverDate: string | null | undefined, deviceToday: string): string;
+
+/** K172: bulan awal Ringkasan D4. Param tunggal sah dan <= currentMonth, selain itu currentMonth. */
+export function summaryStartMonth(param: string | string[] | undefined, currentMonth: string): string;
+
+/** K173: param tunggal sah dalam bulan berjalan ±1, selain itu bulan berjalan (server, lalu HP). */
+export function budgetMonthFromParam(
+  param: string | string[] | undefined,
+  serverDate: string | null | undefined,
+  deviceMonth: string,
+): string;
+```
+
+```ts
+// apps/mobile/src/shared/ui/toast-duration.ts (baru, K174)
+export const TOAST_DEFAULT_MS = 3000;
+export const TOAST_LONG_MS = 6000;
+/** Tanpa opsi, atau durationMs tidak > 0: TOAST_DEFAULT_MS. */
+export function toastDurationMs(options?: { durationMs?: number }): number;
+```
+
+```ts
+// apps/mobile/src/domain/home/home.ts (perubahan, K175)
+export type ActiveDueStatus = Exclude<DueStatus, 'none'>;
+export function isActiveDueStatus(s: DueStatus): s is ActiveDueStatus;
+// DueShare.dueStatus: ActiveDueStatus
+
+// apps/mobile/src/data/home/http-home-repository.ts
+export const toHome = (dto: Schemas['HomeSummary']): HomeSummary => ({
+  ...dto,
+  budget: dto.budget ? toBudget(dto.budget) : null,
+  dueShares: dto.dueShares.flatMap((s) => (isActiveDueStatus(s.dueStatus) ? [{ ...s, dueStatus: s.dueStatus }] : [])),
+});
+```
+
+```ts
+// apps/mobile/src/domain/split-bill/invite-message.ts (baru, K176)
+export function buildInviteMessage(groupName: string, code: string): string;
+```
+
+### 22.5 Rincian berkas
+
+| App | Lapisan | Berkas | Pemilik | Perubahan |
+|---|---|---|---|---|
+| contract | | `contracts/openapi.yaml` | Bagus | **Tidak berubah** (1.7.0). |
+| mobile | data | `src/data/api/refresh-outcome.ts` | Dimas | `'superseded'` (22.4). |
+| mobile | data | `src/data/api/client.ts` | Dimas | K165, K166 sesuai kerangka 22.4. |
+| mobile | data | `src/data/home/http-home-repository.ts` | Dimas | K175 (`toHome` menyaring `dueShares`). |
+| mobile | domain | `src/domain/shared/wib.ts` | Dimas | `isValidIsoDate` (K169). |
+| mobile | domain | `src/domain/wallet/wallet.ts` | Dimas | `serverMonthOf` (K169), `resolveToday` (K170), `summaryStartMonth` (K172), `budgetMonthFromParam` (K173). |
+| mobile | domain | `src/domain/home/home.ts` | Dimas | `ActiveDueStatus`, `isActiveDueStatus` (K175). |
+| mobile | domain | `src/domain/split-bill/invite-message.ts` (baru) | Dimas | K176. |
+| mobile | presentation | `src/presentation/wallet/budget-save.ts` | Dimas | K168. |
+| mobile | presentation | `src/presentation/home/home-screen.tsx` | Dimas | K169 (ganti dua `slice(0, 7)`). |
+| mobile | presentation | `src/presentation/wallet/wallet-screen.tsx` | Dimas | K170 (`today`). |
+| mobile | presentation | `src/presentation/wallet/transaction-form-screen.tsx` | Dimas | K170, K171. |
+| mobile | presentation | `src/presentation/wallet/summary-screen.tsx` (+ hook opsional `useFollowCurrentMonth`) | Dimas | K172. |
+| mobile | presentation | `src/presentation/wallet/budget-screen.tsx`, `budget-reuse-prompt.tsx` | Dimas | K174: dua toast 422 memakai `TOAST_LONG_MS`. Pemanggilan fungsi bulan D3 tetap (K173). |
+| mobile | presentation | `src/presentation/split-bill/create-bill-screen.tsx` | Dimas | K177. |
+| mobile | shared | `src/shared/ui/toast-duration.ts` (baru), `src/shared/ui/feedback.tsx`, `src/shared/ui/misc.tsx` | Dimas | K174, K176. |
+| mobile | tes | `test/qa-pmt17-refresh-ok.test.ts`, `test/qa-budget-month.test.ts` | Dimas (ubah), Gilang (cek) | Lima `it.failing` jadi `it`. Tes "bukti QA-PRB-01" dan "param sah tapi bukan bulan berjalan tetap dipakai; server yang menolak (K86)" pasti merah setelah perbaikan; diganti ke perilaku baru (22.6 B no. 6, 22.6 E no. 7), jumlah tes tidak turun. |
+| backend, prisma | | `apps/backend/**` | | **Tidak berubah.** |
+
+### 22.6 Contoh uji bersama (mobile)
+
+**A. Klien API, `fetch` tiruan (PMT-23)**
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 1 | QA-PMT17-01: masuk sebagai B selagi refresh `rA1` berjalan (balasan `{akses-A2, rA2}`) | Tersimpan `{akses-B1, rB1}`, request asal ditolak `SESSION_EXPIRED`, callback 0 |
+| 2 | QA-PMT17-01: keluar selagi refresh berjalan | Tersimpan `null`, ditolak `SESSION_EXPIRED`, callback 0 |
+| 3 | Kontrol: sesi tidak berganti | Tersimpan `{akses-A2, rA2}`, request diulang sekali dan berhasil |
+| 4 | Dua request 401 `TOKEN_EXPIRED` bersamaan dari A, masuk sebagai B sebelum refresh selesai | Refresh dikirim 1 kali; tersimpan `{akses-B1, rB1}`; tidak ada request dengan header `Bearer akses-A2`; keduanya ditolak `SESSION_EXPIRED` |
+| 5 | Keluar lalu masuk lagi sebagai **akun yang sama** (`{akses-A1b, rA1b}`) selagi refresh `rA1` berjalan | Tersimpan `{akses-A1b, rA1b}` (token hasil `rA1` dibuang) |
+| 6 | `tokens.get()` melempar saat baca ulang K165 | `save` dan `clear` tidak dipanggil, callback 0, ditolak `SESSION_EXPIRED` |
+| 7 | Semua tes PMT-12, PMT-17, PMT-18, PMT-02b, dan 21.6 D | Tetap lolos |
+
+**B. Helper 422 di atas query-core asli (PMT-24, `world(...)` di `qa-budget-month.test.ts`)**
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 1 | QA-PRB-01a: jawaban `['2026-12-31', '2027-01-01', null]`, simpan `2026-12` | Status query `home` = `success` |
+| 2 | QA-PRB-01b: sama | Toast `MONTH_CHANGED_TOAST` |
+| 3 | PRB-06 no. 3 (sudah ada) | Tetap `MONTH_CHANGED_TOAST`, `homeCalls` tetap 3, layar sudah `2027-01-01` |
+| 4 | PRB-06 no. 2 (ringkasan selalu gagal) | Tetap `DEVICE_CLOCK_TOAST`, helper tidak menolak |
+| 5 | Jawaban `['2026-12-31', null, null]` (muat ulang dan helper sama-sama gagal), simpan `2026-12` | `DEVICE_CLOCK_TOAST` (cache masih Desember), helper tidak menolak |
+| 6 | Pengganti "bukti QA-PRB-01": jawaban `['2026-12-31', '2027-01-01', null]` | Data `2027-01-01`, `isError` false, toast `MONTH_CHANGED_TOAST` |
+
+**C. `isValidIsoDate` dan `serverMonthOf` (PMT-25)**
+
+| Masukan | `isValidIsoDate` | `serverMonthOf` |
+|---|---|---|
+| `2026-12-31` | true | `2026-12` |
+| `2028-02-29` | true | `2028-02` |
+| `2027-02-29` | false | `null` |
+| `2027-02-30` | false | `null` |
+| `2027-01-99` | false | `null` |
+| `2027-01T00` | false | `null` |
+| `2027-13-01`, `2027-00-10`, `2027-01-00` | false | `null` |
+| ` 2026-12-31` (spasi di depan), `2026/12/31`, `''`, `null`, `undefined` | false | `null` |
+
+**D. `resolveToday` dan `summaryStartMonth` (PMT-26)**
+
+| # | Panggilan | Hasil |
+|---|---|---|
+| 1 | `resolveToday('2026-12-28', '2026-12-27')` | `2026-12-28` (label: `2026-12-28` jadi Hari ini, `2026-12-27` jadi Kemarin) |
+| 2 | `resolveToday('2026-12-28', '2026-12-30')` | `2026-12-28` (`maxDate`; `2026-12-29`/`30` tidak bisa dipilih) |
+| 3 | `resolveToday(undefined, '2026-12-27')`, `resolveToday('2027-02-30', '2026-12-27')` | `2026-12-27` |
+| 4 | `resolveToday('2027-01-01', '2026-12-31')` | `2027-01-01` (lewat tahun) |
+| 5 | `summaryStartMonth(undefined, resolveCurrentMonth('2026-12-31', '2027-01'))` | `2026-12` |
+| 6 | `summaryStartMonth('2027-01', '2026-12')` | `2026-12` (bulan depan ditolak) |
+| 7 | `summaryStartMonth('2026-11', '2026-12')`, `summaryStartMonth(['2026-11', '2026-10'], '2026-12')`, `summaryStartMonth('abc', '2026-12')` | `2026-11`, `2026-12`, `2026-12` |
+
+**E. `budgetMonthFromParam` (PMT-27)**
+
+| # | `param` | `serverDate` | `deviceMonth` | Hasil |
+|---|---|---|---|---|
+| 1 | `2026-11`, `2026-12`, `2027-01` | `2026-12-28` | `2026-12` | sama dengan param |
+| 2 | `2026-10`, `2027-02`, `2030-01` | `2026-12-28` | `2026-12` | `2026-12` |
+| 3 | `2026-13`, `abc`, `''`, `['2026-12', '2027-01']` | `2026-12-28` | `2026-12` | `2026-12` |
+| 4 | `2026-12` | `2027-01-05` | `2027-01` | `2026-12` (lewat tahun) |
+| 5 | `2026-11` | `2027-01-05` | `2027-01` | `2027-01` |
+| 6 | `2027-02` | `undefined` | `2027-01` | `2027-02` (rentang dari jam HP) |
+| 7 | Pengganti tes K86 lama: `2020-01`, `2099-12` | `2027-01-15` | `2027-01` | `2027-01` |
+| 8 | Semua kasus "param aneh" yang sudah ada di `qa-budget-month.test.ts` | | | Tetap lolos |
+
+**F. Lain-lain**
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 1 | `toastDurationMs()`, `toastDurationMs({})`, `toastDurationMs({ durationMs: 0 })` | `3000` |
+| 2 | `toastDurationMs({ durationMs: TOAST_LONG_MS })` | `6000` |
+| 3 | `buildInviteMessage('Kos[U+200B]Melati', 'ABC123')` (U+200B ditulis sebagai escape di kode tes) | `Gabung grup Kos Melati di KosKita pakai kode ABC123` |
+| 4 | `buildInviteMessage('Kos Melati', 'ABC123')` | Sama persis dengan teks lama |
+| 5 | `buildInviteMessage('[U+200B]', 'ABC123')` | `Gabung grup di KosKita pakai kode ABC123` |
+| 6 | Tes tipe: objek `DueShare` dengan `dueStatus: 'none'` diberi `// @ts-expect-error` di berkas tes yang ikut `tsc` | `npm --prefix apps/mobile run typecheck` hijau (kalau penyempitan dicabut, typecheck merah karena `@ts-expect-error` tidak terpakai) |
+| 7 | `toHome` dengan satu baris `dueStatus: 'none'` di antara dua baris lain | `dueShares` berisi 2 baris, urutan tetap |
+
+### 22.7 Rencana per peran (urut, mengikuti produk 24.7)
+
+**Langkah A: Bagus (sudah), Citra, Fitri**
+- [x] Bagus: keputusan K165 s.d. K178, kontrak tetap 1.7.0.
+- [ ] Citra: konfirmasi 6 detik untuk dua toast 422 (K174), param bulan di luar ±1 diam-diam memakai bulan berjalan (K173), fokus Judul P5 di setiap percobaan gagal (K177), dan cabang undangan tanpa nama grup (K176).
+- [ ] Fitri: tulis "tidak ada perubahan skema".
+
+**Langkah B: Dimas (Mobile), TDD, urut**
+- [ ] PMT-23: dua `it.failing` jadi `it` (merah), tes 22.6 A no. 4 s.d. 6 (merah), lalu K165, K166 (hijau).
+- [ ] PMT-25 lalu PMT-26: `it.failing` QA-PRB-02 jadi `it` + 22.6 C (merah), K169; lalu 22.6 D (merah), K170 s.d. K172.
+- [ ] PMT-24, PMT-27: `it.failing` QA-PRB-01a/b jadi `it` + 22.6 B (merah), K168; lalu 22.6 E dan F no. 1-2, K173, K174.
+- [ ] PMT-28, PMT-29: 22.6 F no. 3-7, K175 s.d. K177; lalu cari penyebab "worker failed to exit" (timer yang tidak dibersihkan; jalankan Jest dengan `--detectOpenHandles` sesuai cara di `docs/cara-menjalankan.md`).
+- [ ] Bukti: `npm run test:mobile` (paling sedikit 392 tes, tanpa `it.failing`), `npm --prefix apps/mobile run typecheck`, `npm --prefix apps/mobile run lint`.
+
+**Langkah C: Eko (pembanding saja)**
+- [ ] `npm --prefix apps/backend test`, `lint`, `typecheck` (acuan 44 suite / 534 tes). Tidak ada perubahan kode.
+
+**Langkah D: Gilang, Hendra, Indah, Joko**
+- [ ] Gilang: tidak ada `it.failing` di repo; kasus tepi produk 24.6; `git diff contracts/ apps/backend/` kosong.
+- [ ] Hendra: cek titik rawan 22.8 no. 1-3; K167 dicatat sebagai info.
+- [ ] Indah: coba PostgreSQL/Docker untuk `npm run test:db`; kalau tidak ada, status butir 2 tetap.
+- [ ] Joko: kerangka 22.4 diikuti; tidak ada teks layar baru; domain mobile tetap tanpa import React/Expo.
+
+### 22.8 Titik rawan untuk direview
+
+1. **Pembanding K165 harus refresh token yang dikirim.** Yang dibandingkan adalah `current.refreshToken` (dibaca sebelum `POST`) dengan bacaan **baru** setelah balasan. Kalau keduanya diambil dari bacaan setelah balasan, hasilnya selalu sama dan bug kembali.
+2. **Tidak ada pengiriman ulang setelah `'superseded'`.** `doRefresh` melempar sebelum `request()` sempat memanggil `send` kedua. Reviewer cek tidak ada jalur yang mengirim ulang dengan token yang baru dibaca (itu akan menjalankan request layar akun A sebagai akun B).
+3. **Tidak ada token di log.** `catch` baru di `attemptRefresh` kosong, sama dengan K159.
+4. **Celah sempit yang diterima (sejenis 21.8 no. 5):** (a) masuk lagi tepat di antara baca ulang K165 dan `save` (beberapa milidetik); (b) masuk sebagai B tepat di antara balasan 401 `TOKEN_EXPIRED` dan `tokens.get()` di awal `doRefresh`, sehingga yang di-refresh adalah token B dan request diulang sebagai B. Keduanya butuh login selesai dalam hitungan milidetik setelah balasan, jadi praktis tidak terjadi di HP. Dicatat dan diterima.
+5. **`setQueryData` di K168** menulis ringkasan segar ke cache Beranda; jangan diganti `invalidateQueries` (itu memicu GET tambahan yang bisa kembali menulis error).
+6. **Batas ±1 memakai `shiftMonth`**, bukan aritmetika string, supaya Desember dan Januari benar.
+7. **Efek K171** hanya untuk transaksi baru dan hanya selama field tanggal belum disentuh; mode ubah tidak boleh ikut berubah.
+
+### 22.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Mencabut token yatim (K167) | Request tambahan saat sinyal buruk; token tidak pernah tersimpan di HP. |
+| Tanggal server di layar Patungan dan Kuliah | Produk 24.5: bukan bagian 3a; tenggat Patungan sudah memakai `dueStatus` dari server. |
+| `safeText` di toast "Kamu bergabung ke ..." (`join-group-screen.tsx:28`) | Tidak diminta produk 24.5; dicatat sebagai temuan kecil untuk backlog Rina. |
+| QA-03, urutan validasi `dueDate`, `slice` berlebih di backend, H28-1, H28-2 | K178. |
+| D1 upgrade Prisma, sisa D3 | Produk 24.9 no. 2. |
+| Butir 4 (panduan Expo Go dan daftar cek manual) | Iterasi berikutnya (produk 24.8). |
+
+### 22.10 Asumsi iterasi
+
+1. TanStack Query v5 menunggu promise dari `onError` opsi mutasi sebelum `mutate` menolak, jadi cache `home` sudah berisi hasil muat ulang saat helper 422 berjalan (K168). Tes 22.6 B no. 2 membuktikannya di query-core asli.
+2. `useServerMonth()` tetap mengembalikan `data` = `HomeSummary.date` dan tidak menampilkan error (K91); tidak perlu hook baru untuk "hari ini".
+3. Layar sudah membersihkan cache saat masuk sebagai akun lain, jadi `SESSION_EXPIRED` dari request lama (K166) tidak muncul sebagai pesan di layar akun B. Kalau Gilang menemukan pesan itu tampil, catat sebagai temuan; aturannya tidak berubah.
