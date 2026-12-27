@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 10 · 27 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; Versi 9: 25 Desember 2026, bagian 19; perubahan Versi 10 ada di bagian 20, Fase pematangan)
+> Pemilik dokumen: Rina (Product Manager) · Versi 12 · 27 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; Versi 9: 25 Desember 2026, bagian 19; Versi 10: bagian 20, Fase pematangan; Versi 11: bagian 21; perubahan Versi 12 ada di bagian 22, Pematangan 3 bagian 1: rapikan temuan rendah dan nit)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -98,6 +98,8 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PRB-05 s.d. PRB-07 | Paket perbaikan "Bulan anggaran ikut server" (lihat bagian 18) | DPT/BRD | Iterasi 2026-12-24 |
 | DPT-08 | Jatah minggu ini (lihat bagian 19) | DPT/BRD | Iterasi 2026-12-25 |
 | PMT-01 s.d. PMT-06 | Pematangan 1: paket pengerasan keamanan, **bukan fitur baru** (lihat bagian 20) | AKN/PTG | Pematangan 2026-12-27 |
+| PMT-07 s.d. PMT-10 | Pematangan 2: smoke test Prisma ke PostgreSQL asli, **bukan fitur baru** (lihat bagian 21) | semua | Pematangan 2026-12-27 #2 |
+| PMT-11 s.d. PMT-16 | Pematangan 3, bagian 1: rapikan temuan rendah dan nit, **bukan fitur baru** (lihat bagian 22) | AKN/DPT + tes | Pematangan 2026-12-27 #2 (lanjutan) |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -1703,3 +1705,171 @@ Di luar lingkup: D1 (upgrade Prisma), QA-PMT-06, QA-PMT-07, nit Joko, karakter t
 - `docs/cara-menjalankan.md` punya panduan Jalur A dan Jalur B.
 - Kontrak tetap 1.6.0, tanpa migrasi baru (kecuali perbaikan drift yang beralasan), tanpa perubahan mobile.
 - Tes lama tetap hijau tanpa PostgreSQL: backend 428 tes, mobile 358 tes, typecheck keduanya.
+
+## 22. Fase pematangan, Iterasi 2026-12-27 #2 (lanjutan): Rapikan temuan rendah dan nit (PMT-11 s.d. PMT-16)
+
+> Ditulis Rina, Minggu 27 Desember 2026. Ini iterasi ketiga **fase pematangan** dan bagian pertama paket 3 dari Lead PM. **Tidak ada fitur baru**: tidak ada layar, field, endpoint, atau migrasi baru, dan kontrak API tetap **1.6.0**.
+
+### 22.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 21 (iterasi #2) | Smoke test PostgreSQL (PMT-07 s.d. PMT-10). Backlog 21.8 menaruh **3b dulu**, lalu 3a, lalu 3c. |
+| Review akhir Joko 27 Des (smoke test) | **LOLOS.** Backend 41 suite / 478 tes, mobile 20 suite / 358 tes, typecheck dan lint mobile hijau. Kontrak, mobile, kode produk, dan skema tidak berubah. Catatan non-blok: (1) QA-PMT-08/H27-6 `redact` belum menyamarkan sandi ter-encode, (2) H27-5 `resetDatabase` belum cek `current_database()`, (3) port Docker tes 5434 (**sudah dikerjakan Indah**, lihat `docs/cara-menjalankan.md`), (4) bagian Indah (**sudah ada** di commit build), (5) kemungkinan flaky urutan `joinedAt` di `split-bill.db-spec.ts`, (6) `npm test` backend penuh 398 detik (W2), (7) H27-7 diterima. |
+| `docs/qa/2026-12-27-review.md` + laporan QA smoke test | Tiga bug rendah terbuka, masing-masing sudah punya tes `it.failing`: **QA-PMT-06** (backend, error 500 saat login ikut dihitung gagal), **QA-PMT-07** (mobile, `onSessionExpired` bisa terpanggil 2x), **QA-PMT-08** (tes db, sandi ter-encode lolos `redact`). |
+| `docs/security/audit-20261227-pmt07.md` | Lolos. H27-5 dan H27-6 rendah, H27-7 dan H27-8 info, D1 dan D2 lama. Status butir 2: **belum teruji ke PostgreSQL asli**. |
+| `docs/cara-menjalankan.md` | Panduan Jalur A (PostgreSQL Windows) dan Jalur B (Docker, port 5434) sudah ada, berstatus "skrip siap, belum teruji". |
+| Kode (dicek langsung, 27 Des) | `apps/mobile/src/data/api/client.ts:160` `expireSession` masih cek-lalu-hapus dua langkah. `apps/backend/src/auth/domain/login-attempts.ts:3` masih ada alias `LoginLimit`. `ports.ts:55` port `LoginAttemptStore` masih punya `get`/`set` di samping `reserveAttempt`. `wallet-screen.tsx:217` `WeekRow` memanggil `weekDetailText(line)` dua kali (baris 235 dan 239). `apps/backend/package.json` **belum punya skrip `lint`** dan tanpa ESLint. Mobile pakai ESLint 9 (`eslint-config-expo`). `task-form-screen.tsx:25` masih ada alias `const TEXT = TASK_FORM_TEXT`. `reuseOffer(current, previous)` di `wallet.ts:180` selalu dipanggil dengan `current = null` di layar. |
+
+Kesimpulan: tidak ada bug kritis atau tinggi. Yang tersisa adalah tiga bug rendah yang tesnya sudah tertulis, dua lapis pengaman tes db, dan beberapa nit. Semuanya kecil, jelas, dan tidak menyentuh kontrak.
+
+### 22.2 Riset singkat (27 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T49 | Cara lint TypeScript sekarang memakai *flat config* (`eslint.config.mjs`) dengan `typescript-eslint` v8. Skripnya cukup `eslint .`, karena flag `--ext` sudah usang dan `.eslintignore` tidak dibaca lagi (pakai `ignores`). Ada artikel yang menyebut ESLint 10 sebagai versi terbaru. | [typescript-eslint, Getting Started](https://typescript-eslint.io/getting-started/), [OpenReplay, Lint TypeScript with ESLint](https://blog.openreplay.com/lint-typescript-eslint/) |
+| T50 | Satu sumber melaporkan beberapa rilis `typescript-eslint` sempat membawa skrip `postinstall` berbahaya di Windows, dan menyebut rilis 8.10.2 / 9.1.2 / 10.1.8 sebagai perbaikannya. | [OpenReplay](https://blog.openreplay.com/lint-typescript-eslint/) |
+| T51 | Tes e2e Supertest dan tes yang menyentuh database sebaiknya jalan berurutan (`--runInBand` / `maxWorkers: 1`) atau dengan worker yang dibatasi. Tes unit boleh tetap paralel. Paralel berlebihan di laptop sering bikin tes lambat dan *flaky* karena rebutan sumber daya. | [Jest Troubleshooting](https://jestjs.io/docs/troubleshooting), [Peter Bengtsson, ideal maxWorkers](https://peterbe.com/plog/ideal-number-of-workers-in-jest-maxWorkers), [fooqux, Fix flaky Jest tests with maxWorkers](https://fooqux.com/article/3806) |
+
+Catatan kejujuran data: T50 **belum terverifikasi** (baru dari satu artikel, bukan advisori resmi). Tetap kujadikan aturan kerja: Eko memasang versi yang terkunci di lockfile, mengecek `npm audit` setelah memasang, dan tidak memakai versi yang disebut di T50. T51 sebagian besar berasal dari blog, jadi angkanya diputuskan dengan mengukur waktu di laptop kita sendiri (PMT-15).
+
+### 22.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. **3b saja**: tiga bug rendah QA-PMT-06/07/08, H27-5, nit Joko, W2, skrip `lint` backend | Semua tesnya sudah ada (`it.failing`), jadi paling cepat dan paling jelas "selesai"-nya. Tidak menyentuh kontrak. Mobile cuma kena sedikit. | 3a dan 3c belum. | **Dipilih** |
+| B. 3a + 3b sekaligus | Paket 3 jadi lebih cepat tuntas. | 3a mengubah perilaku Beranda/Dompet di mobile (tanggal server, label Hari ini/Kemarin, batas param bulan) dan butuh keputusan Bagus soal K93. Kalau digabung, satu putaran QA jadi besar dan susah dicari penyebabnya kalau ada yang merah. | Ditunda ke iterasi berikutnya |
+| C. 3c (karakter terlarang) dulu | Menutup keputusan yang sudah lama menggantung. | Butuh keputusan Bagus/Hendra dan kemungkinan menyentuh validasi kontrak. Lebih cocok digabung dengan 3a, karena sama-sama menyentuh teks yang tampil di layar. | Ditunda, digabung dengan 3a |
+
+### 22.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: 3b, rapikan temuan rendah dan nit (PMT-11 s.d. PMT-16).**
+
+1. **Urutan backlog 21.8 dan urutan Lead PM.** Butir 1 sudah selesai dan butir 2 sudah sampai batas yang diminta Lead PM (skrip dan langkah siap, dicatat belum teruji). Sekarang giliran butir 3, dan 3b yang paling siap dikerjakan.
+2. **Bug yang tesnya sudah ada harus ditutup dulu.** Tes `it.failing` itu utang. Kalau dibiarkan, setiap putaran QA berikutnya harus menjelaskan ulang kenapa ada tes yang "sengaja gagal".
+3. **Mengurangi gesekan sebelum tes di HP.** QA-PMT-06 bisa membuat Nadia terkunci 15 menit hanya karena backend sempat error 5 kali, padahal sandinya benar. QA-PMT-07 bisa memunculkan layar Masuk dua kali. Dua-duanya akan terasa aneh saat Lead PM tes di HP.
+4. **Skrip `lint` backend dan W2 adalah kesehatan tim.** Lint menangkap kode mati dan impor salah yang sejauh ini cuma ditemukan Joko dengan mata. Dengan W2, `npm test` backend yang sekarang 398 detik bisa lebih cepat dan tidak timeout lagi.
+5. **Bukan fitur baru, kontrak tetap.** Semua butir hanya memperbaiki perilaku yang sudah salah menurut kontrak (QA-PMT-06), memperbaiki pengaman tes, atau merapikan kode tanpa mengubah perilaku.
+6. **W1 tidak dikerjakan di sini.** W1 (5 query agregat tanpa transaksi baca) butuh keputusan Bagus dan menyentuh query produk. Usulanku: **diterima dan dicatat** (satu pengguna, data jarang berubah di tengah satu permintaan, selisih paling lama satu kali tarik-muat-ulang). Kalau Bagus tidak setuju, W1 masuk iterasi 3a karena sama-sama soal angka Beranda/Dompet.
+
+### 22.5 Daftar butir iterasi
+
+| ID | Butir | Asal | Pemilik utama |
+|---|---|---|---|
+| PMT-11 | Hanya `401 INVALID_CREDENTIALS` yang dihitung sebagai login gagal | QA-PMT-06 | backend |
+| PMT-12 | Layar Masuk hanya muncul sekali walau ada dua 401 bersamaan | QA-PMT-07 | mobile |
+| PMT-13 | Dua lapis pengaman tes db: `redact` sandi ter-encode + cek `current_database()` | QA-PMT-08 / H27-6, H27-5 | backend (tes) |
+| PMT-14 | Skrip `lint` backend (ESLint flat config) | nit Joko / I-2 | backend, devops (root script) |
+| PMT-15 | W2: atur worker Jest backend supaya `npm test` lebih cepat dan stabil | W2, catatan Joko no. 6 | backend |
+| PMT-16 | Nit kode tanpa ubah perilaku | nit Joko | backend, mobile |
+
+Di luar lingkup iterasi ini: semua butir 3a (QA-PRB-01, QA-PRB-02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan), 3c karakter terlarang, W1 (menunggu keputusan Bagus, lihat 22.4 no. 6), D1 upgrade Prisma, D2, S9, R2–R4, H27-7, H27-8, `safeText` nama grup lama di pesan undangan, fokus ulang kolom Judul di P5, QA-03, urutan validasi `dueDate`, tipe `DueShare.dueStatus` (semua yang menyentuh perilaku layar masuk 3a), dan butir 4 (panduan Expo Go).
+
+#### PMT-11 · Hanya kata sandi salah yang dihitung gagal (QA-PMT-06)
+
+**Sebagai** pengguna, **saya ingin** tidak terkunci gara-gara server sempat error **agar** saya tetap bisa masuk dengan sandi yang benar setelah server pulih.
+
+- Hitungan gagal per email (PMT-03) **hanya** bertambah kalau hasil login adalah `401 INVALID_CREDENTIALS`. Ini sesuai kontrak dan bagian 20.5.
+- Kalau login berakhir dengan error lain (500, database putus, error tak terduga), jatah percobaan yang sudah dipesan (`reserveAttempt`) **dikembalikan**, jadi hitungannya sama seperti sebelum percobaan itu.
+- Batas atomik dari PMT-03 tetap berlaku: dua percobaan bersamaan tetap tidak boleh sama-sama lolos melewati batas.
+- Respons ke klien tidak berubah (500 tetap 500 dengan skema error yang ada).
+- Contoh uji wajib:
+  1. 5 kali login yang berakhir 500 (repository dibuat melempar error) lalu login dengan sandi benar → `200`, bukan `429`. Tes `it.failing` QA-PMT-06 di `qa-pmt-login-attempts.spec.ts` diubah jadi `it` dan lolos.
+  2. 4 kali sandi salah, 1 kali error 500, lalu 1 kali sandi salah → percobaan berikutnya `429` (hitungannya 5 gagal sungguhan; error 500 tidak menambah dan tidak mengurangi).
+  3. Semua contoh uji PMT-03 (20.5) tetap lolos.
+
+#### PMT-12 · Layar Masuk hanya muncul sekali (QA-PMT-07)
+
+**Sebagai** pengguna yang sesinya berakhir, **saya ingin** dibawa ke layar Masuk sekali saja **agar** tidak melihat layar berkedip atau pesan dobel.
+
+- `expireSession` di `apps/mobile/src/data/api/client.ts` dibuat **satu kali jalan untuk semua permintaan yang bersamaan**, dengan pola yang sama seperti `refreshOnce` (satu promise bersama). Permintaan kedua yang datang selagi penghapusan berlangsung menunggu promise yang sama dan **tidak** memanggil `onSessionExpired` lagi.
+- Setelah penghapusan selesai dan pengguna masuk lagi, sesi berikutnya yang berakhir tetap memanggil `onSessionExpired` (flag tidak "macet" selamanya).
+- Perilaku PMT-02b tetap: 429/5xx/jaringan tidak menghapus sesi.
+- Contoh uji wajib: tes `it.failing` QA-PMT-07 di `apps/mobile/test/qa-refresh-pmt.test.ts` diubah jadi `it` dan lolos (dua 401 `UNAUTHENTICATED` paralel → `onSessionExpired` dipanggil tepat 1 kali). Tes tambahan: sesi berakhir → masuk lagi → sesi berakhir lagi → callback total 2 kali.
+- Tidak ada perubahan layar atau teks.
+
+#### PMT-13 · Dua lapis pengaman tes db (QA-PMT-08/H27-6, H27-5)
+
+**Sebagai** Lead PM yang akan menjalankan `npm run test:db` di laptop sendiri, **saya ingin** sandi database tidak pernah tercetak dan database `koskita` tidak mungkin terhapus **agar** aman dijalankan tanpa takut.
+
+- `redact` di `apps/backend/test/db/support/global-setup.ts` juga menyamarkan sandi **bentuk mentah ter-encode** (`new URL(url).password`, contoh `S%40ndi%23Rahasia`), selain bentuk hasil decode dan URL utuh. Tes `it.failing` QA-PMT-08 di `qa-db-guard.spec.ts` diubah jadi `it` dan lolos.
+- `resetDatabase` di `apps/backend/test/db/support/db-app.ts` menjalankan `SELECT current_database()` **sebelum** `TRUNCATE`. Kalau namanya tidak berakhiran `_test`, atau tidak sama dengan nama database dari URL tes yang sudah lolos pengaman, `resetDatabase` melempar error dengan pesan jelas tanpa sandi, dan **tidak ada TRUNCATE** yang jalan.
+- Contoh uji (unit, tanpa PostgreSQL, Prisma di-mock): `current_database()` = `koskita` → error, query TRUNCATE tidak dipanggil; = `koskita_test` dan cocok → TRUNCATE dipanggil; = `lain_test` padahal URL tes `koskita_test` → error.
+- Tidak mengubah `npm test` biasa. Suite `test:db` tetap 31 tes yang sama.
+
+#### PMT-14 · Skrip `lint` backend
+
+- `apps/backend` mendapat ESLint memakai **flat config** (`eslint.config.mjs`) dengan `typescript-eslint` (T49). Supaya satu repo seragam, pakai **ESLint 9** yang sama dengan mobile (`^9.39`), bukan 10. Pilihan versi akhir ada di Eko, dan alasannya ditulis di laporan.
+- Skrip: `npm --prefix apps/backend run lint` → `eslint .`. Folder `dist/`, `node_modules/`, `coverage/`, dan klien Prisma hasil generate masuk `ignores`.
+- Aturan: set **recommended** saja (tanpa aturan gaya yang memaksa format ulang seluruh repo). Tujuannya menangkap kode mati, impor tak terpakai, dan `any` yang tak disengaja, bukan diskusi gaya.
+- Kalau lint menemukan masalah di kode lama: perbaiki yang aman dan tanpa ubah perilaku (impor tak terpakai, variabel mati). Kalau perbaikannya mengubah perilaku, **jangan diperbaiki**. Matikan aturan itu di baris tersebut dengan alasan singkat, lalu catat di laporan.
+- Aturan keamanan dependensi (T50): pasang versi yang terkunci di lockfile, jalankan `npm --prefix apps/backend audit` setelahnya, dan catat hasilnya. Tidak boleh ada skrip `postinstall` baru dari paket lint.
+- Indah: kalau ada skrip root yang menjalankan lint seluruh repo, tambahkan backend ke sana. Kalau belum ada, cukup tulis perintahnya di tabel perintah `docs/cara-menjalankan.md`.
+- Selesai kalau `npm --prefix apps/backend run lint` keluar dengan kode 0.
+
+#### PMT-15 · Worker Jest backend (W2)
+
+- Proyek **e2e** (Supertest) jalan dengan `maxWorkers: 1` atau berurutan. Proyek **unit** tetap paralel dengan worker dibatasi (misalnya `50%`). Angka akhirnya ditentukan Eko dengan **mengukur**: catat waktu `npm --prefix apps/backend test` sebelum dan sesudah (acuan sekarang 398 detik di catatan Joko, 268 detik di catatan Gilang).
+- Kalau Jest tidak mendukung pengaturan worker berbeda per proyek dalam satu perintah, boleh dipecah: `test` menjalankan `test:unit` lalu `test:e2e` berurutan. Hasil akhirnya tetap satu perintah `npm test` dengan kode keluar bukan nol kalau ada yang gagal.
+- Syarat: jumlah tes **tidak berkurang** (41 suite / 478 tes, ditambah tes baru iterasi ini), dan tidak ada timeout di tiga kali jalan berturut-turut.
+- Kemungkinan *flaky* urutan `joinedAt` di `split-bill.db-spec.ts` (catatan Joko no. 5) **tidak** diubah dulu. Itu suite db, bukan `npm test`.
+
+#### PMT-16 · Nit kode tanpa ubah perilaku
+
+Semua butir di bawah murni kerapian. Perilaku, teks layar, dan tes yang ada **tidak boleh berubah**.
+
+- **Backend:** hapus alias `LoginLimit` di `login-attempts.ts` (pakai `LoginAttemptLimit` langsung). Rapikan port `LoginAttemptStore`: kalau `get`/`set` tidak lagi dipakai use case selain `reserveAttempt`/`delete` (dan pengembalian jatah PMT-11), keluarkan dari port domain. Kalau masih dipakai, tulis di laporan alasan tetap dipertahankan. Baris kosong ganda `study.dto.ts:8` (kalau masih ada).
+- **Mobile:** `WeekRow` di `wallet-screen.tsx` memanggil `weekDetailText(line)` cukup sekali (simpan di variabel), dan pastikan teks minggu tidak tampil dobel. Hapus alias `const TEXT = TASK_FORM_TEXT` di `task-form-screen.tsx`. Hapus baris kosong ganda di `study-screen` (kalau masih ada). Urutan impor `budget-reuse.test.ts`. Parameter `current` di `reuseOffer`: kalau semua pemanggil di layar selalu mengirim `null`, sederhanakan tanda tangannya dan sesuaikan tes. Kalau ada pemanggil yang memakainya, biarkan dan tulis di laporan.
+- Ikon LJK di K3 (desain): Citra cukup konfirmasi di dokumen desain apakah ikon yang terpasang sudah sesuai. Kalau belum sesuai, itu masuk 3a.
+
+### 22.6 Catatan untuk peran lain (kontrak tetap 1.6.0)
+
+- **Bagus (Arsitek):** kontrak **tidak berubah**. Mohon catat di arsitektur: (a) aturan PMT-11 "hanya `INVALID_CREDENTIALS` yang menghabiskan jatah, error lain mengembalikan jatah", sebagai pelengkap keputusan PMT-03, (b) keputusan W1 (usulan Rina: diterima dan dicatat, lihat 22.4 no. 6), (c) bentuk port `LoginAttemptStore` setelah dirapikan, (d) lint backend memakai flat config dan ESLint 9 yang sama dengan mobile. Kalau Bagus punya keputusan untuk 3c (karakter terlarang), tulis sekarang supaya iterasi 3a bisa langsung jalan.
+- **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Cukup bantu Eko memastikan cek `current_database()` di PMT-13 membandingkan nama yang benar (nama database hasil decode, huruf kecil/besar sesuai perilaku PostgreSQL). Tulis "tidak ada perubahan skema" di laporan.
+- **Eko (Backend):** PMT-11, PMT-13, PMT-14, PMT-15, dan bagian backend PMT-16. Logika pengembalian jatah ada di `domain/` (use case login), bukan di controller. Ubah kedua `it.failing` backend (QA-PMT-06, QA-PMT-08) jadi `it`. Laporkan waktu `npm test` sebelum dan sesudah PMT-15, serta hasil `lint` dan `audit`.
+- **Dimas (Mobile):** PMT-12 dan bagian mobile PMT-16. Ubah `it.failing` QA-PMT-07 jadi `it`. Typecheck, lint, dan tes mobile tetap hijau. Tidak ada layar atau teks baru, dan tidak perlu `gen:api`.
+- **Citra (Desain):** tidak ada layar atau teks baru. Cukup konfirmasi ikon LJK di K3 (PMT-16) dan tulis "tidak ada perubahan desain" di laporan.
+- **Gilang (QA):** pastikan **tidak ada lagi `it.failing`** untuk QA-PMT-06/07/08. Tambahkan kasus tepi: PMT-11 dengan error 500 bersamaan dengan sandi salah, PMT-12 dengan tiga 401 paralel, PMT-13 dengan nama database huruf besar (`KOSKITA_TEST`). Jalankan `npm test` backend tiga kali dan catat waktunya (PMT-15). Cek `git diff` kontrak dan skema kosong.
+- **Hendra (Keamanan):** verifikasi QA-PMT-06 tertutup tanpa membuka jalan pintas melewati batas per email (misalnya penyerang sengaja memancing error 500 supaya jatahnya dikembalikan terus). Verifikasi H27-5 dan H27-6 tertutup. Cek paket lint baru lewat `npm audit` dan pastikan tidak ada skrip `postinstall` (T50).
+- **Indah (DevOps):** PMT-14 bagian root (skrip lint gabungan kalau ada, atau baris di tabel perintah `docs/cara-menjalankan.md`). Kalau `npm test` dipecah di PMT-15, pastikan skrip root `test:backend` tetap jalan. Coba sekali lagi apakah ada PostgreSQL atau Docker di mesin build. Kalau ada, jalankan `npm run test:db` dan laporkan. Kalau tidak ada, status butir 2 tetap "belum teruji".
+
+### 22.7 Urutan pengerjaan dalam iterasi
+
+| Urutan | Pekerjaan | Kenapa urutan ini |
+|---|---|---|
+| 1 | PMT-15 (ukur waktu `npm test` dulu, lalu atur worker) | Semua langkah berikutnya menjalankan `npm test`. Kalau sudah lebih cepat dan stabil, sisa iterasi juga lebih cepat. |
+| 2 | PMT-14 (lint backend) | Dipasang sebelum mengubah kode supaya perubahan PMT-11/13/16 langsung ikut dicek lint. |
+| 3 | PMT-11, PMT-13 (backend) dan PMT-12 (mobile), boleh paralel | Masing-masing sudah punya tes merah (`it.failing`). Pola TDD: ubah ke `it`, pastikan merah, perbaiki, pastikan hijau. |
+| 4 | PMT-16 (nit) | Terakhir, karena murni kerapian dan dijaga oleh semua tes di atas. |
+
+### 22.8 Checklist fase pematangan (status 27 Desember 2026, setelah iterasi ini direncanakan)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3, S4, S5, S6, S7, N1 (PMT-01 s.d. PMT-06) | **Selesai.** Lolos QA, audit, review akhir Joko, dan build lokal. |
+| 2 | Smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10) | **Selesai sebatas yang diminta Lead PM: skrip dan langkah siap, belum teruji ke PostgreSQL asli.** Lolos QA, audit, dan review akhir Joko. `npm run test:db`, Jalur A/B di `docs/cara-menjalankan.md` (port Docker tes 5434). Di mesin tim tidak ada PostgreSQL atau Docker yang hidup, jadi **menunggu dijalankan Lead PM lewat Jalur A** (langkah cek ada di review akhir Joko: catat `_prisma_migrations` dan jumlah `users` di `koskita` sebelum dan sesudah). |
+| 2b | D1 naikkan Prisma | Ditunda. Dikerjakan setelah `test:db` benar-benar hijau di PostgreSQL asli. |
+| 3b | Temuan rendah dan nit: QA-PMT-06, QA-PMT-07, QA-PMT-08/H27-6, H27-5, port `LoginAttemptStore` + alias `LoginLimit`, `WeekRow`, W2, skrip `lint` backend, nit kode | **Dikerjakan di iterasi ini** (PMT-11 s.d. PMT-16) |
+| 3b-W1 | W1 query agregat tanpa transaksi baca | Menunggu keputusan Bagus. Usulan Rina: diterima dan dicatat. Kalau ditolak, masuk 3a. |
+| 3a | Paket Beranda/Dompet ikut tanggal server (QA-PRB-01, QA-PRB-02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan) + nit layar lama (`safeText` nama grup lama, fokus Judul P5, QA-03, urutan validasi `dueDate`, tipe `DueShare.dueStatus`) | Belum. Iterasi berikutnya. |
+| 3c | Keputusan karakter terlarang (U+061C, U+200B, U+2060, U+FEFF) | Belum. Butuh keputusan Bagus/Hendra, dikerjakan bersama 3a. |
+| 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM (termasuk skenario 18.8 dan peta alur dari desain bagian 20) | Belum |
+
+**KosKita belum siap untuk tes di HP**: butir 3 baru mulai dan butir 4 belum dikerjakan.
+
+### 22.9 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Pematangan 3, bagian 2:** 3a + 3c (+ W1 kalau Bagus menolak usulan "diterima").
+2. **Pematangan 4:** panduan Expo Go dan daftar cek manual di HP (pakai peta alur di `docs/03-desain.md` bagian 20). Setelah butir 4 lolos, dan kalau 1–3 juga sudah selesai, tulis "KosKita siap untuk tes di HP" dan berhenti sampai ada arahan Lead PM.
+3. **D1** upgrade Prisma 6 → 7, hanya setelah `test:db` hijau di PostgreSQL asli.
+4. Sisa rendah/info: D2, S9, R2–R4, H27-2/3/4, H27-7, H27-8, kemungkinan flaky `joinedAt` di suite db.
+5. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 22.10 Selesai jika
+
+- Tidak ada lagi `it.failing` untuk QA-PMT-06, QA-PMT-07, dan QA-PMT-08. Ketiganya jadi `it` dan hijau.
+- Semua contoh uji PMT-11, PMT-12, dan PMT-13 lolos, dan contoh uji PMT-03 (20.5) tetap lolos.
+- `npm --prefix apps/backend run lint` keluar dengan kode 0, dan `npm audit` backend tidak bertambah temuan dibanding audit 27 Des (4 high D1).
+- `npm --prefix apps/backend test` lolos tiga kali berturut-turut tanpa timeout, jumlah tes tidak berkurang, dan waktunya dicatat sebelum dan sesudah.
+- Kontrak tetap 1.6.0, tanpa migrasi, tanpa layar atau teks baru. `git diff` di `contracts/` dan `apps/backend/prisma/` kosong.
+- Tes lama tetap hijau: backend (478 + tes baru), mobile 358 + tes baru, typecheck dan lint keduanya.
