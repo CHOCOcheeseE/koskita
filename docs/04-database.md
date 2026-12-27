@@ -1,7 +1,7 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.11 · 27 Desember 2026 (Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.6.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Pemilik dokumen: Fitri (Database) · Versi 1.12 · 27 Desember 2026 (Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.7.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
@@ -25,6 +25,8 @@
 **Perubahan versi 1.10 (Pematangan 27 Des 2026 #2, smoke test ke PostgreSQL asli PMT-07 s.d. PMT-10):** **skema dan migrasi tidak berubah**, karena cek drift tidak menemukan beda. Bagian 21 berisi hasil PMT-09 (Langkah B arsitektur 19.6): perbandingan isi empat migrasi dengan `schema.prisma` (cocok, 57 pernyataan DDL ditambah 12 CHECK), kenapa CHECK tulisan tangan tidak dianggap drift oleh `migrate diff` (K132), konfirmasi bahwa hanya `wallet_categories` yang tidak boleh di-truncate (K133), dan bukti dari kode Prisma 6.19.3 bahwa `migrate deploy` membuat `koskita_test` sendiri kalau belum ada. Ada satu catatan untuk Indah/Bagus: port 5433 di jalur Docker bisa bentrok dengan container `koskita` milik Lead PM. Langkah yang butuh PostgreSQL hidup (`migrate deploy`, `migrate status`, `migrate diff --from-url`) **belum dijalankan** di langkah ini dan tercatat sebagai belum teruji.
 
 **Perubahan versi 1.11 (Pematangan 27 Des 2026 #2 lanjutan, rapikan temuan rendah dan nit PMT-11 s.d. PMT-16):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.6.0). Bagian 22 menjawab tugas Langkah A arsitektur 20.6: cek K150 dari sisi PostgreSQL. Nama database di URL koneksi **peka huruf besar** dan tidak dilipat, sedangkan `current_database()` mengembalikan nama persis seperti tersimpan di `pg_database`. Bagian itu juga memuat jebakan `CREATE DATABASE` tanpa tanda kutip, perilaku nama yang lebih dari 63 byte (ditolak dengan aman), dan saran `::text` untuk query `current_database()` di `resetDatabase`.
+
+**Perubahan versi 1.12 (Pematangan 27 Des 2026 #3, "Sesi dan teks aman" PMT-17 s.d. PMT-22):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan di `schema.prisma` tetap 1.4.0). Kontrak naik ke 1.7.0 hanya karena empat `pattern` K154; database tidak punya CHECK untuk pola teks, jadi tidak ada yang perlu diubah. Data lama **tidak dibersihkan** (K154, produk 23.4 no. 5). Bagian 23 menjelaskan kenapa tidak ada butir yang menyentuh database, kenapa karakter tak terlihat tidak bisa membuat baris dobel di kunci unik nama/judul (memang tidak ada kunci unik di sana), satu query baca saja untuk menghitung data lama yang berisi empat karakter itu, dan satu catatan info untuk Bagus/Hendra soal email.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -1128,3 +1130,76 @@ const [row] = await prisma.$queryRaw<{ name: string }[]>`SELECT current_database
 
 29. (1.11) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 19, 21, 23, 25, dan 27). Kontrak tetap 1.6.0 dan arsitektur 20.5 menyatakan `apps/backend/prisma/` tidak berubah.
 30. (1.11) `db-env.ts` (K130) tetap menimpa `DATABASE_URL` dengan URL tes yang sudah di-`trim()` oleh `requireTestDatabaseUrl`, jadi `databaseNameOf(process.env.DATABASE_URL)` membaca nama yang sama dengan yang dipakai Prisma untuk koneksi.
+
+## 23. Pematangan 2026-12-27 #3: Sesi dan teks aman (PMT-17 s.d. PMT-22), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 23 (peran Fitri di 23.6), `docs/02-arsitektur.md` bagian 21 (K154, K156–K164, Langkah A di 21.7), kontrak 1.7.0.
+
+**Ringkasnya:** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh, dan komentar acuan di `schema.prisma` tetap 1.4.0. Data lama **tidak dibersihkan** (K154).
+
+| Butir | Menyentuh database? | Catatan |
+|---|---|---|
+| PMT-17 401 basi tidak menghapus sesi baru | Tidak | Murni `apps/mobile/src/data/api/` (K157–K159, K163). Tabel `refresh_tokens` tetap jadi sumber kebenaran di server: token lama yang sudah dirotasi atau dicabut tetap ditolak oleh rotasi di bagian 9 (`used_at IS NULL`, `revoked_at IS NULL`). PMT-17 hanya mencegah klien menghapus sesi **baru** di HP, bukan membuat token lama sah lagi. |
+| PMT-18 error tetap `UNAUTHENTICATED` | Tidak | Murni mobile. |
+| PMT-19 `dummyHash` | Tidak | Hash tiruan hanya hidup di memori proses (K155, K161, K162). Tidak ada baris `users` yang dibuat atau dibaca untuk email tak terdaftar selain `findByEmail` yang sudah ada (pakai index unik `users_email_key`). |
+| PMT-20 karakter terlarang K154 | Tidak | Lihat 23.1. |
+| PMT-21 filter tes | Tidak | Suite `test:db` tetap terpisah dan tetap `runInBand`. |
+| PMT-22 D3 + nit | Tidak | `audit fix` tanpa `--force` tidak boleh menaikkan `prisma`/`@prisma/client` (D1 tetap ditunda). Kalau lockfile ternyata ikut mengubah versi Prisma, itu harus dibatalkan (K164). |
+
+### 23.1 Kenapa K154 tidak butuh migrasi
+
+| Pertanyaan | Jawaban dari sisi database |
+|---|---|
+| Ada CHECK di PostgreSQL untuk pola teks? | **Tidak.** Ke-12 CHECK di bagian 7 hanya untuk email huruf kecil, hash token, angka rupiah, bulan, kode undangan, jam, dan status tugas. Pola karakter terlarang hanya dijaga di DTO backend (`@NoControlChars`) dan form mobile, sejak PRB-02. Jadi menambah empat karakter ke pola tidak perlu `ALTER TABLE`. |
+| Panjang kolom berubah? | **Tidak.** `VarChar(n)` di PostgreSQL menghitung **karakter**, bukan byte (arsitektur 13.x, K44). U+061C, U+200B, U+2060, U+FEFF masing-masing satu code point di BMP, jadi batas `users.name` 50, `groups.name` 40, `bills.title` 60 tetap sama artinya. |
+| Bisakah karakter tak terlihat membuat data **dobel** yang lolos kunci unik? | **Tidak di nama dan judul**, karena memang tidak ada kunci unik di `users.name`, `groups.name`, atau `bills.title`. Dua grup boleh sama-sama bernama "Kos Melati" sejak 1.0. Identitas grup adalah `id` dan `invite_code` (unik, pola tetap `^[A-HJ-NP-Z2-9]{6}$` lewat CHECK), jadi tidak bisa dipalsukan dengan karakter tersembunyi. Risiko yang ditutup K154 adalah **tampilan yang menipu** (T53), bukan baris dobel. |
+| Data lama? | Tidak dimigrasi (produk 23.4 no. 5). Data lama tetap sah di database dan tampil aman lewat `safeText` (K47). Kalau nanti nama/judul lama itu diedit, nilai baru wajib lolos pola 1.7.0, jadi jumlahnya hanya bisa turun. |
+
+### 23.2 Query baca saja untuk menghitung data lama (opsional)
+
+Kalau Lead PM penasaran berapa baris lama yang berisi salah satu dari empat karakter itu, query ini hanya membaca dan tidak mengubah apa pun. PostgreSQL mengenali escape `\uXXXX` di dalam regex (bawaan `standard_conforming_strings = on`, database UTF-8 seperti di `infra/`):
+
+```sql
+SELECT 'users.name' AS kolom, count(*) FROM users WHERE name ~ '[\u061C\u200B\u2060\uFEFF]'
+UNION ALL
+SELECT 'groups.name', count(*) FROM groups WHERE name ~ '[\u061C\u200B\u2060\uFEFF]'
+UNION ALL
+SELECT 'bills.title', count(*) FROM bills WHERE title ~ '[\u061C\u200B\u2060\uFEFF]';
+```
+
+Untuk data lokal yang diisi lewat aplikasi sebelum 1.7.0, hasilnya hampir pasti `0` semua (karakter ini tidak bisa diketik dari keyboard HP biasa). Query ini **belum dijalankan** di PostgreSQL hidup di sesi ini (alasannya sama dengan 21.5).
+
+**Sengaja tidak ada migrasi pembersihan.** Mengganti karakter itu dengan spasi lewat `UPDATE` akan mengubah judul tagihan yang sudah dikirim di pesan tagih, tanpa sepengetahuan pemiliknya. Selain itu, K154 memutuskan tidak ada migrasi data. Kalau suatu hari diputuskan lain, bentuknya cukup satu migrasi data tanpa DDL seperti `zero_share_settled` (bagian 15): `regexp_replace(..., '[\u061C\u200B\u2060\uFEFF]', ' ', 'g')` lalu rapikan spasi, idempoten.
+
+### 23.3 Dua catatan untuk peran lain (bukan blok, tidak mengubah skema)
+
+**a. U+FEFF di awal/akhir nama kemungkinan dibuang dulu oleh `trim()`, bukan ditolak (untuk Gilang, Eko, Bagus).**
+
+`@Trim()` jalan sebelum `@NoControlChars()` (`apps/backend/src/common/presentation/validation.ts:69` dan `:118`, "Pasang setelah `@Trim()`"), sesuai kontrak ("Spasi di awal/akhir dibuang sebelum dicek"). `String.prototype.trim()` di JavaScript menganggap U+FEFF sebagai spasi. Sudah kucek di Node:
+
+| Karakter di awal `Nadia` | Dibuang `trim()`? |
+|---|---|
+| `\t`, `\n`, `\r`, U+2028, U+2029, **U+FEFF** | Ya |
+| U+001F, U+0085, U+061C, U+200B, U+200E, U+2060 | Tidak |
+
+Akibatnya, kirim `\uFEFFNadia` lewat API kemungkinan besar hasilnya **sukses (`201` daftar/grup/tagihan, `200` profil), tersimpan `Nadia`** (bersih), bukan `400`. Ini sama dengan perilaku `\nNadia` sejak PRB-02. **Dari sisi database ini aman**: yang tersimpan tidak berisi karakter tersembunyi sama sekali. Yang perlu disamakan hanya ekspektasi kasus tepi produk 23.6 ("U+FEFF di awal nama ditolak"). Usulku untuk tes e2e: "U+FEFF **di tengah** ditolak `400`; U+FEFF di awal/akhir boleh `400` atau tersimpan tanpa U+FEFF, tapi **tidak pernah** tersimpan dengan U+FEFF". Contoh unit 21.6 A (`hasControlChars('\uFEFFNadia') = true`) tetap benar, karena itu menguji fungsinya langsung tanpa trim. Keputusan akhir di Bagus.
+
+**b. Kolom `users.email` unik, tapi `@IsEmail()` menerima karakter tak terlihat (info, untuk Bagus/Hendra).**
+
+`validator.isEmail` bawaan (`allow_utf8_local_part`) menerima U+200B, U+2060, U+061C, U+FEFF, dan U+200D di bagian lokal maupun domain. Sudah kucek: `isEmail('nadia<U+200B>@contoh.com')` → `true`. Jadi `nadia@contoh.com` dan versi dengan U+200B adalah dua nilai berbeda bagi index unik `users_email_key`, dan keduanya bisa terdaftar sebagai dua akun. Dampaknya **rendah**: email hanya tampil ke pemiliknya sendiri (`User`), tidak ke anggota grup (`GroupMember` dan `MemberRef` tidak memuat email), dan tidak ada verifikasi email atau undangan lewat email. Ini di luar paket ini (tidak ada fitur baru, kontrak bukan milikku). Kalau mau ditutup nanti, cukup di DTO/kontrak (pola ASCII untuk email, atau `@NoControlChars` di field email), dan tidak perlu migrasi. CHECK `users_email_lowercase_chk` tetap berlaku. Kalau dipasang, CHECK tambahan di database untuk email harus lewat migrasi baru dan baru aman setelah dipastikan tidak ada baris lama yang melanggar.
+
+(Masih soal teks yang terlihat orang lain: `users.campus` ikut tampil ke anggota grup lewat `GroupMember.campus`, tapi di kontrak tidak punya `pattern`. Kalau ini belum pernah diputuskan, layak masuk backlog Bagus. Sekali lagi, tidak ada efek ke skema.)
+
+### 23.4 Bukti pengecekan (27 Des 2026)
+
+- `node apps/backend/node_modules/prisma/build/index.js format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!" (Prisma CLI 6.19.3).
+- `migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script`, lalu dihitung baris `CREATE TYPE` / `CREATE TABLE` / `CREATE [UNIQUE] INDEX` / `FOREIGN KEY` → **57**, sama dengan 20.7, 21.6, dan 22.5. Tidak ada drift.
+- `prisma validate` butuh `DATABASE_URL` di env dan tidak bisa diisi di sesi ini. `format --check` dan `migrate diff` sudah membaca dan mem-parse skema yang sama tanpa error.
+- `grep CHECK apps/backend/prisma/migrations` → 12 CHECK, tidak ada yang menyentuh `name` atau `title` (23.1).
+- Kode dicek: urutan `@Trim()` → `@NoControlChars()` (`validation.ts:69`, `:118–122`); normalisasi email `trim().toLowerCase()` (`auth.use-cases.ts:45`); perilaku `trim()` dan `isEmail` dicoba langsung di Node (23.3).
+- Status git di awal sesi bersih. Yang kuubah di iterasi ini hanya `docs/04-database.md`.
+
+### 23.5 Asumsi
+
+31. (1.12) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 29). Arsitektur 21.5 menyatakan `apps/backend/prisma/` tidak berubah, dan Gilang/Joko mengecek `git diff apps/backend/prisma/` kosong.
+32. (1.12) Database lokal memakai encoding UTF-8 (bawaan image `postgres` dan `initdb` modern). Query 23.2 bergantung pada itu.
