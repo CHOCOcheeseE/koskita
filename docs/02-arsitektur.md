@@ -1892,3 +1892,199 @@ async refresh(token) {
 1. Backend lokal berjalan sebagai satu proses, jadi throttler bawaan (memori) dan `InMemoryLoginAttemptStore` cukup.
 2. `req.ip` di lokal adalah alamat HP/emulator di jaringan yang sama (tanpa proxy), jadi bucket per IP masuk akal. Kalau nanti ada reverse proxy, `trust proxy` perlu diatur; di luar lingkup.
 3. Risiko yang diterima: kalau respons refresh hilang di jaringan setelah server memutar token lalu klien mengulang dengan token lama, itu terbaca `reused` dan semua sesi dicabut. Pengguna cukup masuk lagi (produk PMT-01, tanpa grace window).
+
+---
+
+## 19. Pematangan 2026-12-27 #2: Smoke test ke PostgreSQL asli
+
+> Acuan produk: `docs/01-produk.md` bagian 21 (PMT-07 s.d. PMT-10). **Fase pematangan: tidak ada fitur baru.** **Kontrak tetap 1.6.0, tidak diubah sama sekali** (`git diff contracts/` kosong). Tidak ada endpoint, skema, field, kode error, layar, modul, atau migrasi baru (kecuali perbaikan drift yang ditemukan PMT-09 dan diberi alasan).
+
+**Tujuan:** membuktikan bahwa repository Prisma (`prisma-*.repositories.ts`, `prisma-health.checker.ts`) berperilaku sama dengan repository memori, dengan menjalankan alur inti lewat HTTP ke PostgreSQL sungguhan, tanpa mengganggu tes harian dan tanpa mungkin menyentuh database `koskita` milik Lead PM.
+
+**Arsitektur singkat:** lapisan tes ketiga. Suite `db` punya konfigurasi Jest sendiri (bukan proyek di `package.json`), jadi `npm test` tidak pernah menyentuhnya. Pengaman URL adalah fungsi murni yang dipanggil dua kali (global setup dan setup file), sebelum `PrismaClient` dibuat dan sebelum Prisma CLI dijalankan. Migrasi dijalankan dengan Prisma CLI lokal yang terkunci di lockfile.
+
+### 19.1 Tiga lapisan tes backend
+
+| Lapisan | Pola berkas | Perintah | Database | Ikut `npm test`? |
+|---|---|---|---|---|
+| Unit | `src/**/*.spec.ts`, `test/db/**/*.spec.ts` | `npm --prefix apps/backend run test:unit` | tidak ada | ya |
+| E2e memori | `test/**/*.e2e-spec.ts` | `npm --prefix apps/backend run test:e2e` | `MemoryDb` (semua repository ditimpa) | ya |
+| **Smoke DB asli (baru)** | `test/db/**/*.db-spec.ts` | `npm run test:db` (root) | PostgreSQL, database berakhiran `_test` | **tidak** |
+
+Aturannya: e2e memori tetap jadi tempat semua kasus detail (cepat, tanpa PostgreSQL). Smoke DB hanya menjalankan **alur inti** produk 21.5 untuk membuktikan query sungguhan. Kasus baru tidak dipindah ke sini kecuali memang soal perilaku database.
+
+### 19.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K124 | Kontrak **tidak diubah**, versi tetap 1.6.0 | Produk 21.4: tidak ada perilaku API baru. Kalau smoke test menemukan beda perilaku, yang diperbaiki repository Prisma, bukan kontrak. |
+| K125 | Suite `db` memakai **berkas konfigurasi Jest terpisah** `apps/backend/test/db/jest.config.json`, **bukan** proyek ketiga di `package.json` | `jest` tanpa argumen menjalankan semua proyek di `projects`. Kalau `db` ditaruh di sana, `npm test` akan ikut mencoba konek ke PostgreSQL dan gagal di mesin tanpa DB. |
+| K126 | Pengaman URL = fungsi murni `checkTestDatabaseUrl(testUrl, mainUrl)` di `apps/backend/test/db/support/test-db-url.ts`, dites di proyek **unit** (`testMatch` unit ditambah `<rootDir>/test/db/**/*.spec.ts`) | Produk PMT-08: tiga kondisi tolak harus dibuktikan unit tes, dan unit tes ini harus jalan di `npm test` biasa tanpa PostgreSQL. Ditaruh di `test/` karena bukan kode aplikasi (tidak ikut `dist`). Pola `*.spec.ts` tidak cocok dengan `*.db-spec.ts`, jadi suite DB tidak ikut terambil. |
+| K127 | Pengaman dipanggil di **dua titik**: `globalSetup` (sebelum `migrate deploy`) dan `setupFiles` (sebelum `AppModule`/`PrismaClient` dimuat). Gagal = lempar error berisi pesan, proses keluar bukan nol, **nol query** | `globalSetup` dan worker tes tidak berbagi `process.env` secara andal. Dua titik memastikan tidak ada jalur yang lolos. |
+| K128 | Pengaman lebih ketat dari "sama persis": tolak kalau (a) kosong, (b) bukan URL `postgresql:`/`postgres:` yang valid, (c) nama database (di-decode, huruf kecil) tidak berakhiran `_test`, (d) **host + port + nama database** sama dengan `DATABASE_URL` (tanpa peduli huruf besar/kecil dan parameter), (e) ada parameter query di luar daftar izin `schema`, `connection_limit`, `connect_timeout`, `pool_timeout`, `sslmode`, (f) `schema` diisi selain `public` | (d) menutup trik `?foo=1` atau beda huruf besar yang lolos dari "sama persis". (e) menutup parameter `host=`/socket yang bisa membelokkan koneksi ke server lain. (f) tabel aplikasi hanya ada di `public`; schema lain berarti salah alamat. Bahan cek Hendra (produk 21.6). |
+| K129 | Sumber env suite `db`: `process.env` dulu, lalu `apps/backend/.env` lewat `process.loadEnvFile` (Node ≥ 20.12, sudah dijamin `engines` ≥ 20.19) hanya untuk variabel yang belum ada. **Tanpa dependensi baru** (tidak pakai `dotenv`) | Lead PM cukup menambah satu baris `DATABASE_URL_TEST` di `.env` yang sudah ada. Nilai dari shell tetap menang supaya jalur Docker bisa menimpa port. |
+| K130 | Setelah lolos pengaman, `setupFiles` **menimpa** `process.env.DATABASE_URL = <url tes>` **sebelum** memuat `test/support/env.ts` | `env.ts` memakai `??` untuk `DATABASE_URL`; kalau urutannya terbalik, nilai lama bisa terbawa. `ConfigModule` tidak menimpa `process.env`, jadi `PrismaClient` pasti memakai URL tes. |
+| K131 | Prisma CLI dipanggil sebagai `node <apps/backend/node_modules/prisma/build/index.js>` (lewat `require.resolve('prisma/build/index.js')`), **bukan** `npx prisma` dan **bukan** `prisma@latest` | Produk T48: `npx prisma` akan mengunduh versi terbaru (bisa major baru) kalau paket lokal tidak ada. Memanggil berkas lokal langsung gagal jelas bila belum `npm install`, dan versinya pasti dari lockfile. |
+| K132 | `globalSetup` menjalankan `migrate deploy` lalu **cek drift otomatis**: `migrate diff --from-url <url tes> --to-schema-datamodel prisma/schema.prisma --exit-code`. Kode keluar `2` (ada beda) = suite gagal dengan pesan "Skema dan migrasi tidak cocok, lihat docs/04-database.md" | PMT-09 jadi terbukti setiap kali `test:db` jalan, bukan hanya sekali oleh Fitri. Bentuk `--from-url` tidak butuh shadow database (lain dengan `--from-migrations`), jadi user `koskita` cukup punya satu database tes. |
+| K133 | Reset per berkas: `TRUNCATE TABLE <daftar> RESTART IDENTITY CASCADE`, daftar diambil dari `pg_tables` schema `public` **kecuali `_prisma_migrations` dan `wallet_categories`** | `wallet_categories` diisi `INSERT` di migrasi `20261124000000_init` (tabel acuan). Kalau ikut dikosongkan, semua transaksi Dompet gagal karena kategori hilang. Daftar dinamis supaya tabel baru di masa depan ikut terhapus tanpa mengedit helper. |
+| K134 | Helper `createDbTestApp(now)` di `test/db/support/db-app.ts`: `AppModule` asli, **hanya** `CLOCK` ditimpa (`FixedClock`). Tidak menimpa `PrismaService`, `HEALTH_CHECKER`, atau repository apa pun. Helper `registerUser`, `expectError` dipakai ulang dari `test/support/app.ts` | Produk PMT-07. Satu-satunya perbedaan dengan backend lokal adalah jam, supaya hasil tanggal (bulan anggaran, jatah minggu ini, tenggat) pasti. |
+| K135 | Uji kesetaraan memori vs Prisma untuk **ringkasan Dompet dan jatah minggu ini**: satu fungsi skenario `runWalletScenario(http, auth)` dijalankan ke `createTestApp` (memori) dan `createDbTestApp` (asli) dengan jam yang sama; hasil dinormalkan (tanpa `id`, `createdAt`, `updatedAt`) lalu `toEqual` | Produk PMT-07 no. 4 minta "angkanya sama dengan versi memori". Membandingkan dua hasil langsung lebih kuat daripada angka tulis tangan, dan langsung menunjukkan repository mana yang menyimpang. |
+| K136 | Jalur Docker memakai **project compose terpisah**: `docker compose -p koskita-test -f infra/docker-compose.yml up -d --wait db` dengan env `POSTGRES_DB=koskita_test`, `POSTGRES_PORT=5433`. Matikan dengan `down -v` | Layanan `db` bawaan membuat database `koskita`, yang pasti ditolak pengaman. Project `-p koskita-test` membuat volume baru yang kosong (initdb membuat `koskita_test`), tidak menyentuh volume `koskita_db-data` milik Lead PM, dan boleh dibuang. `--wait` menunggu healthcheck (T47). `infra/docker-compose.yml` **tidak perlu diubah**. |
+| K137 | Batas laju di suite `db` mengikuti `test/support/env.ts` (dinaikkan ke 1000). Kasus tagihan ke-21 menurunkan `BILL_THROTTLE_LIMIT=20` di berkasnya sendiri sebelum `createDbTestApp`, sama dengan pola `throttle.e2e-spec.ts` | Tidak ada konfigurasi baru. Throttler tetap di memori, jadi tes ini membuktikan PMT-06 tetap jalan saat repository tagihan memakai DB asli. |
+| K138 | D1 (naik Prisma 6 → 7) **ditunda**. Upgrade dianggap aman hanya kalau `npm run test:db` yang sama tetap hijau sesudahnya | Produk 21.4 no. 3. Suite ini adalah baseline dan jaring pengaman untuk upgrade itu. |
+
+### 19.3 Alur `npm run test:db`
+
+```mermaid
+flowchart TD
+  R["root: npm run test:db"] --> B["npm --prefix apps/backend run test:db<br/>jest --config test/db/jest.config.json --runInBand"]
+  B --> GS["globalSetup (test/db/support/global-setup.ts)"]
+  GS --> ENV1["baca process.env + apps/backend/.env (K129)"]
+  ENV1 --> G1{"checkTestDatabaseUrl (K126, K128)"}
+  G1 -->|"tolak"| X["error + pesan, exit ≠ 0<br/>NOL query"]
+  G1 -->|"lolos"| M["Prisma lokal: migrate deploy (K131)"]
+  M --> D{"migrate diff --exit-code (K132)"}
+  D -->|"2 = drift"| X2["gagal: skema ≠ migrasi"]
+  D -->|"0"| SF["setupFiles (test/db/support/db-env.ts)<br/>pengaman lagi → DATABASE_URL = url tes → test/support/env.ts (K127, K130)"]
+  SF --> F["tiap *.db-spec.ts:<br/>resetDatabase (K133) → createDbTestApp (K134) → Supertest"]
+  F --> APP["AppModule asli<br/>controller → use case → repository Prisma"]
+  APP --> PG[("PostgreSQL<br/>koskita_test")]
+  subgraph Jalur["Asal PostgreSQL"]
+    A1["Jalur A: PostgreSQL Windows :5432"]
+    A2["Jalur B: docker compose -p koskita-test :5433 (K136)"]
+  end
+  Jalur -.-> PG
+```
+
+### 19.4 Antarmuka (TS murni, tanpa import framework)
+
+```ts
+// apps/backend/test/db/support/test-db-url.ts
+export type TestDbUrlCheck =
+  | { ok: true; url: string; database: string; host: string; port: string }
+  | {
+      ok: false;
+      reason: 'missing' | 'invalid' | 'not_test' | 'same_as_main' | 'unknown_param' | 'wrong_schema';
+      message: string;
+    };
+
+/** Murni: tidak membaca env, tidak membuka koneksi. Port kosong dianggap '5432'. */
+export function checkTestDatabaseUrl(testUrl: string | undefined, mainUrl: string | undefined): TestDbUrlCheck;
+
+/** Lempar Error(message) kalau tidak ok; balas url tes kalau ok. Dipakai globalSetup dan db-env. */
+export function requireTestDatabaseUrl(env: Record<string, string | undefined>): string;
+```
+
+Urutan cek: `missing` → `invalid` → `unknown_param` → `wrong_schema` → `not_test` → `same_as_main`. Pesan (dipakai juga di `docs/cara-menjalankan.md` oleh Indah, jadi teksnya dikunci di sini):
+
+| `reason` | `message` |
+|---|---|
+| `missing` | `Isi DATABASE_URL_TEST, lihat docs/cara-menjalankan.md` |
+| `invalid` | `DATABASE_URL_TEST bukan URL PostgreSQL yang valid` |
+| `unknown_param` | `Parameter <nama> tidak diizinkan di DATABASE_URL_TEST` |
+| `wrong_schema` | `DATABASE_URL_TEST harus memakai schema=public` |
+| `not_test` | `Nama database di DATABASE_URL_TEST harus berakhiran _test (sekarang: <nama>)` |
+| `same_as_main` | `DATABASE_URL_TEST menunjuk database yang sama dengan DATABASE_URL. Tes ini mengosongkan tabel, pakai database terpisah` |
+
+Pesan **tidak boleh** memuat sandi dari URL (cukup nama database atau nama parameter).
+
+```ts
+// apps/backend/test/db/support/db-app.ts
+export async function createDbTestApp(now?: Date): Promise<DbTestApp>; // AppModule asli, hanya CLOCK ditimpa
+export async function resetDatabase(prisma: PrismaService): Promise<void>; // K133
+export interface DbTestApp {
+  app: INestApplication;
+  http: ReturnType<typeof request>;
+  clock: FixedClock;
+  prisma: PrismaService; // dari app.get(PrismaService), untuk reset dan cek nilai kolom
+  close(): Promise<void>;
+}
+```
+
+### 19.5 Rincian berkas
+
+| App | Berkas | Pemilik | Isi |
+|---|---|---|---|
+| backend | `test/db/jest.config.json` (baru) | Eko | `rootDir: "../.."`, `testMatch: ["<rootDir>/test/db/**/*.db-spec.ts"]`, `globalSetup`, `setupFiles: ["<rootDir>/test/db/support/db-env.ts"]`, transform `ts-jest`, `testTimeout: 30000`. |
+| backend | `test/db/support/test-db-url.ts` + `.spec.ts` (baru) | Eko | K126, K128, 19.4; contoh uji 19.7. |
+| backend | `test/db/support/global-setup.ts` (baru) | Eko | K127, K129, K131, K132. Pesan ramah kalau koneksi gagal (`P1001`: "PostgreSQL tidak bisa dihubungi di <host>:<port>") atau database belum ada (`P1003`: arahkan ke SQL di panduan). |
+| backend | `test/db/support/db-env.ts`, `db-app.ts` (baru) | Eko | K127, K130, K133, K134. |
+| backend | `test/db/*.db-spec.ts` (baru) | Eko, ditambah Gilang | Minimal: `health-auth`, `wallet` (termasuk K135), `split-bill`, `study`, `access`. Satu berkas per modul supaya reset per berkas tetap murah. |
+| backend | `package.json` | Eko | Skrip `"test:db": "jest --config test/db/jest.config.json --runInBand"`; `testMatch` unit + `<rootDir>/test/db/**/*.spec.ts`. **Tanpa** dependensi baru. |
+| backend | `src/**/data/prisma-*.ts` | Eko | Hanya kalau smoke test menemukan beda perilaku. Perilaku API tidak boleh berubah. |
+| backend | `.env.example` | Indah | `DATABASE_URL_TEST="postgresql://koskita:koskita@localhost:5432/koskita_test?schema=public"` + komentar dua jalur. |
+| root | `package.json`, `scripts/db-test.mjs` (baru) | Indah | `test:db` → `npm --prefix apps/backend run test:db`. `db:test:up` / `db:test:down` → K136; cek `docker --version` dulu, kalau tidak ada tulis pesan ramah dan exit 1 tanpa stack trace. Saat `db:test:up` sukses, cetak baris `DATABASE_URL_TEST` untuk port 5433. |
+| docs | `docs/cara-menjalankan.md` | Indah | PMT-10 (Jalur A, Jalur B, pesan 19.4, peringatan "mengosongkan koskita_test"). |
+| database | `apps/backend/prisma/`, `docs/04-database.md` | Fitri | PMT-09. Tidak berubah kecuali drift. |
+| contract, mobile | `contracts/openapi.yaml`, `apps/mobile/` | | **Tidak berubah.** |
+
+### 19.6 Rencana per peran (urut)
+
+**Langkah A: Citra (Desain), Dimas (Mobile)**
+- [ ] Tidak ada pekerjaan. Tulis "tidak ada perubahan" di laporan.
+
+**Langkah B: Fitri (Database)**
+- [ ] PMT-09 di database tes: `migrate deploy` bersih, `migrate diff` kosong (bentuk K132), `migrate status` up to date; potongan keluaran ke `docs/04-database.md`.
+- [ ] Konfirmasi daftar tabel yang **tidak** boleh di-truncate (K133: `_prisma_migrations`, `wallet_categories`). Kalau ada tabel acuan lain, tulis di laporan.
+- [ ] Catat apakah `prisma migrate deploy` membuat database sendiri kalau `koskita_test` belum ada, atau perlu `CREATE DATABASE` manual (bahan Indah).
+
+**Langkah C: Eko (Backend)**
+- [ ] Tes dulu: `test-db-url.spec.ts` (19.7 no. 1–12), jalan di `npm --prefix apps/backend run test:unit` tanpa PostgreSQL.
+- [ ] Berkas 19.5 bagian backend, lalu suite `*.db-spec.ts` sesuai produk 21.5 PMT-07 no. 1–7 dan K135.
+- [ ] Kalau ada beda perilaku Prisma vs memori: perbaiki repository Prisma, tambah tes (memori juga kalau perlu), tulis di laporan.
+- [ ] Bukti: `npm run test:backend` tetap hijau **tanpa** PostgreSQL (428 tes + unit tes pengaman), `typecheck` hijau, dan hasil `npm run test:db` (atau alasan jujur kalau tidak ada PostgreSQL di mesin).
+
+**Langkah D: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Indah: skrip root, `.env.example`, PMT-10; jalankan salah satu jalur dan laporkan jalur, versi PostgreSQL, hasil, dan durasi.
+- [ ] Gilang: `npm run test:db`; enam pesan pengaman benar-benar mencegah query (cek: tidak ada `migrate deploy` yang jalan); `npm run test:backend` hijau tanpa PostgreSQL.
+- [ ] Hendra: K128 (huruf besar, parameter tambahan, `host=`, nama DB ber-`%`-encoding, port kosong vs 5432); tidak ada sandi asli di `.env.example`, compose, atau pesan error.
+- [ ] Joko: `git diff contracts/ apps/mobile/` kosong; `npm test` tidak memuat `*.db-spec.ts`; tidak ada `npx prisma` tanpa jaminan versi lokal di skrip baru.
+
+### 19.7 Contoh uji bersama (`checkTestDatabaseUrl`)
+
+`MAIN` = `postgresql://koskita:koskita@localhost:5432/koskita?schema=public`.
+
+| # | `testUrl` | `mainUrl` | Hasil |
+|---|---|---|---|
+| 1 | `undefined` / `''` / `'   '` | `MAIN` | `missing` |
+| 2 | `'bukan url'` | `MAIN` | `invalid` |
+| 3 | `mysql://u:p@localhost:3306/koskita_test` | `MAIN` | `invalid` |
+| 4 | `postgresql://koskita:koskita@localhost:5432/koskita?schema=public` | `MAIN` | `not_test` |
+| 5 | `postgresql://koskita:koskita@localhost:5432/koskita_testing` | `MAIN` | `not_test` |
+| 6 | `postgresql://koskita:koskita@localhost:5432/koskita_test?schema=public` | `MAIN` | `ok`, `database = 'koskita_test'`, `port = '5432'` |
+| 7 | `postgresql://koskita:koskita@localhost:5432/KOSKITA_TEST` | `MAIN` | `ok` (cek akhiran tanpa peduli huruf besar) |
+| 8 | sama dengan `testUrl` no. 6 | sama dengan `testUrl` no. 6 | `same_as_main` |
+| 9 | `postgresql://koskita:x@LOCALHOST/koskita_test` | `postgresql://koskita:y@localhost:5432/koskita_test?connect_timeout=5` | `same_as_main` (host tanpa peduli huruf besar, port kosong = 5432, sandi dan parameter diabaikan) |
+| 10 | `postgresql://koskita:koskita@localhost:5432/koskita_test?host=/tmp` | `MAIN` | `unknown_param` |
+| 11 | `postgresql://koskita:koskita@localhost:5432/koskita_test?schema=lain` | `MAIN` | `wrong_schema` |
+| 12 | `postgresql://koskita:koskita@localhost:5433/koskita_test?schema=public` | `undefined` | `ok` (jalur Docker, `DATABASE_URL` boleh kosong) |
+
+Semua pesan tidak memuat teks `koskita:koskita` atau sandi lain.
+
+### 19.8 Titik rawan untuk direview
+
+1. **`wallet_categories` ikut dikosongkan** (K133): gejalanya semua transaksi Dompet di suite `db` gagal (kategori tidak ditemukan) padahal e2e memori hijau.
+2. **Urutan env** (K130): kalau `test/support/env.ts` dimuat sebelum `DATABASE_URL` ditimpa, dan shell Lead PM punya `DATABASE_URL` ke `koskita`, suite bisa mengarah ke database utama. Pengaman di `setupFiles` harus jalan **sebelum** import apa pun yang memuat `@prisma/client`.
+3. **`npx prisma`** (K131): skrip baru tidak boleh memakai `npx prisma` tanpa jaminan lokal. `scripts/prisma.mjs` yang lama juga memakai `npx prisma`; menggantinya ke `npx --no-install prisma` dicatat sebagai saran untuk Indah (paket 3), tidak wajib di iterasi ini.
+4. **Hasil agregat `bigint`**: `prisma-wallet.repositories.ts` memakai `$queryRaw<{ total: bigint }>`. Kalau ada jalur yang lupa `Number(...)`, serialisasi JSON gagal ("Do not know how to serialize a BigInt", jadi `500`). Hanya ketahuan di DB asli, jadi K135 wajib mencakup ringkasan per kategori.
+5. **Kolom `@db.Date`** (`transactions.date`, `bills.due_date`): Prisma mengembalikan tengah malam UTC. Pastikan string `YYYY-MM-DD` di respons tidak bergeser sehari (WIB = UTC+7), terutama tenggat tagihan.
+6. **`FOR UPDATE` + `::uuid`** di `prisma-split-bill.repositories.ts`: hanya teruji di DB asli. Tagihan dengan porsi nol untuk pembayar (`zero_share_settled`) harus lolos tanpa error tipe.
+7. **Tes harian tetap mandiri** (K125): `npm test` tidak boleh butuh PostgreSQL. Cek dengan menjalankannya tanpa `DATABASE_URL_TEST`.
+
+### 19.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Naik Prisma (D1) | K138; menunggu baseline ini hijau. |
+| Testcontainers atau paket pengelola container lain | Dependensi baru dan wajib Docker; jalur utama Lead PM PostgreSQL Windows. |
+| Mengubah `infra/docker-compose.yml` | Tidak perlu (K136), cukup env dan `-p`. |
+| Menjalankan seluruh 428 e2e memori ke DB asli | Lambat dan bukan tujuan; smoke test cukup membuktikan setiap repository Prisma dipanggil di alur inti. |
+| Seed data contoh, CI/GitHub Actions | Bukan bagian pematangan; semua lokal. |
+| Paket 3 (QA-PMT-06, QA-PMT-07, nit Joko, W1/I-1, karakter terlarang) dan paket 4 (Expo Go) | Checklist pematangan produk 21.7. |
+
+### 19.10 Asumsi iterasi
+
+1. User `koskita` di PostgreSQL Windows punya izin `CREATEDB` (sudah tertulis di `docs/cara-menjalankan.md`), jadi `koskita_test` bisa dibuat dengan satu baris SQL kalau tidak otomatis.
+2. Docker Compose yang dipakai mendukung `up --wait` (Compose v2). Kalau versi lama, Indah boleh menunggu healthcheck dengan loop `docker inspect`, hasilnya sama.
+3. Berkas `*.db-spec.ts` dijalankan berurutan (`--runInBand`), jadi `TRUNCATE` di awal berkas tidak bertabrakan dengan berkas lain.
+4. Target durasi < 2 menit tercapai karena bcrypt di tes memakai cost 4 (`test/support/env.ts`).
