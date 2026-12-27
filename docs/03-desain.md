@@ -1,9 +1,19 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 9 · 25 Desember 2026 (DPT-08 "Jatah minggu ini")
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–19 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–17 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.5.0)
+> Pemilik dokumen: Citra (Designer) · Versi 10 · 27 Desember 2026 (fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–20 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–18 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.6.0)
 
-Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, paket PRB-05 s.d. PRB-07, dan DPT-08: arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, paket PRB-05 s.d. PRB-07, DPT-08, dan paket pengerasan keamanan PMT-01 s.d. PMT-06 (fase pematangan): arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 10** (ringkas; detail di bagian 19). Fase pematangan: tidak ada layar, rute, token, warna, komponen, atau teks baru.
+
+| Bagian | Perubahan | Butir |
+|---|---|---|
+| 19.1 | Alur refresh token: hanya `401`/`400` yang mengeluarkan pengguna ke A1; `429`/`5xx`/jaringan putus = sesi tetap, pola error bagian 5 | PMT-01, PMT-02a/b |
+| A1 | Login terkunci per email memakai bilah `429` kuning yang sudah ada; isian tetap, tombol aktif, tanpa teks "dikunci" | PMT-03 |
+| P5 | `429` buat tagihan: bilah di atas tombol, isian utuh; saran nada `pending` untuk kode ini | PMT-06 |
+| 8 Aksesibilitas | Butir 18 (di 19.7) | PMT |
+| 9.2 | Baris `TOO_MANY_REQUESTS` menyebut tiga pemakaian barunya | PMT |
 
 **Yang berubah di versi 9** (ringkas; detail di bagian 18). Tidak ada layar, rute, token, warna, atau komponen baru. Satu baris teks baru di dua blok yang sudah ada.
 
@@ -1324,7 +1334,7 @@ Komponen dasar di `apps/mobile/src/shared/ui/`. Semua menerima `testID` untuk te
 | `UNAUTHENTICATED`, `SESSION_EXPIRED` | Sesi berakhir, silakan masuk lagi |
 | `INVALID_CREDENTIALS` | Email atau kata sandi salah |
 | `EMAIL_TAKEN` | Email sudah dipakai |
-| `TOO_MANY_REQUESTS` | Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi. |
+| `TOO_MANY_REQUESTS` | Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi. **v10:** pesan yang sama dipakai untuk login terkunci per email (A1, nada `pending`), refresh token yang kena `429` (sesi tetap, pola error bagian 5), dan buat tagihan yang kena batas (P5, isian utuh). Tanpa teks "dikunci" atau durasi (19.4) |
 | `NOT_FOUND` | Data ini sudah tidak ada. |
 | `DATE_IN_FUTURE` | Tanggal tidak boleh setelah hari ini |
 | `CATEGORY_TYPE_MISMATCH` | Kategori tidak cocok dengan jenis transaksi |
@@ -2521,3 +2531,182 @@ over (contoh no. 4)                 empty
 - **Bagus (Arsitek):** tidak ada celah kontrak. `weekLine` (K104) cukup; teks ditambahkan di presentation atau helper domain baru.
 - **Hendra (Keamanan):** tidak ada teks bebas atau input baru; semua yang tampil berupa angka dan tanggal dari server.
 - **Rina (PM):** dua tambahan dari usulan produk: "tinggal hari ini" untuk hari terakhir (18.6 no. 2) dan `empty` ikut tampil di Beranda (18.6 no. 4). Mohon dikoreksi kalau tidak sesuai maksud.
+
+## 19. Fase pematangan, Iterasi 2026-12-27: Paket pengerasan keamanan (PMT-01 s.d. PMT-06)
+
+Ringkasan letak perubahan desain dari [`01-produk.md`](01-produk.md) bagian 20 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 18. **Kontrak 1.6.0** (penambahan respons `429` di `refreshTokens` dan `createBill`, plus deskripsi). **Fase pematangan: tidak ada fitur, layar, rute, komponen, token, warna, atau teks baru.** Bagian ini memastikan perilaku keamanan baru tampil dengan pola yang sudah ada, dan menutup satu celah pengalaman pengguna: refresh yang kena `429`/`5xx` **tidak boleh** membuat pengguna ter-logout.
+
+| Butir | Yang dilihat pengguna | Layar | Bagian |
+|---|---|---|---|
+| PMT-01 deteksi reuse refresh token | Sama dengan sesi habis biasa: A1 + bilah "Sesi berakhir, silakan masuk lagi" | semua → A1 | 19.2 |
+| PMT-02a/b throttle refresh | Sesi **tetap**; permintaan yang sedang jalan gagal dengan pesan `429` atau pesan gagal biasa, data lama tetap tampil | semua layar data | 19.3 |
+| PMT-03 batas gagal per email | Bilah kuning `429` di A1, isian tetap, tombol tetap aktif | A1 | 19.4 |
+| PMT-06 throttle buat tagihan | Bilah `429` di atas tombol P5, **isian form utuh**, tombol bisa dicoba lagi | P5 (biasa dan salinan) | 19.5 |
+| PMT-04 CORS, PMT-05 helmet | Tidak ada (HP tidak mengirim `Origin`; header tidak tampil) | | |
+
+### 19.1 Alur: dari permintaan ke layar saat token perlu diperbarui
+
+```mermaid
+flowchart TD
+  Req["Layar memanggil API<br/>(muat data / simpan)"] --> R401{"Dibalas 401<br/>access token habis?"}
+  R401 -->|tidak| Normal["Tampilkan hasil seperti biasa"]
+  R401 -->|ya| Ref["Satu refresh untuk semua<br/>permintaan bersamaan (refreshOnce)"]
+  Ref --> Hasil{"POST /v1/auth/refresh"}
+  Hasil -->|"200"| Ulang["Permintaan asal diulang<br/>pengguna tidak melihat apa pun"]
+  Hasil -->|"401 / 400<br/>(termasuk reuse terdeteksi, PMT-01)"| Habis["Hapus sesi → A1<br/>bilah 'Sesi berakhir, silakan masuk lagi'"]
+  Hasil -->|"429 (PMT-02a)"| Sibuk["Sesi TETAP<br/>permintaan asal gagal: TOO_MANY_REQUESTS"]
+  Hasil -->|"5xx"| Server["Sesi TETAP<br/>permintaan asal gagal: pesan gagal biasa"]
+  Hasil -->|"jaringan putus"| Net["Sesi TETAP<br/>pesan jaringan (sudah ada)"]
+  Sibuk --> Pola["Pola error bagian 5:<br/>muat → ErrorPanel / bilah tipis + Coba lagi<br/>simpan → bilah di atas tombol, isian utuh"]
+  Server --> Pola
+  Net --> Pola
+  Pola -->|"Coba lagi / tarik muat ulang"| Req
+```
+
+Prinsipnya satu: **yang menghapus sesi hanya jawaban "token kamu tidak sah" (401/400)**. Server sibuk, server error, atau jaringan putus adalah gangguan sementara, jadi pengguna tetap di layar yang sama dengan data lamanya.
+
+### 19.2 PMT-01 · Reuse refresh token terdeteksi
+
+```
+┌────────────────────────────────┐
+│                                │
+│  KosKita                       │
+│  Uang bulanan, patungan, dan   │
+│  deadline, di satu tempat.     │
+│                                │
+│ ┌────────────────────────────┐ │
+│ │ ⓘ Sesi berakhir, silakan   │ │  ← InfoBar yang sudah ada (tidak berubah)
+│ │   masuk lagi               │ │
+│ └────────────────────────────┘ │
+│  Email                         │
+│  ____________________________  │
+│  …                             │
+└────────────────────────────────┘
+```
+
+- Tampilan **identik** dengan sesi habis biasa (bagian 5, A1). Sengaja tidak ada teks "aktivitas mencurigakan" atau "akunmu mungkin dibobol": server membalas `401` yang sama persis (produk PMT-01), jadi aplikasi memang tidak tahu bedanya, dan teks khusus akan membocorkan bahwa deteksi terpicu.
+- Berlaku di semua HP milik pengguna itu. Masing-masing sampai ke A1 saat refresh berikutnya (bukan seketika; access token yang sudah terbit tetap jalan sampai habis).
+- Keluar biasa (A3) **tidak berubah**: tetap ke A1 tanpa bilah.
+
+### 19.3 PMT-02 · Refresh kena 429 atau 5xx
+
+Tidak ada wireframe baru: tampilannya adalah pola error bagian 5 yang sudah dipakai semua layar. Contoh di D1 saat data lama ada di cache:
+
+```
+┌────────────────────────────────┐
+│ ┌────────────────────────────┐ │
+│ │ Terlalu banyak percobaan.  │ │  ← bilah tipis statusUnpaidSoft (bagian 5,
+│ │ Tunggu sebentar lalu coba  │ │    "data lama tetap tampil")
+│ │ lagi.        [Coba lagi]   │ │
+│ └────────────────────────────┘ │
+│  Dompet                        │
+│  ‹  Desember 2026  ›           │
+│  … data lama tetap tampil …    │
+└────────────────────────────────┘
+```
+
+| Situasi | Tampilan |
+|---|---|
+| Muat pertama, belum ada cache | `ErrorPanel` di tempat konten dengan pesan sesuai kode + **Coba lagi** |
+| Muat ulang / data lama ada | Bilah tipis di atas, data lama tetap tampil (pola bagian 5) |
+| Aksi simpan (D2, D3, P5, P6, K2, K3, …) | Bilah pesan di atas tombol aksi seperti error simpan lain; **isian tidak dihapus**; tombol kembali aktif |
+| Refresh `429` | Pesan `TOO_MANY_REQUESTS`: "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi." |
+| Refresh `5xx` | Pesan cadangan yang sudah ada di `errorMessage`: "Terjadi kesalahan. Coba lagi." (atau `message` dari server bila ada) |
+| Refresh jaringan putus | Pesan jaringan yang sudah ada (tidak berubah) |
+| Toast berhasil, navigasi, tab | Tidak berubah. **Tidak** pindah ke A1, tidak ada bilah "Sesi berakhir" |
+
+- Tidak ada coba ulang otomatis dan tidak ada hitung mundur. Pengguna yang memutuskan kapan mencoba lagi (WCAG 2.2.1). Batas 30/menit per IP tidak akan tersentuh pemakaian normal, jadi kondisi ini praktis hanya muncul saat ada yang aneh.
+- Kenapa pesan `429` yang sama padahal pengguna "tidak mencoba apa-apa": produk 20.5 PMT-02b meminta pesan yang sudah ada, dan kalimat "tunggu sebentar lalu coba lagi" sudah memberi tindakan yang benar. Pesan khusus refresh ditunda (19.8 no. 6).
+
+### 19.4 PMT-03 · A1 saat email terkunci
+
+```
+salah biasa (≤ 5 kali)              terkunci (percobaan ke-6, sandi benar pun)
+┌──────────────────────────────┐    ┌──────────────────────────────┐
+│ Email                        │    │ Email                        │
+│ nadia@kampus.ac.id__________ │    │ nadia@kampus.ac.id__________ │  ← isian tetap
+│ Kata sandi                   │    │ Kata sandi                   │
+│ ••••••••________________ 👁  │    │ ••••••••________________ 👁  │  ← isian tetap
+│┌────────────────────────────┐│    │┌────────────────────────────┐│
+││ ! Email atau kata sandi    ││    ││ ◔ Terlalu banyak percobaan.││  ← nada pending (kuning),
+││   salah                    ││    ││   Tunggu sebentar lalu coba││    sudah ada di kode A1
+│└────────────────────────────┘│    ││   lagi.                    ││
+│ [        Masuk            ]  │    │└────────────────────────────┘│
+└──────────────────────────────┘    │ [        Masuk            ]  │  ← tetap aktif
+                                    └──────────────────────────────┘
+```
+
+- **Pesan dan nada tidak berubah** dari A1 sekarang: `TOO_MANY_REQUESTS` → bilah nada `pending` (kuning), `INVALID_CREDENTIALS` → bilah nada `unpaid` (merah). Bilah `429` menggantikan bilah "salah", tidak ditumpuk.
+- Tidak ada teks "akun dikunci", "15 menit", atau sisa percobaan. Alasannya: (1) produk PMT-03 melarang teks yang memberi tahu penyerang; (2) perilakunya sama untuk email terdaftar maupun tidak, jadi teks yang sama menjaga tidak ada celah cek email; (3) batas per IP yang lama juga memakai pesan ini, jadi dua batas itu tidak bisa dibedakan dari layar, dan memang tidak perlu.
+- Isian email dan sandi **tidak dihapus**, tombol **Masuk** tetap aktif setelah respons datang. Mencoba lagi saat masih terkunci hanya memunculkan bilah yang sama (tanpa animasi goyang, tanpa getar).
+- Fokus pembaca layar tidak dipindah ke kolom (ini bukan error kolom); bilah diumumkan lewat live region (19.7).
+- A2 Daftar tidak ikut dihitung (produk PMT-03); `429` di A2 tetap perilaku lama.
+
+### 19.5 PMT-06 · P5 saat tagihan terlalu banyak
+
+```
+┌────────────────────────────────┐
+│ Batal        Tagihan baru      │
+│  Judul                         │
+│  Galon minggu 2_______  15/60  │  ← semua isian tetap
+│  Total                         │
+│  Rp 21.000___________________  │
+│  …                             │
+│  Ikut patungan          3 orang│
+│  ☑ Raka            Rp7.000     │
+│  ☑ Kamu            Rp7.000     │
+│  ☑ Nadia           Rp7.000     │
+│ ┌────────────────────────────┐ │
+│ │ ◔ Terlalu banyak percobaan.│ │  ← InfoBar di atas tombol (tempat error
+│ │   Tunggu sebentar lalu coba│ │    simpan P5 yang sudah ada)
+│ │   lagi.                    │ │
+│ └────────────────────────────┘ │
+│  [      Buat tagihan        ]  │  ← aktif lagi, bisa dicoba ulang
+└────────────────────────────────┘
+```
+
+- Letak dan komponen sama dengan error simpan P5 lain (`InfoBar` di atas tombol). Judul, total, pembayar, tenggat, cara bagi, peserta, dan nominal manual **tidak disentuh**; tidak ada `reset()` di jalur error.
+- **Nada:** untuk `TOO_MANY_REQUESTS` pakai nada `pending` (kuning, ikon ◔), sama dengan A1. Kode P5 sekarang memakai `tone="unpaid"` untuk semua error; ubahan kecil yang disarankan: pilih `pending` khusus kode ini. Alasannya, `429` bukan kesalahan isian, dan merah di form yang isiannya benar bikin orang mencari-cari kolom yang salah. Kalau Dimas memilih tidak mengubah nada, itu bukan blok (pesannya tetap benar); cukup dicatat di laporan.
+- Mode salinan (PTG-07, `dariTagihan`) sama persis: pita "Disalin dari …" tetap, isian tetap.
+- Tidak ada toast, tidak keluar layar, tidak ada navigasi. Endpoint tagihan lain (tandai lunas, konfirmasi, hapus) tidak terpengaruh, jadi P6 tidak berubah.
+
+### 19.6 Dari contoh uji ke layar (untuk QA)
+
+| Contoh (produk 20.5) | Yang harus terlihat di HP |
+|---|---|
+| PMT-01 no. 1–2: reuse terdeteksi, sesi A dan B dicabut | Kedua HP: saat refresh berikutnya pindah ke A1 dengan bilah "Sesi berakhir, silakan masuk lagi". Tidak ada teks lain |
+| PMT-01 no. 3: Keluar biasa | A1 tanpa bilah; HP lain tetap masuk |
+| PMT-02b: refresh dibalas 429 | Tetap di layar; bilah/panel "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi." + Coba lagi; tab lain masih bisa dibuka; buka ulang aplikasi tetap masuk |
+| PMT-02b: refresh dibalas 503 | Sama, pesan "Terjadi kesalahan. Coba lagi." |
+| PMT-02b: refresh dibalas 401 | A1 + bilah "Sesi berakhir", **sekali** saja walau beberapa permintaan gagal bersamaan |
+| PMT-03 no. 1: 5 salah lalu sandi benar | Bilah kuning `429`; email dan sandi masih terisi; tombol Masuk aktif |
+| PMT-03 no. 6: email tak terdaftar | Persis sama dengan baris di atas (bandingkan tangkapan layar) |
+| PMT-06: tagihan ke-21 dalam 10 menit | Bilah `429` di atas tombol P5 (kuning bila saran 19.5 diambil); semua isian utuh; ketuk lagi setelah batas lewat → toast "Tagihan dibuat" |
+| Regresi alur inti (daftar → anggaran → tagihan → lunas → Beranda) | Tidak pernah melihat pesan `429` |
+
+### 19.7 Aksesibilitas
+
+18. **Pengerasan keamanan (v10)**: (a) Bilah `429` di A1 dan P5 adalah `InfoBar` yang sudah ada: diumumkan lewat live region, nada tidak hanya warna (ikon ◔ + kata "Terlalu banyak percobaan"). (b) Fokus **tidak** dipindah ke kolom mana pun, karena tidak ada kolom yang salah (beda dengan error validasi, butir 6). (c) Tombol aksi tetap aktif dan tetap di urutan fokus; tidak ada hitung mundur atau tombol yang terkunci waktu (WCAG 2.2.1). (d) Isian tidak dihapus, jadi pengguna tidak perlu mengetik ulang (WCAG 3.3.7 Redundant Entry). (e) Pindah ke A1 karena sesi habis tetap mengumumkan bilah "Sesi berakhir" seperti sekarang; pindah ke A1 **tidak pernah** terjadi karena `429`/`5xx` (WCAG 3.2.5: perubahan konteks hanya bila memang perlu). (f) Kontras: `statusPending` di atas `statusPendingSoft` 4,97:1 dan `statusUnpaid` di atas `statusUnpaidSoft` 4,64:1 (2.1); tidak ada pasangan warna baru.
+
+### 19.8 Keputusan desain dan alasannya
+
+1. **Nol teks baru.** Tiga kondisi baru (login terkunci, refresh sibuk, tagihan terlalu banyak) memakai satu pesan `TOO_MANY_REQUESTS` yang sudah ada di 9.2. Sesuai produk 20.6 dan aturan fase pematangan; teks baru berarti tes dan review baru.
+2. **Reuse token = sesi habis biasa.** Membedakan tampilan justru membocorkan informasi keamanan, dan server memang membalas `401` yang sama.
+3. **Hanya 401/400 yang mengeluarkan pengguna.** Ini satu-satunya perubahan perilaku layar yang terasa. Alasannya: pengerasan keamanan tidak boleh menghukum pengguna asli dengan mengetik ulang sandi gara-gara server sibuk sebentar.
+4. **Nada kuning untuk `429` di P5** (saran kecil, bukan blok). Menyamakan dengan A1: kuning = "tunggu", merah = "ada yang salah". Konsisten dengan arti warna di 2.1.
+5. **Tanpa hitung mundur atau tombol terkunci.** Server tidak mengirim sisa waktu untuk batas per email (dan memang tidak boleh), jadi hitung mundur akan bohong atau membocorkan. Untuk refresh dan tagihan, batasnya tidak tersentuh pemakaian normal, jadi hitung mundur cuma menambah beban.
+6. **Pesan khusus refresh ditunda.** Kalimat "Terlalu banyak percobaan" saat pengguna cuma membuka Dompet terasa sedikit janggal, tapi jarang terjadi dan tindakannya tetap benar. Kalau QA atau tes di HP menemukannya membingungkan, usulan untuk paket pematangan 3 (kerapian): kalimat netral "Server sedang sibuk. Tunggu sebentar lalu coba lagi." khusus `429` dari refresh. **Tidak** dikerjakan sekarang.
+
+### 19.9 Asumsi
+
+1. Setelah PMT-02b, `429`/`5xx` dari refresh sampai ke layar sebagai error permintaan asal dengan kode `TOO_MANY_REQUESTS` (untuk 429) atau error tanpa kode yang dikenal (untuk 5xx), sehingga `errorMessage` yang sudah ada memilih pesan yang benar. Kalau Dimas memetakannya berbeda, yang penting pesannya sama dengan tabel 19.3.
+2. Bilah tipis "data lama tetap tampil" di bagian 5 sudah berlaku untuk semua layar data; tidak ada layar yang meng-unmount data saat refetch gagal (sesuai K33 di P5).
+3. Tidak ada perubahan untuk A2, A3, B1, D1–D4, P1–P4, P6, K1–K3 selain pola error umum di 19.3.
+
+### 19.10 Catatan untuk peran lain
+
+- **Dimas (Mobile):** (1) PMT-02b sesuai diagram 19.1: hanya `401`/`400` dari `/auth/refresh` yang memanggil `expireSession`; `429`/`5xx` membuat permintaan asal gagal dengan error biasa. (2) P5: pastikan jalur `onError` tidak me-reset form (sekarang sudah begitu, cukup dites). (3) Saran: `InfoBar` P5 pakai `tone="pending"` bila `hasCode(create.error, 'TOO_MANY_REQUESTS')`, sama dengan A1. (4) Tidak ada teks baru di `error-messages.ts`.
+- **Gilang (QA):** tabel 19.6, plus: dua permintaan bersamaan yang sama-sama kena `401` hanya memunculkan **satu** pindah ke A1; huruf 200% (bilah `429` membungkus, tombol tidak tertutup); mode gelap; TalkBack membacakan bilah `429` tanpa memindah fokus.
+- **Hendra (Keamanan):** A1 menampilkan teks dan nada yang sama untuk email terdaftar dan tidak terdaftar saat terkunci (19.4). Tidak ada teks yang menyebut "dikunci", durasi, atau sisa percobaan.
+- **Bagus (Arsitek):** tidak ada celah kontrak. Skema `TooManyRequests` yang sudah ada cukup; layar tidak butuh header `Retry-After`.
+- **Rina (PM):** dua tambahan kecil dari permintaan produk: saran nada kuning untuk `429` di P5 (19.8 no. 4) dan usulan pesan khusus refresh untuk paket kerapian (19.8 no. 6). Dua-duanya bukan fitur baru.
