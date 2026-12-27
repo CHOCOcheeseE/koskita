@@ -1888,7 +1888,7 @@ Jenis Tugas (bawaan)                   Jenis Ujian
 ┌────────────────────────────────┐     ┌────────────────────────────────┐
 │ Batal         Tugas baru       │     │ Batal         Ujian baru       │  ← judul ikut jenis
 │  Jenis                         │     │  Jenis                         │
-│  [✓ Tugas     ][   Ujian     ] │     │  [   Tugas    ][✓ ⬬ Ujian    ] │  ← radiogroup 48 dp
+│  [✓ Tugas     ][   Ujian     ] │     │  [   Tugas    ][✓ Ujian      ] │  ← radiogroup 48 dp (ikon ⬬ tidak di chip, lihat 21.2)
 │  Judul                         │     │  Judul                         │
 │  Kuis Statistika_____ 16/80    │     │  UAS Kalkulus________ 12/80    │  ← placeholder ikut jenis
 │  Mata kuliah (boleh kosong)    │     │  Mata kuliah (boleh kosong)    │
@@ -1904,6 +1904,7 @@ Jenis Tugas (bawaan)                   Jenis Ujian
 └────────────────────────────────┘     └────────────────────────────────┘
 ```
 
+- **Tanda ✓ di wireframe** artinya chip terpilih (terisi `primary`, teks `onPrimary`), bukan glyph yang ikut tampil. Chip **Ujian** hanya berisi teks, tanpa ikon ⬬ (dikonfirmasi 27 Des 2026, alasan di 21.2). Ikon ⬬ tetap milik `KindBadge` di K1 dan B1.
 - **Letaknya paling atas**, sebelum Judul, karena jenis menentukan label dan teks di bawahnya. Pakai `ChipGroup` (radiogroup) dua opsi sama lebar, bukan `Segmented`, karena `Segmented` berperan tablist untuk ganti tampilan, bukan isian form.
 - **Nilai awal:** `tugas`. Jadi `ujian` kalau rute membawa `kind=ujian` (nilai lain diabaikan dan dianggap `tugas`, K71). Di mode ubah, nilainya dari `kind` item. `kind` selalu ikut dikirim saat simpan, jadi ujian tidak diam-diam kembali jadi tugas.
 - **Ganti jenis tidak menghapus isian apa pun.** Judul, mata kuliah, waktu, dan catatan tetap. Yang berubah hanya label, placeholder, judul layar, teks bantu, dan label tombol. Validasinya sama untuk kedua jenis (judul 3–80, catatan ≤ 300).
@@ -2760,3 +2761,95 @@ flowchart LR
 - **Gilang (QA) dan Eko (Backend):** kalau `npm run test:db` merah, pakai tabel 20.1 untuk menulis dampak di laporan ("layar mana yang terlihat salah"). Yang paling sensitif: angka uang (D1, B1, P6) dan baris Rp0 di P6.
 - **Dimas (Mobile):** tidak ada pekerjaan dari desain.
 - **Rina (PM):** tabel 20.1 bisa jadi bahan daftar cek manual di HP untuk paket pematangan 4 (butir 4 checklist 21.7).
+
+## 21. Fase pematangan, Iterasi 2026-12-27 #2 (lanjutan): Rapikan temuan rendah dan nit (PMT-11 s.d. PMT-16)
+
+Acuan: [`01-produk.md`](01-produk.md) bagian 22 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 20. **Kontrak tetap 1.6.0.** **Tidak ada perubahan desain**: tidak ada layar, rute, komponen, token, warna, teks antarmuka, atau state baru. Bagian ini cuma melakukan dua hal yang diminta produk 22.6: memetakan butir yang terasa di layar (PMT-11, PMT-12, PMT-16) ke tampilan yang sudah ada, dan mengonfirmasi ikon LJK di K3.
+
+| Butir | Yang dilihat pengguna | Layar | Perubahan desain |
+|---|---|---|---|
+| PMT-11 hanya sandi salah dihitung gagal | Setelah server sempat error, sandi benar langsung masuk. Bilah kuning `429` (19.4) **tidak** muncul gara-gara error server | A1 | Tidak ada |
+| PMT-12 layar Masuk sekali saja | A1 + bilah "Sesi berakhir, silakan masuk lagi" muncul **satu kali**, tanpa kedip atau bilah dobel, walau dua atau tiga permintaan kena `401` bersamaan | semua → A1 | Tidak ada (memenuhi baris "sekali saja" di 19.6) |
+| PMT-13 pengaman tes db, PMT-14 lint, PMT-15 worker Jest | Tidak ada (hanya tes dan perkakas) | | Tidak ada |
+| PMT-16 nit mobile (`WeekRow`, alias `TEXT`, `reuseOffer`) | Tidak berubah. Baris "Minggu ini" di D1 tetap satu baris teks, tidak dobel (18.2) | D1, K3 | Tidak ada |
+| PMT-16 ikon LJK di K3 | Chip Ujian berisi teks saja | K3 | Wireframe 15.4 disesuaikan ke kode (21.2) |
+
+### 21.1 Alur sesi berakhir dengan beberapa permintaan bersamaan (PMT-12)
+
+Melengkapi diagram 19.1 di cabang "Hapus sesi". Tidak ada layar baru, ini cuma menjelaskan kenapa A1 tampil sekali.
+
+```mermaid
+flowchart TD
+  P1["Permintaan 1 (mis. Beranda)"] --> E{"Refresh dibalas 401/400"}
+  P2["Permintaan 2 (mis. tugas terdekat)"] --> E
+  P3["Permintaan 3 (mis. jatah minggu)"] --> E
+  E --> Once["expireSession: satu janji bersama<br/>(pola sama dengan refreshOnce)"]
+  Once --> Hapus["Hapus token, kosongkan cache"]
+  Hapus --> A1["A1 + bilah 'Sesi berakhir, silakan masuk lagi'<br/>TEPAT SATU KALI"]
+  A1 -->|"masuk lagi"| Normal["Sesi baru"]
+  Normal -->|"sesi berakhir lagi nanti"| E
+```
+
+```
+yang benar (PMT-12)                 yang tidak boleh terjadi lagi (QA-PMT-07)
+┌──────────────────────────────┐    ┌──────────────────────────────┐
+│  KosKita                     │    │  KosKita                     │
+│ ┌──────────────────────────┐ │    │ ┌──────────────────────────┐ │
+│ │ ⓘ Sesi berakhir, silakan │ │    │ │ ⓘ Sesi berakhir, silakan │ │
+│ │   masuk lagi             │ │    │ │   masuk lagi             │ │
+│ └──────────────────────────┘ │    │ └──────────────────────────┘ │
+│  Email                       │    │   ↑ A1 didorong dua kali:    │
+│  ________________________    │    │     layar berkedip, Kembali  │
+│  …                           │    │     membuka A1 lagi, bilah   │
+└──────────────────────────────┘    │     dibacakan dua kali       │
+                                    └──────────────────────────────┘
+```
+
+- **Satu A1, satu bilah, satu pengumuman** pembaca layar. Tombol Kembali Android di A1 tidak membuka A1 kedua.
+- Isian A1 kosong seperti sesi berakhir biasa (19.2). Tidak ada teks baru.
+- `429`/`5xx`/jaringan putus tetap **tidak** membawa ke A1 (19.3, PMT-02b tidak berubah).
+
+### 21.2 Konfirmasi ikon LJK di K3 (PMT-16)
+
+Hasil cek kode 27 Des 2026:
+
+| Tempat | Spesifikasi lama | Yang terpasang | Status |
+|---|---|---|---|
+| `KindBadge` di K1 dan B1 (`shared/ui/feedback.tsx`) | Ikon ⬬ + "Ujian", teks/ikon `exam`, latar `examSoft`, pil | `View` bulat warna `exam` + teks "Ujian" di latar `examSoft`, disembunyikan dari pembaca layar | **Sesuai.** Bulatan `View` memang yang diminta 15.8 (bukan glyph, supaya bentuknya sama di semua font HP) |
+| Chip jenis di K3 (`task-form-screen.tsx`, `ChipGroup`) | Wireframe 15.4 menggambar "✓ ⬬ Ujian" | Teks "Ujian" saja, tanpa ikon | **Diterima apa adanya.** Wireframe 15.4 sudah kusesuaikan ke kode |
+
+Kenapa chip K3 **tidak** perlu ikon (jadi tidak masuk 3a dan tidak ada kerja untuk Dimas):
+
+1. **Kontrasnya gagal.** Chip terpilih terisi `primary`. Ikon grafit di atasnya: terang `#3D4250` di `#2346A8` cuma sekitar **1,2:1**, gelap `#D4D8E0` di `#8FB0FF` sekitar **1,5:1**. Dua-duanya jauh di bawah 3:1 untuk elemen non-teks (WCAG 1.4.11). Kalau ikon diwarnai `onPrimary`, ia kehilangan arti "grafit" dan cuma jadi hiasan.
+2. **Chip sudah jelas tanpa ikon.** Kata "Ujian" ada di label, judul layar ikut jadi "Ujian baru", dan label waktu jadi "Waktu ujian". Ikon tidak menambah informasi.
+3. **Ikon LJK punya satu tugas:** membedakan ujian dari tugas saat **memindai daftar** (K1, B1). Di form, pengguna sedang memilih, bukan memindai.
+4. **Fase pematangan.** Menambah ikon berarti mengubah `ChipGroup` bersama (dipakai juga di P5 dan D2), dan itu perubahan tampilan yang tidak perlu.
+
+### 21.3 Dari contoh uji ke layar (untuk QA)
+
+| Contoh (produk 22.5) | Yang harus terlihat di HP |
+|---|---|
+| PMT-11 no. 1: 5 kali error server lalu sandi benar | Masuk ke B1. Tidak ada bilah kuning "Terlalu banyak percobaan" |
+| PMT-11 no. 2: 4 salah, 1 error, 1 salah, lalu coba lagi | Bilah kuning `429` (19.4), isian tetap, tombol Masuk aktif |
+| PMT-12: dua atau tiga `401` bersamaan | A1 tampil sekali, bilah "Sesi berakhir" sekali, Kembali tidak membuka A1 kedua, TalkBack membacakan bilah sekali |
+| PMT-12: masuk lagi, lalu sesi berakhir lagi | A1 + bilah muncul lagi (tidak "macet" diam) |
+| PMT-16 `WeekRow` | D1 baris "Minggu ini" sama persis dengan tangkapan layar sebelum iterasi |
+| PMT-16 K3 | Chip "Ujian" teks saja. Lencana ⬬ Ujian di K1 dan B1 tetap ada |
+
+### 21.4 Keputusan desain dan alasannya
+
+1. **Tidak ada perubahan desain.** Semua butir memperbaiki perilaku supaya cocok dengan yang sudah digambar (19.4 dan 19.6), atau merapikan kode tanpa mengubah tampilan. Sesuai aturan fase pematangan dan produk 22.6.
+2. **Wireframe yang mengikuti kode, bukan sebaliknya,** untuk chip K3. Alasannya kontras (21.2 no. 1). Ini satu-satunya baris dokumen desain yang berubah di luar bagian 21.
+3. **Usulan pesan khusus refresh (19.8 no. 6) tetap ditunda.** Itu teks baru, jadi kalau mau dikerjakan, tempatnya paket 3a/3c bersama teks layar lain.
+
+### 21.5 Asumsi
+
+1. Layar A1 dibuka dengan `router.replace` (bukan `push`), jadi setelah PMT-12 tumpukan navigasinya hanya berisi satu A1. Kalau Dimas memakai cara lain, yang penting hasilnya sama dengan tabel 21.3.
+2. Tidak ada perubahan untuk A2, A3, B1, D2–D4, P1–P6, K1, K2 di iterasi ini.
+
+### 21.6 Catatan untuk peran lain
+
+- **Dimas (Mobile):** tidak ada pekerjaan dari desain. Chip K3 **jangan** diberi ikon (21.2). PMT-16 tidak boleh mengubah tampilan baris "Minggu ini".
+- **Gilang (QA):** tabel 21.3. Untuk PMT-12, tambahkan cek manual: tekan Kembali di A1 setelah sesi berakhir, harus keluar aplikasi atau tetap di A1, bukan membuka A1 kedua.
+- **Rina (PM):** catatan nit "ikon LJK di K3" ditutup di sisi desain sebagai **sesuai/diterima**, jadi tidak perlu dibawa ke 3a.
+- **Joko (Tech Lead):** satu-satunya ubahan di luar bagian 21 adalah baris wireframe dan satu poin di 15.4.
