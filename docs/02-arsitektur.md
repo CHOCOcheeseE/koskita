@@ -1,6 +1,6 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 2.0 · 27 Desember 2026 · Kontrak `info.version` 1.6.0
+> Pemilik dokumen: Bagus (Architect) · Versi 2.1 · 27 Desember 2026 · Kontrak `info.version` 1.6.0
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
@@ -10,6 +10,7 @@
 > Versi 1.8: paket perbaikan PRB-05 s.d. PRB-07 "Bulan anggaran ikut server", mobile saja, kontrak tetap 1.4.1, lihat [bagian 16](#16-iterasi-2026-12-24-prb-bulan-anggaran-ikut-server).
 > Versi 1.9: iterasi DPT-08 "Jatah minggu ini", backend + mobile, kontrak 1.5.0 (penambahan saja), lihat [bagian 17](#17-iterasi-2026-12-25-dpt-08-jatah-minggu-ini).
 > Versi 2.0: fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06, backend + sedikit mobile, kontrak 1.6.0 (perilaku, tanpa skema baru), lihat [bagian 18](#18-pematangan-2026-12-27-paket-pengerasan-keamanan).
+> Versi 2.1: fase pematangan, smoke test PostgreSQL ([bagian 19](#19-pematangan-2026-12-27-2-smoke-test-ke-postgresql-asli)) dan paket 3b "Rapikan temuan rendah dan nit" PMT-11 s.d. PMT-16, kontrak tetap 1.6.0, plus keputusan W1 dan karakter terlarang (3c), lihat [bagian 20](#20-pematangan-2026-12-27-2-lanjutan-rapikan-temuan-rendah-dan-nit).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -2091,3 +2092,285 @@ Semua pesan tidak memuat teks `koskita:koskita` atau sandi lain.
 2. Docker Compose yang dipakai mendukung `up --wait` (Compose v2). Kalau versi lama, Indah boleh menunggu healthcheck dengan loop `docker inspect`, hasilnya sama.
 3. Berkas `*.db-spec.ts` dijalankan berurutan (`--runInBand`), jadi `TRUNCATE` di awal berkas tidak bertabrakan dengan berkas lain.
 4. Target durasi < 2 menit tercapai karena bcrypt di tes memakai cost 4 (`test/support/env.ts`).
+
+## 20. Pematangan 2026-12-27 #2 (lanjutan): Rapikan temuan rendah dan nit
+
+> Acuan produk: `docs/01-produk.md` bagian 22 (PMT-11 s.d. PMT-16). **Fase pematangan: tidak ada fitur baru.** **Kontrak tetap 1.6.0, tidak diubah sama sekali** (`git diff contracts/` kosong). Tidak ada endpoint, skema, field, kode error, layar, teks layar, modul, atau migrasi baru.
+
+**Tujuan:** menutup tiga bug rendah yang tesnya sudah tertulis sebagai `it.failing` (QA-PMT-06, QA-PMT-07, QA-PMT-08), menambah satu lapis pengaman tes db (H27-5), memasang lint backend, mempercepat `npm test` backend (W2), dan merapikan nit tanpa mengubah perilaku. Bagian ini juga menutup dua keputusan yang menggantung, yaitu **W1** dan **karakter terlarang (3c)**, supaya iterasi 3a bisa langsung jalan.
+
+**Arsitektur singkat:** semua perubahan perilaku tetap di lapisan yang sama. Aturan "jatah login hanya habis kalau sandi salah" ada di use case `auth/domain`, dibantu satu fungsi murni baru di `login-attempts.ts` dan satu metode port baru `release`. Mobile cukup menyamakan `expireSession` dengan pola `refreshOnce`. Pengaman tes db tetap berupa fungsi murni di `test/db/support/test-db-url.ts` yang dites di proyek unit.
+
+### 20.1 Kontrak
+
+| Hal | Status |
+|---|---|
+| `info.version` | Tetap **1.6.0** |
+| Path, skema, kode error | Tidak berubah |
+| Perilaku `POST /v1/auth/login` | Tidak berubah di kontrak. PMT-11 membuat backend menepati aturan "hanya kredensial salah yang dihitung gagal" (produk 20.5), jadi kontrak tidak perlu disentuh. |
+| Pola karakter terlarang | Tidak berubah di iterasi ini. Keputusan K154 baru diterapkan di iterasi 3a dengan kontrak **1.7.0**. |
+
+### 20.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K139 | Kontrak **tidak diubah**, versi tetap 1.6.0 | Produk 22.4 no. 5: semua butir memperbaiki perilaku yang salah menurut kontrak, merapikan kode, atau merapikan tes. |
+| K140 | **Aturan jatah login (pelengkap keputusan PMT-03):** jatah yang dipesan `hit` hanya tetap terpakai kalau hasil akhirnya `401 INVALID_CREDENTIALS`. Login sukses menghapus rekaman (seperti sekarang). **Error lain** sebelum vonis sandi diketahui (repository melempar, bcrypt melempar, database putus) **mengembalikan satu jatah** lewat `attempts.release(key, now, limit)`, lalu error aslinya dilempar ulang | Produk PMT-11. Tanpa ini, lima kali 500 berturut-turut mengunci pengguna yang sandinya benar (QA-PMT-06). Pemesanan di depan (`hit`) tetap dipakai, jadi batas atomik PMT-03 tidak melemah. |
+| K141 | **Batas pengembalian = "vonis sandi".** `try/catch` di use case **hanya** membungkus fase vonis: `findByEmail`, `dummyHash`, `compare`, dan cek 72 byte. `INVALID_CREDENTIALS` dilempar **di luar** `try` itu. Setelah vonis benar: `attempts.delete(key)` lalu `issueTokens`. Kalau `issueTokens` gagal, tidak ada `release` karena rekaman sudah terhapus | Jawaban untuk catatan Joko no. 4 dan cek Hendra. Jatah hanya dikembalikan kalau penyerang **tidak mendapat jawaban apa pun soal sandinya**. Memancing 500 tidak memberi tebakan gratis: tiap tebakan yang sampai ke `compare` pasti dihitung, atau memang benar. |
+| K142 | Kalau `release` sendiri gagal, kegagalannya **ditelan** dan error asli yang dilempar. Tidak ada log yang memuat email atau kunci | Klien tetap menerima respons yang sama seperti sebelum PMT-11 (500 tetap 500). Gagal mengembalikan jatah paling buruk sama dengan perilaku lama. Email tidak boleh masuk log. |
+| K143 | **Bentuk port setelah dirapikan:** `LoginAttemptStore = { hit, release, delete }`. `get` dan `set` **dikeluarkan dari port** karena tidak dipakai use case mana pun (hanya tes store) | Produk PMT-16. Port domain hanya berisi yang dibutuhkan use case. `set` yang terbuka di port juga membuka jalur tulis yang tidak atomik, padahal semua penulisan harus lewat `hit`/`release`. |
+| K144 | Fungsi domain baru `releaseAttempt(record, now, limit)` di `login-attempts.ts` (murni). `InMemoryLoginAttemptStore.release` memakainya dengan pola sinkron yang sama dengan `hit` (baca dan tulis tanpa `await` di antaranya) | Logika di domain, penyimpanan di data. Fungsi murni gampang dites tanpa Nest. |
+| K145 | Alias `LoginLimit` dihapus. Semua fungsi di `login-attempts.ts` memakai `LoginAttemptLimit` dari `ports.ts` langsung | Produk PMT-16. Satu nama untuk satu konsep. |
+| K146 | Di kelas `InMemoryLoginAttemptStore`, `get` **boleh tetap ada sebagai metode kelas** (bukan bagian port) untuk memeriksa isi di tes. `set` dihapus. Tes yang dulu mengisi rekaman lewat `set` diganti mengisi lewat `hit` berulang. Tes **diganti, bukan dihapus**, jadi jumlah tes tidak turun | Tes store tetap bisa membuktikan isi rekaman tanpa membuka jalur tulis di port. Menjaga syarat produk 22.10. |
+| K147 | **PMT-12 (mobile):** `expireSession` jadi **satu kali jalan untuk semua pemanggil yang bersamaan**: field `expiring: Promise<void> \| null`, isi lama dipindah ke `doExpireSession()`, dan `finally` mengosongkan field. Sama persis dengan pola `refreshOnce` di berkas yang sama | Produk PMT-12. Pemanggil kedua menunggu promise yang sama, jadi `onSessionExpired` terpanggil tepat sekali. Karena field dikosongkan di `finally`, sesi berikutnya yang berakhir tetap memanggil callback lagi. Perilaku 429/5xx/jaringan (PMT-02b) tidak tersentuh. |
+| K148 | **PMT-13 `redact`:** samarkan tiga bentuk, dari yang terpanjang dulu: URL tes utuh → `<DATABASE_URL_TEST>`, sandi mentah ter-encode (`new URL(url).password`) → `***`, sandi hasil decode → `***`. Bentuk kosong dilewati, bentuk yang sama tidak diproses dua kali | QA-PMT-08/H27-6. Prisma kadang mencetak URL apa adanya (ter-encode), kadang hasil decode. Urut terpanjang dulu supaya penggantian bentuk pendek tidak memotong bentuk panjang di tengah dan menyisakan potongan sandi. |
+| K149 | **PMT-13 `resetDatabase`:** sebelum membaca `pg_tables` dan sebelum `TRUNCATE`, jalankan `SELECT current_database()` lalu cek dengan fungsi murni `checkResetTarget(actual, expected)` (20.4). `expected` = nama database hasil decode **apa adanya** dari `process.env.DATABASE_URL` (sudah ditimpa ke URL tes oleh `db-env.ts`, K130). Gagal = lempar `Error(message)`, **nol TRUNCATE** | H27-5. Yang dibandingkan adalah alamat yang dipakai Prisma dengan nama yang dilaporkan server sendiri, jadi pengaman ini menangkap kasus URL lolos tapi koneksi ternyata ke database lain. |
+| K150 | **Kasus huruf besar (catatan Joko no. 3):** `actual` dan `expected` dibandingkan **persis, peka huruf besar**. Akhiran `_test` pada `actual` dicek **tanpa peduli huruf besar**, sama dengan K128. Jadi URL `.../KOSKITA_TEST` dengan `current_database()` = `KOSKITA_TEST` **lolos**; `current_database()` = `koskita_test` padahal URL `KOSKITA_TEST` **ditolak** (`mismatch`) | PostgreSQL memakai nama database di URL koneksi persis apa adanya (tidak dilipat ke huruf kecil), jadi keamanan nyata datang dari kesamaan persis. Aturan akhiran harus sama dengan K128 (contoh uji 19.7 no. 7 lolos). Kalau beda, `test:db` bisa lolos `globalSetup` lalu gagal di reset dengan pesan membingungkan. Usul Joko (akhiran peka huruf besar) **tidak** diambil karena alasan konsistensi ini; keamanannya tidak berkurang karena kesamaan persis sudah lebih ketat. |
+| K151 | **PMT-14 lint backend:** ESLint **^9.39** (major yang sama dengan mobile), `@eslint/js`, dan paket `typescript-eslint` ^8 (bukan versi yang disebut di produk T50). Berkas `apps/backend/eslint.config.mjs` (flat config): `js.configs.recommended` + `tseslint.configs.recommended` (tanpa *type-checked*), `files: ['**/*.ts']`. `ignores`: `dist/`, `coverage/`, `node_modules/`, `src/contract/schema.d.ts` (berkas keluaran `gen:contract`), `**/*.mjs`. Satu penyesuaian aturan: `@typescript-eslint/no-unused-vars` dengan `argsIgnorePattern`, `varsIgnorePattern`, dan `caughtErrorsIgnorePattern` = `'^_'`. Skrip `"lint": "eslint ."` | Produk PMT-14. Set *recommended* tanpa *type-checked* cukup untuk kode mati, impor tak terpakai, dan `any`, tanpa butuh `parserOptions.project` (lebih cepat, tidak rewel di tes). Pola `_` dibutuhkan karena kode sengaja memakai `_hidden` (`auth.use-cases.ts`). Skrip `.mjs` sedikit dan memakai global Node; melint-nya butuh paket `globals` tambahan, jadi dilewati dulu. Tanpa aturan gaya, jadi tidak ada format ulang massal. |
+| K152 | **PMT-15 worker Jest:** Jest 29 tidak punya `maxWorkers` per proyek, jadi `npm test` dipecah: `"test": "npm run test:unit && npm run test:e2e"`, `"test:unit": "jest --selectProjects unit --maxWorkers=50%"`, `"test:e2e": "jest --selectProjects e2e --runInBand"`. `test:cov` tetap `jest --coverage`. Eko boleh mengganti `--runInBand` dengan `--maxWorkers=2` **hanya** kalau terukur lebih cepat dan tiga kali jalan berturut-turut tanpa timeout; angka dan alasannya ditulis di laporan | Produk PMT-15 dan T51. E2e Supertest membuat app Nest per berkas dan paling sering rebutan CPU. `&&` membuat kode keluar bukan nol kalau unit gagal, dan e2e tidak dijalankan sia-sia. Skrip root `test:backend` tetap memanggil `npm --prefix apps/backend test`, jadi tidak perlu diubah. |
+| K153 | **W1 diterima dan dicatat** (setuju dengan usulan Rina): lima query agregat Beranda/Dompet **tidak** dibungkus transaksi baca | Data milik satu pengguna dan jarang berubah di tengah satu permintaan. Di PostgreSQL *Read Committed*, tiap query melihat data yang sudah di-commit, jadi paling buruk dua kartu beda satu transaksi sampai tarik-muat-ulang berikutnya. `$transaction` dengan *Repeatable Read* menambah kerumitan dan risiko error serialisasi tanpa manfaat yang terasa. Ditinjau lagi kalau ada laporan angka tidak cocok antarkartu, atau saat data mulai dipakai bersama banyak orang. Tidak masuk 3a. |
+| K154 | **Keputusan 3c (karakter terlarang), untuk iterasi 3a:** **tambahkan** U+061C, U+200B, U+2060, U+FEFF ke kelas karakter terlarang K46. Kelas baru: `\u0000-\u001F\u007F-\u009F؜​‎‏  ‪-‮⁠⁦-⁩﻿`. U+200C (ZWNJ) dan U+200D (ZWJ) **tetap diizinkan**. `safeText` tetap mengganti dengan satu spasi (K47). Diterapkan di iterasi 3a sekaligus di empat `pattern` kontrak, `apps/backend/src/common/domain/text.ts`, dan `apps/mobile/src/domain/shared/text.ts`, dengan kontrak naik ke **1.7.0**. Data lama tidak dimigrasi. Menunggu konfirmasi Hendra di audit 3a | U+061C adalah tanda arah, sekelas U+200E/U+200F yang sudah dilarang. U+200B, U+2060, dan U+FEFF tidak terlihat dan bisa membuat dua nama grup atau judul tagihan tampak sama padahal beda (pemalsuan di pesan tagih). ZWJ dibutuhkan emoji gabungan dan ZWNJ dibutuhkan beberapa aksara, jadi melarangnya merusak teks sah. Pengetatan validasi = perubahan perilaku request, jadi naik minor dan tidak dikerjakan di iterasi "kontrak tetap" ini. Data lama tetap aman tampil karena `safeText` versi baru ikut membersihkannya. |
+
+### 20.3 Alur login setelah PMT-11
+
+```mermaid
+flowchart TD
+  L["POST /v1/auth/login"] --> H{"attempts.hit(key, now, limit)<br/>atomik: cek kunci + pesan 1 jatah"}
+  H -->|"false"| T["429 TOO_MANY_REQUESTS<br/>(sandi tidak dicek)"]
+  H -->|"true"| V["fase vonis (K141)<br/>findByEmail → compare → cek 72 byte"]
+  V -->|"melempar error<br/>(DB putus, dsb.)"| R["attempts.release(key, now, limit)<br/>gagal release = ditelan (K142)"]
+  R --> E["lempar error asli<br/>(500 tetap 500)"]
+  V -->|"sandi salah / email tidak ada"| I["401 INVALID_CREDENTIALS<br/>jatah tetap terpakai"]
+  V -->|"sandi benar"| D["attempts.delete(key)"]
+  D --> K["issueTokens → 200"]
+```
+
+### 20.4 Antarmuka (TS murni, tanpa import framework)
+
+```ts
+// apps/backend/src/auth/domain/ports.ts (perubahan)
+export interface LoginAttemptStore {
+  /** Atomik: cek kunci dan pesan satu percobaan sebagai gagal. Balas false bila terkunci. */
+  hit(key: string, now: Date, limit: LoginAttemptLimit): Promise<boolean>;
+  /** Atomik: kembalikan satu jatah yang dipesan `hit` (K140). Tidak ada rekaman = tidak terjadi apa-apa. */
+  release(key: string, now: Date, limit: LoginAttemptLimit): Promise<void>;
+  /** Hapus rekaman setelah login sukses. */
+  delete(key: string): Promise<void>;
+}
+// get/set dihapus dari port (K143).
+
+// apps/backend/src/auth/domain/login-attempts.ts (perubahan)
+// Alias LoginLimit dihapus (K145); isLocked, recordFailure, reserveAttempt, loginAttemptKey tetap.
+/**
+ * Rekaman sesudah satu jatah dikembalikan:
+ * - null → null
+ * - jendela sudah lewat (now >= firstFailureAt + windowMs) → null (rekaman basi)
+ * - failures <= 1 → null (store menghapus kunci)
+ * - selain itu → { firstFailureAt sama, failures - 1 }
+ */
+export function releaseAttempt(
+  record: LoginAttemptRecord | null,
+  now: Date,
+  limit: LoginAttemptLimit,
+): LoginAttemptRecord | null;
+```
+
+Kerangka use case (pengganti kerangka 18.4):
+
+```ts
+async login(input) {
+  const key = loginAttemptKey(input.email);
+  const now = this.clock.now();
+  const limit = { maxFailures: this.settings.loginMaxFailures, windowMs: this.settings.loginWindowMs };
+  if (!(await this.attempts.hit(key, now, limit))) throw tooManyRequests();
+
+  let found; // tipe sama dengan hasil users.findByEmail
+  let ok: boolean;
+  try {
+    found = await this.users.findByEmail(key);
+    this.dummyHash ??= this.hasher.hash('akun-tidak-ada');
+    const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await this.dummyHash));
+    ok = matches && new TextEncoder().encode(input.password).length <= MAX_PASSWORD_BYTES;
+  } catch (error) {
+    // Vonis sandi belum diketahui: jatah dikembalikan (K140, K141).
+    await this.attempts.release(key, now, limit).catch(() => undefined); // K142
+    throw error;
+  }
+  if (!found || !ok) throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi salah');
+  await this.attempts.delete(key);
+  // ... issueTokens seperti sekarang ...
+}
+```
+
+Catatan: kalau promise `dummyHash` yang ditolak tersimpan di `this.dummyHash`, semua login berikutnya ikut gagal. Eko mengosongkan `this.dummyHash` di `catch` bila promise itu yang gagal, atau menulis tes yang membuktikan hal itu tidak bisa terjadi. Pilihannya dicatat di laporan.
+
+```ts
+// apps/mobile/src/data/api/client.ts (perubahan, K147)
+private expiring: Promise<void> | null = null;
+
+private expireSession(): Promise<void> {
+  if (!this.expiring) {
+    this.expiring = this.doExpireSession().finally(() => {
+      this.expiring = null;
+    });
+  }
+  return this.expiring;
+}
+
+/** Isi lama `expireSession`: callback hanya kalau memang masih ada sesi. */
+private async doExpireSession(): Promise<void> { /* tidak berubah */ }
+```
+
+```ts
+// apps/backend/test/db/support/test-db-url.ts (tambahan)
+/** Nama database hasil decode, apa adanya (tanpa huruf kecil). null kalau URL tidak valid atau tanpa nama. */
+export function databaseNameOf(url: string | undefined): string | null;
+
+export type ResetTargetCheck =
+  | { ok: true }
+  | { ok: false; reason: 'no_expected' | 'not_test' | 'mismatch'; message: string };
+
+/** Murni. Urutan cek: no_expected → not_test → mismatch (K149, K150). */
+export function checkResetTarget(actual: string, expected: string | null): ResetTargetCheck;
+
+// apps/backend/test/db/support/db-app.ts (perubahan)
+export async function resetDatabase(
+  prisma: PrismaService,
+  expected: string | null = databaseNameOf(process.env.DATABASE_URL),
+): Promise<void>; // SELECT current_database() → checkResetTarget → baru pg_tables + TRUNCATE
+```
+
+Pesan (dikunci di sini, tanpa sandi, tanpa URL):
+
+| `reason` | `message` |
+|---|---|
+| `no_expected` | `resetDatabase dibatalkan: nama database tes tidak terbaca dari DATABASE_URL` |
+| `not_test` | `resetDatabase dibatalkan: database <actual> tidak berakhiran _test` |
+| `mismatch` | `resetDatabase dibatalkan: terhubung ke <actual>, padahal URL tes menunjuk <expected>` |
+
+`redact` (K148) tetap fungsi internal `global-setup.ts`. Kalau Eko ingin mengujinya langsung, boleh dipindah ke `test-db-url.ts` dan diekspor, tetap murni.
+
+### 20.5 Rincian berkas
+
+| App | Area | Berkas | Pemilik | Perubahan |
+|---|---|---|---|---|
+| backend | domain | `src/auth/domain/ports.ts` | Eko | Port `LoginAttemptStore` = `hit`, `release`, `delete` (K143). |
+| backend | domain | `src/auth/domain/login-attempts.ts` | Eko | Hapus alias `LoginLimit` (K145), tambah `releaseAttempt` (K144). |
+| backend | domain | `src/auth/domain/auth.use-cases.ts` | Eko | Kerangka 20.4 (K140 s.d. K142). |
+| backend | data | `src/auth/data/in-memory-login-attempt.store.ts` | Eko | `release` sinkron memakai `releaseAttempt`. `set` dihapus, `get` tetap sebagai metode kelas (K146). |
+| backend | tes | tes auth dan `qa-pmt-login-attempts.spec.ts` | Eko, Gilang | `it.failing` QA-PMT-06 → `it`. Contoh uji 20.7 A dan B. Tes store diganti sesuai K146. |
+| backend | tes db | `test/db/support/test-db-url.ts` + `.spec.ts` | Eko | `databaseNameOf`, `checkResetTarget`, contoh uji 20.7 C. |
+| backend | tes db | `test/db/support/global-setup.ts`, `qa-db-guard.spec.ts` | Eko | `redact` K148. `it.failing` QA-PMT-08 → `it`. Contoh uji 20.7 D. |
+| backend | tes db | `test/db/support/db-app.ts` | Eko | `resetDatabase` K149. |
+| backend | alat | `eslint.config.mjs` (baru), `package.json`, `package-lock.json` | Eko | K151, K152. Tanpa skrip `postinstall` baru. |
+| backend | presentation | `src/study/presentation/study.dto.ts` (kalau baris kosong ganda masih ada) | Eko | Nit PMT-16, tanpa ubah perilaku. |
+| mobile | data | `src/data/api/client.ts` | Dimas | K147. |
+| mobile | tes | `test/qa-refresh-pmt.test.ts` | Dimas | `it.failing` QA-PMT-07 → `it`, plus tes "berakhir → masuk lagi → berakhir lagi = 2 kali". |
+| mobile | presentation, domain | `wallet-screen.tsx`, `task-form-screen.tsx`, `study-screen`, `budget-reuse.test.ts`, `reuseOffer` di `wallet.ts` | Dimas | Nit PMT-16. `WeekRow` cuma dirapikan (catatan Joko no. 1, bukan bug), tampilan tidak boleh berubah. `reuseOffer`: kalau disederhanakan, tes yang menguji `current` bukan null diganti atau dihapus dan ditulis di laporan (catatan Joko no. 2). |
+| root, docs | devops | `package.json` root, `docs/cara-menjalankan.md` | Indah | Baris `npm --prefix apps/backend run lint` di tabel perintah (atau skrip lint gabungan kalau sudah ada). `test:backend` dicek tetap jalan. |
+| contract, prisma | | `contracts/openapi.yaml`, `apps/backend/prisma/` | | **Tidak berubah.** |
+
+### 20.6 Rencana per peran (urut, mengikuti produk 22.7)
+
+**Langkah A: Citra (Desain), Fitri (Database)**
+- [ ] Citra: konfirmasi ikon LJK di K3, tulis "tidak ada perubahan desain".
+- [ ] Fitri: tulis "tidak ada perubahan skema". Bantu cek K150: nama database di URL koneksi PostgreSQL peka huruf besar dan `current_database()` mengembalikan nama persis.
+
+**Langkah B: Eko (Backend)**
+- [ ] PMT-15 dulu: catat waktu `npm --prefix apps/backend test` sebelum, terapkan K152, catat waktu sesudah (tiga kali jalan).
+- [ ] PMT-14: K151, lalu `npm --prefix apps/backend run lint` sampai kode keluar 0. Perbaikan yang mengubah perilaku tidak dilakukan; matikan aturan di baris itu dengan alasan, catat di laporan. Jalankan `npm --prefix apps/backend audit`, bandingkan dengan audit 27 Des (4 high D1).
+- [ ] PMT-11 dengan TDD: `it.failing` → `it` (merah), tes 20.7 A dan B (merah), lalu K140 s.d. K146 (hijau).
+- [ ] PMT-13: tes 20.7 C dan D (merah), lalu K148, K149 (hijau). `test:db` tetap 31 tes.
+- [ ] PMT-16 bagian backend.
+- [ ] Bukti: `npm --prefix apps/backend test` (jumlah suite/tes tidak turun dari 41/478), `typecheck`, `lint`, `git diff contracts/ apps/backend/prisma/` kosong.
+
+**Langkah C: Dimas (Mobile)**
+- [ ] PMT-12: `it.failing` → `it`, tes callback 2 kali, lalu K147.
+- [ ] PMT-16 bagian mobile.
+- [ ] Bukti: tes mobile (358 + baru, dikurangi tes `reuseOffer` yang memang diganti dan dicatat), typecheck, lint hijau. Tidak perlu `gen:api`.
+
+**Langkah D: Gilang (QA), Hendra (Keamanan), Indah (DevOps), Joko (Review)**
+- [ ] Gilang: tidak ada lagi `it.failing` untuk QA-PMT-06/07/08. Kasus tepi produk 22.6 (500 bersamaan dengan sandi salah, tiga 401 paralel, `KOSKITA_TEST` sesuai K150). `npm test` backend tiga kali, catat waktunya.
+- [ ] Hendra: titik rawan 20.8 no. 1 dan 2 (tidak ada jalan pintas lewat 500), H27-5/H27-6 tertutup, `npm audit` dan tidak ada `postinstall` dari paket lint. Konfirmasi atau tolak K154 untuk iterasi 3a.
+- [ ] Indah: baris lint di `docs/cara-menjalankan.md`, `test:backend` tetap jalan, coba lagi PostgreSQL/Docker untuk `npm run test:db`.
+- [ ] Joko: `git diff contracts/ apps/backend/prisma/` kosong; port `LoginAttemptStore` sesuai 20.4; tidak ada teks layar baru.
+
+### 20.7 Contoh uji bersama
+
+`L` = `{ maxFailures: 5, windowMs: 900_000 }`, `T0` = `2026-12-27T03:00:00.000Z`.
+
+**A. `releaseAttempt` (unit, murni)**
+
+| # | `record` | `now` | Hasil |
+|---|---|---|---|
+| 1 | `null` | `T0` | `null` |
+| 2 | `{ T0, 1 }` | `T0 + 1 detik` | `null` |
+| 3 | `{ T0, 3 }` | `T0 + 1 menit` | `{ T0, 2 }` |
+| 4 | `{ T0, 5 }` (terkunci) | `T0 + 1 menit` | `{ T0, 4 }` (tidak terkunci lagi, karena percobaan itu bukan gagal sungguhan) |
+| 5 | `{ T0, 3 }` | `T0 + 15 menit` (jendela lewat) | `null` |
+
+**B. Use case / e2e login (memori)**
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 1 | 5 kali login dengan `findByEmail` melempar error, lalu login sandi benar | lima kali `500`, lalu `200` (QA-PMT-06) |
+| 2 | 4 kali sandi salah, 1 kali `500`, 1 kali sandi salah, lalu sandi benar | `401` ×4, `500`, `401`, lalu `429` (5 gagal sungguhan) |
+| 3 | `hasher.compare` melempar error | `500`, rekaman kembali seperti sebelum percobaan |
+| 4 | Sandi benar, `issueTokens` melempar error | `500`, rekaman sudah terhapus (tidak ada `release`, K141) |
+| 5 | `release` melempar error saat `findByEmail` melempar | Klien tetap menerima error asli `500`, bukan error `release` (K142) |
+| 6 | Paralel: 1 permintaan `500` + 5 permintaan sandi salah di akun yang hitungannya 0 | Sesudahnya hitungan = 5 (terkunci). Tidak ada permintaan yang lolos melewati batas |
+| 7 | Semua contoh uji PMT-03 (produk 20.5) | Tetap lolos |
+
+**C. `checkResetTarget` dan `resetDatabase` (unit)**
+
+| # | `actual` | `expected` | Hasil |
+|---|---|---|---|
+| 1 | `koskita_test` | `koskita_test` | `ok` |
+| 2 | `koskita` | `koskita_test` | `not_test` |
+| 3 | `koskita` | `koskita` | `not_test` |
+| 4 | `lain_test` | `koskita_test` | `mismatch` |
+| 5 | `KOSKITA_TEST` | `KOSKITA_TEST` | `ok` (K150) |
+| 6 | `koskita_test` | `KOSKITA_TEST` | `mismatch` (K150) |
+| 7 | `koskita_test` | `null` | `no_expected` |
+| 8 | `resetDatabase` dengan Prisma tiruan, `current_database()` = `koskita` | `koskita_test` | lempar error, `$executeRawUnsafe` **tidak** dipanggil, `pg_tables` **tidak** dibaca |
+| 9 | `resetDatabase` dengan Prisma tiruan, `current_database()` = `koskita_test` | `koskita_test` | `TRUNCATE` dipanggil satu kali |
+
+`databaseNameOf`: `postgresql://u:p@h:5432/koskita%5Ftest?schema=public` → `koskita_test`; `postgresql://u:p@h/KOSKITA_TEST` → `KOSKITA_TEST`; `bukan url` → `null`; `postgresql://u:p@h:5432/` → `null`.
+
+**D. `redact` (unit)** dengan URL tes `postgresql://koskita:S%40ndi%23Rahasia@localhost:5432/koskita_test`
+
+| # | Keluaran Prisma memuat | Hasil tidak boleh memuat |
+|---|---|---|
+| 1 | URL utuh | URL utuh, `S%40ndi%23Rahasia`, `S@ndi#Rahasia` |
+| 2 | `S%40ndi%23Rahasia` saja | `S%40ndi%23Rahasia` (QA-PMT-08) |
+| 3 | `S@ndi#Rahasia` saja | `S@ndi#Rahasia` |
+| 4 | URL tes tanpa sandi (`postgresql://koskita@localhost/koskita_test`) | tidak error, teks lain utuh |
+
+### 20.8 Titik rawan untuk direview
+
+1. **Jalan pintas lewat 500** (K141): reviewer cek bahwa `INVALID_CREDENTIALS` dilempar **di luar** `try` fase vonis. Kalau `throw` itu ada di dalam `try`, `catch` akan mengembalikan jatah untuk setiap sandi salah dan batas per email hilang total.
+2. **Vonis bocor lewat 500** (diterima): kalau sandi benar lalu `issueTokens` gagal, klien menerima `500`, bukan `401`. Secara teori ini membedakan sandi benar dan salah, tapi penyerang harus bisa membuat database gagal tepat setelah `compare`, dan itu di luar kendalinya di backend lokal satu pengguna. Dicatat dan diterima, tidak diubah.
+3. **`release` yang tidak atomik**: implementasi store tidak boleh `await` di antara baca dan tulis (sama dengan `hit`). Kalau suatu saat penyimpanan pindah ke Redis/PostgreSQL, `release` wajib atomik juga (misalnya `DECR` atau `UPDATE ... SET failures = failures - 1`).
+4. **`dummyHash` gagal yang tersimpan** (catatan 20.4): promise ditolak yang tersimpan membuat semua login berikutnya `500`. Pastikan ada penanganan atau tes.
+5. **`expireSession` macet** (K147): kalau `finally` lupa mengosongkan `expiring`, sesi berikutnya yang berakhir tidak pernah membawa pengguna ke layar Masuk. Tes "2 kali" di PMT-12 menangkap ini.
+6. **Lint mengubah perilaku**: `--fix` tidak dipakai untuk aturan selain impor/variabel tak terpakai. Reviewer bandingkan `git diff` `src/` dengan daftar di laporan Eko.
+7. **`npm test` dipecah** (K152): pastikan kode keluar bukan nol kalau salah satu bagian gagal, dan jumlah tes total (unit + e2e) sama dengan sebelumnya.
+
+### 20.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Menerapkan K154 (karakter terlarang) | Mengubah validasi kontrak (1.7.0). Masuk iterasi 3a bersama urusan teks layar. |
+| Transaksi baca untuk W1 | K153: diterima dan dicatat. |
+| Paket 3a (QA-PRB-01/02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan, nit layar lama) | Produk 22.3 pilihan B. Keputusan K93 untuk QA-PRB-01 diambil saat 3a dikerjakan. |
+| Lint aturan *type-checked* dan lint berkas `.mjs` | K151: butuh konfigurasi `project` dan paket `globals`; bisa ditambah nanti tanpa mengubah kode. |
+| Penyimpanan hitungan gagal di luar memori (Redis/PostgreSQL) | Backend lokal satu proses; port sudah siap kalau nanti dibutuhkan. |
+| D1 upgrade Prisma, kemungkinan *flaky* `joinedAt` di suite db | Produk 22.5 dan 22.9. |
+| Paket 4 (Expo Go) | Checklist produk 22.8. |
+
+### 20.10 Asumsi iterasi
+
+1. `findByEmail` dan `compare` adalah satu-satunya titik yang bisa melempar error di fase vonis. Kalau ada pemanggilan lain yang ditambahkan ke fase itu, ikut masuk `try` yang sama.
+2. Store di memori tetap satu-satunya implementasi `LoginAttemptStore` (`auth.module.ts`), jadi menghapus `get`/`set` dari port hanya menyentuh satu kelas dan tesnya.
+3. Jest 29 tetap dipakai (`^29.7.0`). Kalau nanti naik ke versi yang mendukung pengaturan worker per proyek, K152 boleh dikembalikan ke satu perintah `jest`.
+4. ESLint 9 masih menerima flat config dengan paket `typescript-eslint` ^8. Versi pastinya dikunci di `package-lock.json` oleh Eko.
