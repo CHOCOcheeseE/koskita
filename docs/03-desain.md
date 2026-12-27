@@ -1,11 +1,13 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 11 · 27 Desember 2026 (fase pematangan, iterasi #2 smoke test PostgreSQL PMT-07 s.d. PMT-10: tanpa perubahan layar)
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–21 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–19 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.6.0)
+> Pemilik dokumen: Citra (Designer) · Versi 12 · 27 Desember 2026 (fase pematangan, iterasi #3 "Sesi dan teks aman" PMT-17 s.d. PMT-22: tanpa layar atau teks baru)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–23 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–21 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.7.0)
 
 Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, paket PRB-05 s.d. PRB-07, DPT-08, dan paket pengerasan keamanan PMT-01 s.d. PMT-06 (fase pematangan): arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
 
-**Yang berubah di versi 11** (detail di bagian 20). **Tidak ada perubahan desain.** Iterasi ini hanya menguji backend ke PostgreSQL asli. Tidak ada layar, rute, token, warna, komponen, teks, atau state baru. Bagian 20 cuma memetakan alur smoke test ke layar yang memakai datanya, supaya kalau ditemukan beda perilaku repository Prisma, kita tahu layar mana yang ikut kena.
+**Yang berubah di versi 12** (detail di bagian 22). **Tidak ada layar, rute, token, warna, komponen, atau teks baru.** Dua hal saja: (1) alur sesi berakhir mendapat aturan "401 basi tidak menghapus sesi baru" (PMT-17) dan "pesan Sesi berakhir tetap benar walau penyimpanan HP gagal" (PMT-18); (2) empat karakter tak terlihat (U+061C, U+200B, U+2060, U+FEFF) ikut ditolak memakai pesan teks satu baris yang sudah ada (PMT-20, 14.2), dan data lama yang berisinya dirapikan lewat jalur 14.1 yang sudah ada.
+
+**Yang berubah di versi 11** (detail di bagian 20 dan 21). **Tidak ada perubahan desain.** Iterasi ini hanya menguji backend ke PostgreSQL asli. Tidak ada layar, rute, token, warna, komponen, teks, atau state baru. Bagian 20 cuma memetakan alur smoke test ke layar yang memakai datanya, supaya kalau ditemukan beda perilaku repository Prisma, kita tahu layar mana yang ikut kena.
 
 **Yang berubah di versi 10** (ringkas; detail di bagian 19). Fase pematangan: tidak ada layar, rute, token, warna, komponen, atau teks baru.
 
@@ -2853,3 +2855,153 @@ Kenapa chip K3 **tidak** perlu ikon (jadi tidak masuk 3a dan tidak ada kerja unt
 - **Gilang (QA):** tabel 21.3. Untuk PMT-12, tambahkan cek manual: tekan Kembali di A1 setelah sesi berakhir, harus keluar aplikasi atau tetap di A1, bukan membuka A1 kedua.
 - **Rina (PM):** catatan nit "ikon LJK di K3" ditutup di sisi desain sebagai **sesuai/diterima**, jadi tidak perlu dibawa ke 3a.
 - **Joko (Tech Lead):** satu-satunya ubahan di luar bagian 21 adalah baris wireframe dan satu poin di 15.4.
+
+## 22. Fase pematangan, Iterasi 2026-12-27 #3: Sesi dan teks aman (PMT-17 s.d. PMT-22)
+
+Acuan: [`01-produk.md`](01-produk.md) bagian 23 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 21. **Kontrak 1.7.0** (hanya `info.version` dan empat `pattern` sesuai K154). **Tidak ada perubahan desain**: tidak ada layar, rute, komponen, token, warna, teks antarmuka, atau state baru. Produk 23.6 meminta desain mengonfirmasi dua hal, dan bagian ini menjawabnya:
+
+1. **Pesan validasi karakter terlarang yang sudah ada dipakai untuk empat karakter baru.** Ya: "Tidak boleh berisi baris baru atau karakter tersembunyi" (9.2, 9.7, `SINGLE_LINE_MESSAGE` di `presentation/shared/single-line.ts`), dengan pola tampilan 14.2. Tidak ada teks baru.
+2. **Alur PMT-17 tidak menambah layar.** Ya: yang berubah hanya *kapan* A1 muncul. Saat 401 basi datang, pengguna tetap di layar yang sedang dibuka.
+
+> Catatan penulisan: semua karakter tak terlihat di bagian ini ditulis dengan notasi kode `U+200B` (huruf ASCII biasa), sama dengan produk 23. Contoh seperti `Wifi[U+200B]Desember` berarti kata "Wifi", lalu satu karakter U+200B, lalu "Desember". Tidak ada karakter mentah di berkas ini; untuk tes, salin bentuk escape dari arsitektur 21.6 A.
+
+| Butir | Yang dilihat pengguna | Layar | Perubahan desain |
+|---|---|---|---|
+| PMT-17 401 basi | Setelah masuk lagi, pengguna **tetap di layar tujuan**. Tidak ada A1 kedua, tidak ada bilah "Sesi berakhir" susulan | semua layar data, A1 | Tidak ada (aturan alur 22.1) |
+| PMT-18 penghapusan gagal | Tetap A1 + bilah "Sesi berakhir, silakan masuk lagi", bukan "Terjadi kesalahan. Coba lagi." | semua → A1 | Tidak ada |
+| PMT-19 `dummyHash` | Tidak ada di layar. Backend tidak mati, jadi pengguna tidak tiba-tiba melihat pesan jaringan di semua layar | | Tidak ada |
+| PMT-20 karakter terlarang tambahan | Nama/judul yang berisi U+061C, U+200B, U+2060, atau U+FEFF ditolak dengan error kolom 14.2. Data lama dirapikan seperti 14.1 | A2, A3, P2, P5 (biasa dan salinan), pesan tagih | Tidak ada (pola 14.1 dan 14.2 berlaku lebih luas) |
+| PMT-21, PMT-22 | Tidak ada (skrip, dependensi, tes) | | Tidak ada |
+
+### 22.1 Alur sesi berakhir dengan 401 basi (PMT-17, PMT-18)
+
+Melengkapi diagram 19.1 dan 21.1 di cabang "Hapus sesi". Kuncinya satu pertanyaan tambahan: **apakah token yang dikirim request ini masih token yang tersimpan sekarang?**
+
+```mermaid
+flowchart TD
+  Req["Request dikirim dengan token T<br/>(atau tanpa token)"] --> R{"Dibalas 401?"}
+  R -->|tidak| Ok["Tampilkan hasil seperti biasa"]
+  R -->|"401 TOKEN_EXPIRED"| Ref["Refresh (19.1, refreshOnce)"]
+  Ref -->|"200"| Ulang["Request diulang"]
+  Ulang -->|"401 lagi"| Cek
+  Ref -->|"401/400 expired<br/>untuk refresh token R"| CekR{"Refresh token tersimpan<br/>masih R?"}
+  R -->|"401 lain<br/>(UNAUTHENTICATED)"| Cek{"Access token tersimpan<br/>masih T?"}
+  Cek -->|ya| Hapus["expireSession (satu janji bersama, 21.1)<br/>hapus token, kosongkan cache"]
+  CekR -->|ya| Hapus
+  Cek -->|"tidak / kosong<br/>(sudah masuk lagi atau sudah keluar)"| Basi["Sesi TIDAK disentuh<br/>tidak ada callback, tidak ke A1<br/>request basi ini saja yang gagal diam-diam"]
+  CekR -->|tidak / kosong| Basi
+  Hapus --> Gagal{"clear() atau listener<br/>melempar error? (PMT-18)"}
+  Gagal -->|tidak| A1["A1 + bilah 'Sesi berakhir, silakan masuk lagi'<br/>TEPAT SATU KALI"]
+  Gagal -->|"ya: error ditelan"| A1
+```
+
+Urutan waktu yang dulu salah dan sekarang benar (contoh uji produk 23.5 PMT-17 no. 1):
+
+```
+waktu ─────────────────────────────────────────────────────────────────▶
+
+ sinyal kos lambat
+ [D1 muat ringkasan, token akses-1] ············· (balasan tertahan) ·········▶ 401 untuk akses-1
+ [B1 muat beranda,  token akses-1] ─▶ 401 ─▶ A1 "Sesi berakhir"
+                                             │
+                                             └─▶ pengguna masuk lagi ─▶ akses-2 ─▶ B1 Beranda
+
+ DULU (QA-PMT12-02)                          SEKARANG (PMT-17)
+ ┌──────────────────────────────┐            ┌──────────────────────────────┐
+ │  KosKita                     │            │  Halo, Nadia                 │
+ │ ┌──────────────────────────┐ │            │  Jatah hari ini Rp42.000     │
+ │ │ ⓘ Sesi berakhir, silakan │ │            │  Minggu ini sisa Rp210.000   │
+ │ │   masuk lagi             │ │            │  …                           │
+ │ └──────────────────────────┘ │            │                              │
+ │  ↑ ditendang LAGI padahal    │            │  ↑ tetap di B1. Balasan basi │
+ │    baru saja masuk           │            │    untuk akses-1 diabaikan   │
+ └──────────────────────────────┘            └──────────────────────────────┘
+```
+
+- **Balasan basi tidak menampilkan apa pun.** Request lama itu milik layar yang sudah ditinggalkan (cache dikosongkan saat sesi lama dihapus). Layar baru memuat datanya sendiri dengan `akses-2`. Kalau kebetulan layar yang sama masih terbuka, query-nya gagal dengan error biasa lalu dimuat ulang. Tidak perlu bilah atau toast "permintaan lama dibatalkan", karena pengguna tidak meminta apa-apa.
+- **Keluar manual lalu 401 basi datang** (kasus tepi Gilang): tidak ada sesi tersimpan, jadi tidak ada callback dan tidak ada bilah "Sesi berakhir". Pengguna tetap di A1 tanpa bilah, sama dengan A3 Keluar biasa (19.2).
+- **401 basi dan 401 baru datang bersamaan:** hanya 401 dari sesi yang masih tersimpan yang menghapus sesi. A1 dan bilah tetap tampil **sekali** (21.1).
+- **PMT-18:** kalau penyimpanan HP menolak penghapusan token, pengguna tetap melihat A1 dengan bilah "Sesi berakhir" yang benar, bukan pesan gagal umum. Tidak ada teks baru untuk "penyimpanan bermasalah". Bila token ternyata masih tertinggal, request berikutnya dibalas 401 lagi dan jalur yang sama berjalan ulang (flag penghapusan dikosongkan), jadi pengguna tidak terjebak.
+- Yang **tidak** berubah: `429`/`5xx`/jaringan putus tetap tidak membawa ke A1 (19.3). Token lama yang dicabut tetap ditolak server; yang dicegah hanya penghapusan sesi baru di HP (catatan Hendra di produk 23.6).
+
+### 22.2 Karakter terlarang tambahan di form dan data lama (PMT-20)
+
+Pola tampilan **sama persis** dengan 14.1 dan 14.2. Yang bertambah hanya isi daftar karakter di `hasControlChars`/`safeText` (mobile) dan `text.ts` (backend), jadi efeknya muncul otomatis di semua tempat yang sudah memakai daftar itu.
+
+```
+Form baru (A2, A3, P2, P5): tempel "Wifi[U+200B]Desember" ke Judul, ketuk Buat tagihan
+┌────────────────────────────────┐
+│  Judul                         │
+│  WifiDesember_________  13/60  │  ← tampak normal (U+200B tak terlihat),
+│  ! Tidak boleh berisi baris    │    penghitung tetap menghitungnya
+│    baru atau karakter          │  ← pesan yang SUDAH ADA (14.2), statusUnpaid
+│    tersembunyi                 │    fokus ke kolom, isi tidak dihapus
+│  Total                         │
+└────────────────────────────────┘
+
+Data lama (A3 Profil, P5 salinan): nama/judul di server masih berisi karakter itu
+┌────────────────────────────────┐
+│  Batal        Tagihan baru     │
+│ ┌────────────────────────────┐ │
+│ │ Disalin dari Wifi Desember │ │  ← pita CopyRibbon (judul tampilan saja)
+│ └────────────────────────────┘ │
+│  Judul                         │
+│  Wifi Desember Januari  22/60  │  ← safeText: U+200B jadi spasi, lalu dirapikan (K47)
+│  Baris baru dan karakter       │  ← helper 9.7 yang SUDAH ADA, inkMuted
+│  tersembunyi dari judul lama   │
+│  sudah dibuang.                │
+└────────────────────────────────┘
+```
+
+| Tempat | Perilaku setelah PMT-20 | Teks |
+|---|---|---|
+| A2 Nama panggilan, A3 Nama panggilan, P2 Nama grup, P5 Judul (biasa dan salinan) | Zod menolak sebelum kirim; `400 details.<field>` dari server tampil di tempat yang sama | "Tidak boleh berisi baris baru atau karakter tersembunyi" |
+| A3 dibuka dengan nama lama berisi salah satu karakter itu | Isi kolom lewat `safeText`, helper tampil, tombol Simpan profil aktif (14.4 no. 3) | Helper A3 9.7 |
+| P5 salinan dari tagihan lama berjudul berisi karakter itu | Judul awal lewat `safeText` lalu `nextMonthTitle`, helper tampil | Helper P5 9.7 |
+| Pesan tagih (P6 → menu bagikan) | Nama dan judul lewat `safeText` seperti PRB-01. Contoh: judul lama `Wifi[U+200B]Desember` keluar sebagai `Wifi Desember` | Tidak berubah |
+| P1, P4, kepala P6, B1 (hanya menampilkan) | Tidak dirapikan (14.4 no. 4). Karakter tak terlihat memang tidak terlihat, jadi tata letak aman | Tidak berubah |
+| Nama dengan ZWJ (U+200D, mis. emoji keluarga = U+1F468 U+200D U+1F469 U+200D U+1F467) atau ZWNJ (U+200C, kata Persia/aksara India) | **Diterima** dan tampil utuh. Emoji keluarga tetap satu gambar, tidak pecah jadi tiga | Tidak ada error |
+
+Kenapa pesan yang sama cukup:
+
+1. Kata **"karakter tersembunyi"** di 9.7 sudah tepat menjelaskan keempat karakter ini. Justru inilah kasus paling murni: kolom kelihatan normal padahal ditolak (14.2 poin "Tempel teks multi-baris").
+2. Pengguna asli hampir tidak pernah mengetik karakter ini. Biasanya ikut tertempel dari web, PDF, atau chat. Cara memperbaikinya sama: hapus lalu ketik ulang bagian itu. Pesan khusus "karakter lebar nol" malah memakai istilah teknis yang dilarang 9.7.
+3. Satu pesan untuk semua karakter terlarang menjaga Zod dan server memakai teks yang sama (K49). Tes cukup menambah contoh ke daftar 13.7, tanpa string baru.
+
+### 22.3 Dari contoh uji ke layar (untuk QA)
+
+| Contoh (produk 23.5) | Yang harus terlihat di HP |
+|---|---|
+| PMT-17 no. 1: `akses-1` ditolak → A1 → masuk lagi → 401 lambat untuk `akses-1` | Tetap di B1 (atau layar tujuan). Tidak ada A1 kedua, tidak ada bilah "Sesi berakhir" susulan, TalkBack tidak membacakan apa pun |
+| PMT-17 no. 2: refresh `r1` gagal `expired` setelah masuk lagi dengan `r2` | Sama dengan baris di atas |
+| PMT-17 no. 3: 401 dari sesi yang masih sama | A1 + bilah "Sesi berakhir" sekali (perilaku 21.1) |
+| Kasus tepi: Keluar manual, lalu 401 basi | Tetap di A1 **tanpa** bilah |
+| PMT-18: penyimpanan gagal saat hapus token | A1 + bilah "Sesi berakhir, silakan masuk lagi". **Bukan** "Terjadi kesalahan. Coba lagi." |
+| PMT-20: tempel nama grup `Kos[U+2060]Melati` di P2 | Error kolom 14.2, isi tetap, fokus ke kolom |
+| PMT-20: nama `[U+FEFF]Nadia` (BOM di awal) di A2 | Ditolak dengan error kolom 14.2, **atau** U+FEFF terbuang `trim` dan nama tersimpan bersih sebagai "Nadia". Dua-duanya aman; lihat asumsi 22.5 no. 1 |
+| PMT-20: nama `Na[U+FEFF]dia` (U+FEFF di tengah) di A2 | Pasti ditolak dengan error kolom 14.2 |
+| PMT-20: nama grup dengan emoji keluarga (ZWJ) | Lolos, toast seperti biasa, emoji tampil utuh di P1 dan P4 |
+| PMT-20: akun lama bernama berisi U+200B, buka A3 | Helper "Nama lamamu … Sudah dirapikan", ganti kampus saja → tersimpan, nama di server bersih |
+| PMT-20: Buat lagi dari tagihan lama `Wifi[U+200B]Desember` | Judul awal "Wifi Desember Januari", helper "sudah dibuang", bisa langsung disimpan |
+
+### 22.4 Keputusan desain dan alasannya
+
+1. **Nol layar dan nol teks baru.** Sesuai aturan fase pematangan dan produk 23.10 ("tidak ada layar, field, endpoint, atau teks baru").
+2. **401 basi gagal diam-diam, tanpa pemberitahuan.** Request itu milik sesi yang sudah ditinggalkan pengguna. Memberi tahu soal sesuatu yang tidak bisa dan tidak perlu ditindaklanjuti cuma menambah kebingungan (dan bisa terbaca seperti "aplikasi error" saat Lead PM tes di HP).
+3. **PMT-18 memilih pesan yang benar, bukan pesan yang jujur soal penyimpanan.** Bagi pengguna, yang terjadi memang "sesi berakhir". Gangguan penyimpanan HP adalah urusan internal yang tidak punya tindakan di sisi pengguna.
+4. **Empat karakter baru masuk pola lama, termasuk perapian data lama.** Tanpa perapian, akun lama yang namanya berisi U+200B tidak bisa menyimpan Profil sama sekali (alasan 14.3 no. 6 berlaku lagi). Karena jalurnya berbasis daftar karakter yang sama, ini terjadi otomatis tanpa kode layar baru.
+5. **ZWJ dan ZWNJ dilindungi secara eksplisit di daftar cek QA.** Emoji keluarga atau pasangan di nama grup kos umum dipakai. Kalau ikut terlarang, kesannya aplikasi menolak nama yang wajar.
+
+### 22.5 Asumsi
+
+1. `String.prototype.trim` di JavaScript membuang U+FEFF (termasuk whitespace menurut spesifikasi ECMAScript), jadi U+FEFF **di awal atau akhir** nama mungkin sudah terbuang oleh `trim` sebelum dicek, dan nama itu **lolos dalam keadaan bersih**, bukan ditolak. Dari sisi pengguna ini aman: karakternya hilang, nama tampil normal, dan tidak ada pemalsuan. Yang pasti ditolak adalah U+FEFF **di tengah** teks. Bagaimana `trim` di backend (class-validator/transform) dan pattern kontrak memperlakukannya diputuskan Bagus dan Eko. Desain menerima dua-duanya (ditolak dengan error 14.2, atau dibuang diam-diam), asalkan **mobile dan backend sama**.
+2. Penghitung karakter (`13/60`) tetap menghitung karakter tak terlihat, seperti sekarang. Tidak diubah: penghitung jujur terhadap isi kolom, dan pesan error sudah menjelaskan masalahnya.
+3. Tidak ada perubahan untuk B1, D1–D4, P1, P3, P4, P6, K1–K3 selain efek tidak langsung PMT-17 (tidak lagi ditendang ke A1 setelah masuk lagi).
+
+### 22.6 Catatan untuk peran lain
+
+- **Dimas (Mobile):** tidak ada pekerjaan tampilan. Jangan menambah toast, bilah, atau log yang terlihat untuk 401 basi (22.4 no. 2). `SINGLE_LINE_MESSAGE` tidak diubah.
+- **Gilang (QA):** tabel 22.3. Tambahkan cek manual di HP untuk paket pematangan 4: masuk, aktifkan mode pesawat sebentar saat Dompet memuat, biarkan sesi berakhir, masuk lagi, matikan mode pesawat → tetap di layar tujuan.
+- **Bagus (Arsitek) dan Eko (Backend):** mohon konfirmasi perlakuan U+FEFF di ujung teks (22.5 no. 1) supaya contoh uji "BOM di awal nama ditolak" (produk 23.6, catatan untuk Gilang) sesuai dengan yang benar-benar terjadi. Bukan blok desain.
+- **Hendra (Keamanan):** perapian data lama tetap hanya di form HP (14.5), dan pesan tagih sudah menetralkan keempat karakter baru lewat `safeText`.
+- **Rina (PM):** peta 22.1 dan skenario mode pesawat di atas bisa dipakai di daftar cek manual butir 4. Usulan pesan khusus refresh (19.8 no. 6) tetap ditunda.
