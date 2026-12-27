@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import type { components } from '../../contract/schema';
 import { CurrentUser, UuidParamPipe } from '../../common/presentation/auth';
+import { RateLimit, UserThrottlerGuard } from '../../common/presentation/rate-limit';
 import { DEFAULT_LIMIT } from '../../common/presentation/pagination.dto';
 import { SplitBillUseCases } from '../domain/split-bill.use-cases';
 import { CreateBillDto, CreateGroupDto, JoinGroupDto, ListBillsQueryDto } from './split-bill.dto';
@@ -25,8 +25,7 @@ export class SplitBillController {
   }
 
   /** Dibatasi throttler `join` (JOIN_THROTTLE_LIMIT per JOIN_THROTTLE_TTL_MS per IP) supaya kode undangan tidak bisa ditebak beruntun. */
-  @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ default: true })
+  @RateLimit('join')
   @Post('groups/join')
   @HttpCode(200)
   async joinGroup(@CurrentUser() userId: string, @Body() body: JoinGroupDto): Promise<Schemas['GroupDetail']> {
@@ -62,6 +61,8 @@ export class SplitBillController {
     return { items: page.items.map(toBillResponse), nextCursor: page.nextCursor };
   }
 
+  /** Dibatasi bucket `bill` per pengguna (BILL_THROTTLE_LIMIT per BILL_THROTTLE_TTL_MS), semua percobaan dihitung. */
+  @RateLimit('bill', UserThrottlerGuard)
   @Post('groups/:groupId/bills')
   @HttpCode(201)
   async createBill(

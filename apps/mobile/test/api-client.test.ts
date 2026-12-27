@@ -99,6 +99,70 @@ describe('ApiClient', () => {
     expect(onExpired).toHaveBeenCalledTimes(1);
   });
 
+  it('refresh dibalas 400: sesi juga dihapus', async () => {
+    const tokens = memoryTokens({ accessToken: 'lama', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch((c) =>
+      c.url.endsWith('/v1/auth/refresh') ? json(400, { error: { code: 'VALIDATION_ERROR', message: 'x' } }) : expired(),
+    );
+    restore = f.restore;
+    await expect(client(tokens, onExpired).request('GET', '/v1/me')).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(tokens.peek()).toBeNull();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('PMT-02b: refresh dibalas 429, sesi tetap dan request gagal TOO_MANY_REQUESTS', async () => {
+    const tokens = memoryTokens({ accessToken: 'lama', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch((c) =>
+      c.url.endsWith('/v1/auth/refresh')
+        ? json(429, { error: { code: 'TOO_MANY_REQUESTS', message: 'Terlalu banyak percobaan' } })
+        : expired(),
+    );
+    restore = f.restore;
+    await expect(client(tokens, onExpired).request('GET', '/v1/me')).rejects.toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+      status: 429,
+    });
+    expect(tokens.peek()).toEqual({ accessToken: 'lama', refreshToken: 'r1' });
+    expect(onExpired).toHaveBeenCalledTimes(0);
+  });
+
+  it('PMT-02b: refresh dibalas 503 atau jaringan putus, sesi tetap', async () => {
+    const tokens = memoryTokens({ accessToken: 'lama', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch((c) => (c.url.endsWith('/v1/auth/refresh') ? new Response('down', { status: 503 }) : expired()));
+    restore = f.restore;
+    await expect(client(tokens, onExpired).request('GET', '/v1/me')).rejects.toMatchObject({ status: 503 });
+    f.restore();
+    const g = fakeFetch((c) => {
+      if (c.url.endsWith('/v1/auth/refresh')) throw new TypeError('Network request failed');
+      return expired();
+    });
+    restore = g.restore;
+    await expect(client(tokens, onExpired).request('GET', '/v1/me')).rejects.toMatchObject({ code: 'NETWORK' });
+    expect(tokens.peek()).toEqual({ accessToken: 'lama', refreshToken: 'r1' });
+    expect(onExpired).toHaveBeenCalledTimes(0);
+  });
+
+  it('PMT-01: tiga request bersamaan, refresh 401 (reuse) hanya sekali mengeluarkan pengguna', async () => {
+    const tokens = memoryTokens({ accessToken: 'lama', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch(async (c) => {
+      if (c.url.endsWith('/v1/auth/refresh')) {
+        await new Promise((r) => setTimeout(r, 20));
+        return json(401, { error: { code: 'UNAUTHORIZED', message: 'x' } });
+      }
+      return expired();
+    });
+    restore = f.restore;
+    const api = client(tokens, onExpired);
+    const results = await Promise.allSettled([api.request('GET', '/v1/a'), api.request('GET', '/v1/b'), api.request('GET', '/v1/c')]);
+    expect(results.every((r) => r.status === 'rejected')).toBe(true);
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    expect(tokens.peek()).toBeNull();
+  });
+
   it('401 login salah (tanpa bearer) tidak menghapus sesi', async () => {
     const tokens = memoryTokens(null);
     const onExpired = jest.fn();

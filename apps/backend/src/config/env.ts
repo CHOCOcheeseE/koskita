@@ -11,6 +11,12 @@ const POSITIVE_NUMBERS = [
   'AUTH_THROTTLE_TTL_MS',
   'JOIN_THROTTLE_LIMIT',
   'JOIN_THROTTLE_TTL_MS',
+  'REFRESH_THROTTLE_LIMIT',
+  'REFRESH_THROTTLE_TTL_MS',
+  'BILL_THROTTLE_LIMIT',
+  'BILL_THROTTLE_TTL_MS',
+  'LOGIN_EMAIL_MAX_FAILURES',
+  'LOGIN_EMAIL_WINDOW_MS',
   'PORT',
 ];
 
@@ -32,6 +38,10 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   const rounds = config.BCRYPT_ROUNDS;
   if (rounds !== undefined && rounds !== '' && !(Number.isInteger(Number(rounds)) && Number(rounds) >= 4 && Number(rounds) <= 15)) {
     throw new Error('BCRYPT_ROUNDS harus bilangan bulat 4 sampai 15');
+  }
+  const cors = config.CORS_ORIGINS;
+  if (typeof cors === 'string' && cors.split(',').some((o) => o.trim() === '*')) {
+    throw new Error('CORS_ORIGINS tidak boleh berisi *; tulis origin satu per satu, pisahkan koma');
   }
   return config;
 }

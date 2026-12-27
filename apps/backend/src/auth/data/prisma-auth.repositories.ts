@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isUniqueViolation, PrismaService } from '../../common/data/prisma.service';
 import {
   AccessTokenSigner,
+  ConsumeResult,
   PasswordHasher,
   RefreshTokenFactory,
   RefreshTokenRepository,
@@ -50,15 +51,27 @@ export class PrismaRefreshTokenRepository implements RefreshTokenRepository {
     await this.prisma.refreshToken.create({ data: input });
   }
 
-  async consume(tokenHash: string, now: Date): Promise<string | null> {
+  async consume(tokenHash: string, now: Date): Promise<ConsumeResult> {
     const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
-    if (!row || row.usedAt || row.revokedAt || row.expiresAt <= now) return null;
+    if (!row) return { status: 'not_found' };
+    // usedAt dicek sebelum revokedAt: token yang pernah ditukar selalu terbaca `reused`, walau sudah dicabut massal.
+    if (row.usedAt) return { status: 'reused', userId: row.userId };
+    if (row.revokedAt) return { status: 'revoked' };
+    if (row.expiresAt <= now) return { status: 'expired' };
     // updateMany bersyarat supaya dua request bersamaan tidak sama-sama lolos (rotasi sekali pakai).
     const { count } = await this.prisma.refreshToken.updateMany({
       where: { id: row.id, usedAt: null, revokedAt: null },
       data: { usedAt: now },
     });
-    return count === 1 ? row.userId : null;
+    return count === 1 ? { status: 'ok', userId: row.userId } : { status: 'race' };
+  }
+
+  async revokeAllForUser(userId: string, now: Date): Promise<number> {
+    const { count } = await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    return count;
   }
 
   async revoke(tokenHash: string, userId: string, now: Date): Promise<void> {

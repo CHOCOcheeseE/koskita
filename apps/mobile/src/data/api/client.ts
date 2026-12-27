@@ -52,7 +52,7 @@ async function toAppError(res: Response): Promise<AppError> {
  * lalu ulang request, dan parsing `ErrorResponse` menjadi `AppError`.
  */
 export class ApiClient {
-  private refreshing: Promise<boolean> | null = null;
+  private refreshing: Promise<void> | null = null;
 
   constructor(private readonly options: ApiClientOptions) {}
 
@@ -70,11 +70,8 @@ export class ApiClient {
         await this.expireSession();
         throw error;
       }
-      const refreshed = await this.refreshOnce();
-      if (!refreshed) {
-        await this.expireSession();
-        throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
-      }
+      // Melempar SESSION_EXPIRED (sesi sudah dihapus sekali) atau error sementara (429/5xx/jaringan, sesi tetap).
+      await this.refreshOnce();
       res = await this.send(method, path, options, auth);
       if (res.status === 401) {
         const retryError = await toAppError(res);
@@ -111,8 +108,11 @@ export class ApiClient {
     }
   }
 
-  /** Satu refresh berjalan untuk semua request yang kedaluwarsa bersamaan (token sekali pakai). */
-  private refreshOnce(): Promise<boolean> {
+  /**
+   * Satu refresh berjalan untuk semua request yang kedaluwarsa bersamaan (token sekali pakai).
+   * Sesi dihapus paling banyak sekali per refresh, jadi layar Masuk hanya muncul satu kali.
+   */
+  private refreshOnce(): Promise<void> {
     if (!this.refreshing) {
       this.refreshing = this.doRefresh().finally(() => {
         this.refreshing = null;
@@ -121,15 +121,24 @@ export class ApiClient {
     return this.refreshing;
   }
 
-  private async doRefresh(): Promise<boolean> {
+  /**
+   * Hanya 401/400 dari /auth/refresh (token tidak sah, termasuk reuse terdeteksi) yang menghapus sesi.
+   * 429, 5xx, dan jaringan putus adalah gangguan sementara: sesi tetap, request asal gagal dengan error itu.
+   */
+  private async doRefresh(): Promise<void> {
     const current = await this.options.tokens.get();
-    if (!current) return false;
+    if (!current) return this.sessionEnded();
     const body: Schemas['RefreshRequest'] = { refreshToken: current.refreshToken };
     const res = await this.send('POST', '/v1/auth/refresh', { body }, false);
-    if (!res.ok) return false;
+    if (res.status === 401 || res.status === 400) return this.sessionEnded();
+    if (!res.ok) throw await toAppError(res);
     const tokens = (await res.json()) as Schemas['AuthTokens'];
     await this.options.tokens.save({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
-    return true;
+  }
+
+  private async sessionEnded(): Promise<never> {
+    await this.expireSession();
+    throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
   }
 
   private async expireSession(): Promise<void> {

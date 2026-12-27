@@ -18,15 +18,39 @@ export interface UserRepository {
   update(id: string, input: { name?: string; campus?: string | null }): Promise<User>;
 }
 
+/**
+ * Hasil menukar refresh token (K109). Urutan klasifikasi: tidak ada → `not_found`;
+ * `usedAt` terisi → `reused`; `revokedAt` terisi → `revoked`; kedaluwarsa → `expired`;
+ * kalah balapan di update bersyarat → `race`.
+ */
+export type ConsumeResult =
+  | { status: 'ok'; userId: string }
+  | { status: 'reused'; userId: string }
+  | { status: 'revoked' }
+  | { status: 'expired' }
+  | { status: 'not_found' }
+  | { status: 'race' };
+
 export interface RefreshTokenRepository {
   create(input: { userId: string; tokenHash: string; expiresAt: Date }): Promise<void>;
-  /**
-   * Tandai token terpakai secara atomik. Balas `userId` jika token masih berlaku
-   * (belum dipakai, belum dicabut, belum kedaluwarsa), selain itu `null`.
-   */
-  consume(tokenHash: string, now: Date): Promise<string | null>;
+  /** Tandai terpakai secara atomik bila masih berlaku. Selain itu laporkan alasannya. */
+  consume(tokenHash: string, now: Date): Promise<ConsumeResult>;
   /** Cabut token milik `userId`. Diam saja jika token tidak ada. */
   revoke(tokenHash: string, userId: string, now: Date): Promise<void>;
+  /** Cabut semua token aktif milik `userId`. Balas jumlah baris yang dicabut. */
+  revokeAllForUser(userId: string, now: Date): Promise<number>;
+}
+
+export interface LoginAttemptRecord {
+  firstFailureAt: Date;
+  failures: number;
+}
+
+/** Penyimpanan hitungan gagal login per email. Berbentuk Promise supaya bisa diganti penyimpanan lain. */
+export interface LoginAttemptStore {
+  get(key: string): Promise<LoginAttemptRecord | null>;
+  set(key: string, record: LoginAttemptRecord): Promise<void>;
+  delete(key: string): Promise<void>;
 }
 
 export interface PasswordHasher {
@@ -45,6 +69,10 @@ export interface RefreshTokenFactory {
 
 export interface AuthSettings {
   refreshTokenTtlDays: number;
+  /** Batas gagal login per email dalam satu jendela (default 5). */
+  loginMaxFailures: number;
+  /** Panjang jendela kunci login per email dalam milidetik (default 900000). */
+  loginWindowMs: number;
 }
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
@@ -53,3 +81,4 @@ export const PASSWORD_HASHER = Symbol('PASSWORD_HASHER');
 export const ACCESS_TOKEN_SIGNER = Symbol('ACCESS_TOKEN_SIGNER');
 export const REFRESH_TOKEN_FACTORY = Symbol('REFRESH_TOKEN_FACTORY');
 export const AUTH_SETTINGS = Symbol('AUTH_SETTINGS');
+export const LOGIN_ATTEMPT_STORE = Symbol('LOGIN_ATTEMPT_STORE');

@@ -402,7 +402,8 @@ function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
       {create.isError && !dueError && !('title' in details) ? (
         <InfoBar
           message={errorMessage(create.error, { gap: method === 'manual' ? gap : undefined })}
-          tone="unpaid"
+          // 429 bukan kesalahan isian: nada "tunggu" (kuning), sama dengan A1 (desain 19.5).
+          tone={hasCode(create.error, 'TOO_MANY_REQUESTS') ? 'pending' : 'unpaid'}
         />
       ) : null}
       <Button

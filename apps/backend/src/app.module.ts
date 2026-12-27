@@ -28,7 +28,8 @@ import { WalletModule } from './wallet/wallet.module';
     }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
-      // Dua batas terpisah: `default` untuk login/register, `join` untuk gabung grup lewat kode undangan.
+      // Bucket terpisah (nama harus sama dengan THROTTLE_BUCKETS): `default` login/register, `join` gabung grup,
+      // `refresh` tukar refresh token (per IP), `bill` buat tagihan (per pengguna).
       useFactory: (config: ConfigService) => [
         {
           name: 'default',
@@ -39,6 +40,16 @@ import { WalletModule } from './wallet/wallet.module';
           name: 'join',
           ttl: Number(config.get('JOIN_THROTTLE_TTL_MS') ?? 60_000),
           limit: Number(config.get('JOIN_THROTTLE_LIMIT') ?? 10),
+        },
+        {
+          name: 'refresh',
+          ttl: Number(config.get('REFRESH_THROTTLE_TTL_MS') ?? 60_000),
+          limit: Number(config.get('REFRESH_THROTTLE_LIMIT') ?? 30),
+        },
+        {
+          name: 'bill',
+          ttl: Number(config.get('BILL_THROTTLE_TTL_MS') ?? 600_000),
+          limit: Number(config.get('BILL_THROTTLE_LIMIT') ?? 20),
         },
       ],
     }),

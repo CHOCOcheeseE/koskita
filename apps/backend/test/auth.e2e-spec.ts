@@ -91,9 +91,11 @@ describe('health, auth, profile (e2e)', () => {
       const s = await registerUser(t);
       const first = await t.http.post('/v1/auth/refresh').send({ refreshToken: s.refreshToken }).expect(200);
       expect(first.body.refreshToken).not.toBe(s.refreshToken);
+      const second = await t.http.post('/v1/auth/refresh').send({ refreshToken: first.body.refreshToken }).expect(200);
       const again = await t.http.post('/v1/auth/refresh').send({ refreshToken: s.refreshToken }).expect(401);
       expectError(again.body, 'SESSION_EXPIRED');
-      await t.http.post('/v1/auth/refresh').send({ refreshToken: first.body.refreshToken }).expect(200);
+      // Kontrak 1.6.0 (PMT-01): token lama dipakai ulang = semua sesi pengguna dicabut, termasuk token terbaru.
+      await t.http.post('/v1/auth/refresh').send({ refreshToken: second.body.refreshToken }).expect(401);
     });
 
     it('400 tanpa refreshToken', async () => {

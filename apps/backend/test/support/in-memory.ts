@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  ConsumeResult,
   RefreshTokenRepository,
   User,
   UserRepository,
@@ -95,16 +96,30 @@ export class MemoryRefreshTokenRepository implements RefreshTokenRepository {
     this.db.refreshTokens.set(input.tokenHash, { userId: input.userId, expiresAt: input.expiresAt, usedAt: null, revokedAt: null });
   }
 
-  async consume(tokenHash: string, now: Date): Promise<string | null> {
+  async consume(tokenHash: string, now: Date): Promise<ConsumeResult> {
     const row = this.db.refreshTokens.get(tokenHash);
-    if (!row || row.usedAt || row.revokedAt || row.expiresAt <= now) return null;
+    if (!row) return { status: 'not_found' };
+    if (row.usedAt) return { status: 'reused', userId: row.userId };
+    if (row.revokedAt) return { status: 'revoked' };
+    if (row.expiresAt <= now) return { status: 'expired' };
     row.usedAt = now;
-    return row.userId;
+    return { status: 'ok', userId: row.userId };
   }
 
   async revoke(tokenHash: string, userId: string, now: Date): Promise<void> {
     const row = this.db.refreshTokens.get(tokenHash);
     if (row && row.userId === userId && !row.revokedAt) row.revokedAt = now;
+  }
+
+  async revokeAllForUser(userId: string, now: Date): Promise<number> {
+    let count = 0;
+    for (const row of this.db.refreshTokens.values()) {
+      if (row.userId === userId && !row.revokedAt) {
+        row.revokedAt = now;
+        count += 1;
+      }
+    }
+    return count;
   }
 }
 

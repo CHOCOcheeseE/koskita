@@ -29,4 +29,27 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, JOIN_THROTTLE_LIMIT: '0' })).toThrow(/JOIN_THROTTLE_LIMIT/);
     expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, BCRYPT_ROUNDS: '3' })).toThrow(/BCRYPT_ROUNDS/);
   });
+
+  it.each([
+    'REFRESH_THROTTLE_LIMIT',
+    'REFRESH_THROTTLE_TTL_MS',
+    'BILL_THROTTLE_LIMIT',
+    'BILL_THROTTLE_TTL_MS',
+    'LOGIN_EMAIL_MAX_FAILURES',
+    'LOGIN_EMAIL_WINDOW_MS',
+  ])('batas baru %s harus angka positif', (key) => {
+    expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, [key]: '0' })).toThrow(new RegExp(key));
+    expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, [key]: 'abc' })).toThrow(new RegExp(key));
+    expect(validateEnv({ JWT_ACCESS_SECRET: GOOD, [key]: '7' })).toMatchObject({ [key]: '7' });
+  });
+
+  it('CORS_ORIGINS berisi * ditolak (S6)', () => {
+    expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, CORS_ORIGINS: 'http://localhost:8081,*' })).toThrow(/CORS_ORIGINS/);
+    expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, CORS_ORIGINS: ' * ' })).toThrow(/CORS_ORIGINS/);
+  });
+
+  it('CORS_ORIGINS kosong atau daftar origin diterima', () => {
+    expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, CORS_ORIGINS: '' })).not.toThrow();
+    expect(() => validateEnv({ JWT_ACCESS_SECRET: GOOD, CORS_ORIGINS: 'http://192.168.1.5:8081' })).not.toThrow();
+  });
 });

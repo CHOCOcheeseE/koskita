@@ -46,7 +46,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Masuk dengan email dan kata sandi (AKN-02) */
+        /**
+         * Masuk dengan email dan kata sandi (AKN-02)
+         * @description Dua lapis batas (PMT-03, sejak 1.6.0):
+         *     - Per IP, seperti sebelumnya.
+         *     - Per email yang dinormalkan (spasi awal/akhir dibuang, huruf kecil): 5 kali `401 INVALID_CREDENTIALS`
+         *       untuk email yang sama dalam 15 menit → percobaan berikutnya untuk email itu dibalas `429` sampai
+         *       15 menit sejak gagal pertama di jendela itu lewat. Saat terkunci, sandi yang benar pun dibalas `429`.
+         *       Login berhasil sebelum batas me-reset hitungan. Perilaku sama untuk email terdaftar dan tidak terdaftar.
+         *     Pesan `429` sama dengan batas lain; tidak menyebut "akun dikunci".
+         */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -66,6 +75,16 @@ export interface paths {
         /**
          * Tukar refresh token dengan pasangan token baru (rotasi)
          * @description Refresh token lama langsung tidak berlaku setelah dipakai.
+         *
+         *     Deteksi pemakaian ulang (PMT-01, sejak 1.6.0): kalau refresh token yang sudah dipakai dikirim lagi,
+         *     semua sesi pengguna dicabut (semua refresh token aktif miliknya, di semua perangkat). Balasannya tetap
+         *     `401 SESSION_EXPIRED`, sama persis dengan token tidak sah, jadi tidak membocorkan bahwa deteksi terpicu.
+         *     Token yang dicabut lewat `logout`, kedaluwarsa, atau tidak dikenal: `401` tanpa mencabut sesi lain.
+         *     Access token yang sudah terbit tetap berlaku sampai `accessTokenExpiresAt`.
+         *
+         *     Batas laju (PMT-02a, sejak 1.6.0): 30 permintaan per menit per IP, terpisah dari batas login/register.
+         *     Klien **tidak boleh** menghapus sesi saat menerima `429` atau `5xx` dari endpoint ini; hanya `401` (dan
+         *     `400`, token rusak) yang berarti sesi habis.
          */
         post: operations["refreshTokens"];
         delete?: never;
@@ -360,6 +379,9 @@ export interface paths {
          * @description `dueDate` opsional (PTG-06a). Tanggal di luar rentang hari ini (WIB) s.d. hari ini + 366 hari,
          *     format bukan `YYYY-MM-DD`, atau tanggal mustahil (`2026-02-30`) → `400 VALIDATION_FAILED`
          *     dengan `details.dueDate`, contoh pesan "Jatuh tempo tidak boleh sebelum hari ini".
+         *
+         *     Batas laju (PMT-06, sejak 1.6.0): 20 permintaan per 10 menit per pengguna (dari token, bukan IP),
+         *     dihitung untuk semua percobaan termasuk yang gagal validasi. Endpoint tagihan lain tidak ikut dibatasi.
          */
         post: operations["createBill"];
         delete?: never;
@@ -1330,7 +1352,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description Refresh token tidak valid, sudah dipakai, atau kedaluwarsa (`SESSION_EXPIRED`). Mobile mengarahkan ke layar Masuk dengan pesan "Sesi berakhir, silakan masuk lagi". */
+            /** @description Refresh token tidak valid, sudah dipakai, dicabut, atau kedaluwarsa (`SESSION_EXPIRED`). Mobile mengarahkan ke layar Masuk dengan pesan "Sesi berakhir, silakan masuk lagi". */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1339,6 +1361,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     logout: {
@@ -1972,6 +1995,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getBill: {

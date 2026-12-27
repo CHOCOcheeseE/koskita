@@ -1,8 +1,10 @@
-import { AppError, validationFailed } from '../../common/domain/app-error';
+import { AppError, tooManyRequests, validationFailed } from '../../common/domain/app-error';
 import { Clock } from '../../common/domain/clock';
+import { isLocked, loginAttemptKey, recordFailure } from './login-attempts';
 import {
   AccessTokenSigner,
   AuthSettings,
+  LoginAttemptStore,
   PasswordHasher,
   RefreshTokenFactory,
   RefreshTokenRepository,
@@ -36,6 +38,7 @@ export class AuthUseCases {
     private readonly tokenFactory: RefreshTokenFactory,
     private readonly clock: Clock,
     private readonly settings: AuthSettings,
+    private readonly attempts: LoginAttemptStore,
   ) {}
 
   async register(input: { email: string; password: string; name: string }): Promise<AuthSession> {
@@ -53,25 +56,38 @@ export class AuthUseCases {
   }
 
   async login(input: { email: string; password: string }): Promise<AuthSession> {
-    const found = await this.users.findByEmail(input.email.trim().toLowerCase());
+    const key = loginAttemptKey(input.email);
+    const now = this.clock.now();
+    const limit = { maxFailures: this.settings.loginMaxFailures, windowMs: this.settings.loginWindowMs };
+    // Cek kunci paling awal, sebelum mencari email dan bcrypt: balasan sama untuk email terdaftar atau tidak,
+    // dan sandi benar saat terkunci tidak pernah dicek (waktu respons tidak membocorkan apa pun).
+    if (isLocked(await this.attempts.get(key), now, limit)) throw tooManyRequests();
+
+    const found = await this.users.findByEmail(key);
     this.dummyHash ??= this.hasher.hash('akun-tidak-ada');
     const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await this.dummyHash));
     // bcrypt hanya membaca 72 byte pertama; sandi yang lebih panjang tidak pernah terdaftar, jadi pasti salah.
     const ok = matches && new TextEncoder().encode(input.password).length <= MAX_PASSWORD_BYTES;
     if (!found || !ok) {
+      await this.attempts.set(key, recordFailure(await this.attempts.get(key), now, limit));
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi salah');
     }
+    await this.attempts.delete(key);
     const { passwordHash: _hidden, ...user } = found;
     void _hidden;
     return { user, tokens: await this.issueTokens(user.id) };
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
-    const userId = await this.refreshTokens.consume(this.tokenFactory.hash(refreshToken), this.clock.now());
-    if (!userId) {
+    const now = this.clock.now();
+    const result = await this.refreshTokens.consume(this.tokenFactory.hash(refreshToken), now);
+    // Token yang sudah pernah ditukar muncul lagi = tanda dicuri: cabut semua sesi pengguna itu.
+    if (result.status === 'reused') await this.refreshTokens.revokeAllForUser(result.userId, now);
+    // Satu error yang sama untuk semua penolakan supaya deteksi tidak bocor ke pemanggil.
+    if (result.status !== 'ok') {
       throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
     }
-    return this.issueTokens(userId);
+    return this.issueTokens(result.userId);
   }
 
   async logout(userId: string, refreshToken: string): Promise<void> {
