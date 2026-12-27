@@ -361,6 +361,28 @@ npm run doctor           # tetap hijau, tidak ada migrasi baru
 
 `npm test` / `npm run test:backend` tetap **tidak butuh** PostgreSQL dan tidak pernah menjalankan smoke test ini.
 
+### Update iterasi 2026-12-27 #2 lanjutan (pematangan paket 3b: rapikan temuan rendah dan nit, PMT-11 s.d. PMT-16)
+
+Bukan fitur baru. Kontrak API tetap 1.6.0, tidak ada migrasi dan tidak ada dependensi baru yang perlu dipasang manual, jadi cukup:
+
+```powershell
+git pull                 # ambil kode terbaru (dilakukan sendiri)
+npm run setup            # pasang ulang dependensi (ESLint backend ikut terpasang)
+npm run lint             # typecheck + ESLint backend dan mobile
+npm test                 # tes backend lalu mobile, tanpa database
+```
+
+Yang berubah untuk perintah di laptop:
+
+- **`npm run lint` sekarang ikut mengecek backend dengan ESLint** (PMT-14). Mau cek satu aplikasi saja: `npm run lint:backend` atau `npm run lint:mobile`.
+- **`npm test` backend lebih cepat** (PMT-15): tes unit jalan paralel (setengah jumlah core CPU), tes e2e tetap berurutan supaya stabil. `npm run test:backend` memakai pengaturan ini apa adanya.
+- **Smoke test `npm run test:db` makin aman** (PMT-13): sandi di URL koneksi selalu disamarkan di pesan error (termasuk sandi yang ter-encode seperti `%40`), dan setelah tersambung tes mengecek lagi nama database lewat `current_database()`. Kalau ternyata bukan database berakhiran `_test`, tes berhenti sebelum mengosongkan tabel. Cara menjalankannya tetap sama (langkah 6).
+
+Yang bisa dirasakan di HP:
+
+- Salah ketik sandi tetap dihitung untuk kunci 5 kali per email, tapi gangguan server (misal backend sempat error) **tidak lagi** ikut menghabiskan jatah percobaan (PMT-11).
+- Kalau sesi berakhir, layar Masuk dan bilah "Sesi berakhir" muncul **sekali saja**, walau beberapa permintaan gagal bersamaan (PMT-12).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -513,11 +535,12 @@ Status: skrip dan langkah ini siap. Kalau di laptop tim belum ada PostgreSQL mau
 | `npm run dev:mobile` | Expo (QR untuk Expo Go) |
 | `npm run start:backend` | Jalankan hasil build backend |
 | `npm run build` | Build backend ke `apps/backend/dist` + typecheck mobile |
-| `npm test` | Tes backend (unit + e2e, tanpa database, dijalankan berurutan supaya tidak timeout di laptop yang lambat) lalu tes mobile |
+| `npm test` | Tes backend (unit paralel setengah core CPU, e2e berurutan, tanpa database) lalu tes mobile |
 | `npm run test:backend` / `test:mobile` | Tes salah satu aplikasi saja |
 | `npm run test:db` | Smoke test alur inti ke PostgreSQL asli (`DATABASE_URL_TEST`, database berakhiran `_test`, **dikosongkan**). Lihat langkah 6 |
 | `npm run db:test:up` / `db:test:down` | Nyalakan / matikan PostgreSQL tes sekali pakai di Docker (port 5434, project `koskita-test`). Butuh Docker Desktop yang sedang jalan |
-| `npm run lint` | Typecheck backend dan mobile + ESLint mobile |
+| `npm run lint` | Typecheck + ESLint backend dan mobile |
+| `npm run lint:backend` / `lint:mobile` | Typecheck + ESLint salah satu aplikasi saja |
 | `npm run audit:backend` / `audit:mobile` | `npm audit` dependensi produksi |
 
 Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo Go, dan EAS Build tidak dipakai.
@@ -537,7 +560,8 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | QR tidak tersambung ke Metro (port 8081) | Sama seperti di atas untuk port 8081, atau jalankan `npm --prefix apps/mobile run start -- --tunnel` (gratis, tapi lebih lambat). |
 | Error `column "due_date" does not exist` / `P2022` | Migrasi tenggat belum diterapkan. Jalankan `npm run db:migrate`, lalu restart backend. |
 | `npm run doctor`: IP di `EXPO_PUBLIC_API_URL` tidak cocok | Laptop pindah Wi-Fi/hotspot. Ganti IP di `apps/mobile/.env` dengan IP yang ditampilkan doctor, lalu `npm --prefix apps/mobile run start -- -c`. |
-| Tes backend kena `Exceeded timeout` | Jangan jalankan `npx jest` paralel di laptop lambat. Pakai `npm run test:backend` (sudah `--runInBand`). |
+| Tes backend kena `Exceeded timeout` | Jangan jalankan `npx jest` langsung tanpa pengaturan worker. Pakai `npm run test:backend` (unit setengah core, e2e berurutan). Kalau laptop sangat lambat dan masih timeout, jalankan `npm --prefix apps/backend run test:unit -- --maxWorkers=1` lalu `npm --prefix apps/backend run test:e2e`. |
+| `npm run lint` gagal di backend: `Cannot find package '@eslint/js'` / `eslint` tidak dikenal | Dependensi ESLint backend (PMT-14) belum terpasang. Jalankan `npm run setup`, lalu ulangi. |
 | Menu bagikan tidak muncul saat ketuk **Ingatkan** | Muncul toast "Menu bagikan tidak bisa dibuka". Coba di HP sungguhan lewat Expo Go, bukan emulator tanpa aplikasi chat. |
 | Simpan nama/judul ditolak: "Tidak boleh berisi baris baru atau karakter tersembunyi" | Teks yang ditempel membawa baris baru atau karakter tak terlihat. Ketik ulang di satu baris. Ini perilaku yang disengaja (PRB-02). |
 | Bagian Rp0 dari tagihan lama masih "belum bayar" | Migrasi `20261216000000_zero_share_settled` belum diterapkan. Jalankan `npm run db:migrate`. |
