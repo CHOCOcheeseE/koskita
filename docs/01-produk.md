@@ -1976,7 +1976,7 @@ Di luar lingkup iterasi ini: semua butir 3a (QA-PRB-01, QA-PRB-02, `slice(0, 7)`
 - **U+200C (ZWNJ) dan U+200D (ZWJ) tetap diizinkan** (T53).
 - Diberikan nama/judul berisi salah satu dari empat karakter itu, ketika dikirim lewat API, maka ditolak `400 VALIDATION_FAILED` di field itu. Di mobile, form menolak sebelum mengirim dengan **pesan yang sama** dengan karakter terlarang lain (tidak ada teks baru).
 - Diberikan nama grup `Kos 👨‍👩‍👧 Melati` (emoji keluarga dengan ZWJ), maka tetap diterima dan tampil utuh.
-- Data lama yang sudah berisi karakter itu **tidak dimigrasi**. Saat tampil di pesan tagih atau tempat lain yang memakai `safeText`, karakternya diganti satu spasi lalu dirapikan (K47). Contoh: judul lama `Wifi​Desember` tampil `Wifi Desember`.
+- Data lama yang sudah berisi karakter itu **tidak dimigrasi**. Saat tampil di pesan tagih atau tempat lain yang memakai `safeText`, karakternya diganti satu spasi lalu dirapikan (K47). Contoh: judul lama `Wifi[U+200B]Desember` tampil `Wifi Desember`.
 - Contoh uji wajib: daftar contoh 13.7 ditambah empat karakter baru di **kedua** app (backend dan mobile memakai daftar yang sama), tes kontrak memastikan keempat `pattern` sama persis dengan pola K154, dan tes e2e satu field per endpoint (daftar, profil, grup, tagihan) dengan U+200B → `400`.
 - Mobile menjalankan `gen:api` ulang setelah kontrak 1.7.0 (versi di tipe hasil generate ikut naik, bentuk tipe tidak berubah).
 
@@ -2044,3 +2044,185 @@ Di luar lingkup iterasi ini: semua butir 3a (QA-PRB-01, QA-PRB-02, `slice(0, 7)`
 - `npm --prefix apps/backend test`, `lint`, dan `typecheck` lolos; jumlah tes backend tidak turun dari 517. Tes, typecheck, dan lint mobile hijau; jumlah tes tidak turun dari 368.
 - `npm audit` backend tidak bertambah temuan dibanding audit 27 Des (4 high D1 + D3); D3 hilang atau dicatat alasannya.
 - Tidak ada layar, field, endpoint, atau teks baru.
+
+---
+
+## 24. Fase pematangan, Iterasi 2026-12-28 #4: Sesi tuntas dan Beranda/Dompet ikut tanggal server (PMT-23 s.d. PMT-29)
+
+> Ditulis Rina, Senin 28 Desember 2026. Iterasi kelima **fase pematangan**, bagian terakhir paket 3 dari Lead PM. **Tidak ada fitur baru**: tidak ada layar, field, endpoint, status, atau migrasi baru. **Kontrak tetap 1.7.0** (tidak berubah sama sekali). Hampir semua pekerjaan ada di mobile.
+
+### 24.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 23 (iterasi #3) | Paket "Sesi dan teks aman" PMT-17 s.d. PMT-22. Backlog 23.9 menaruh **3a** di urutan pertama, lalu butir 4. |
+| Review akhir Joko 28 Des (iterasi #3) | **LOLOS.** Backend 44 suite / 534 tes, mobile 23 suite / 392 tes (2 `it.failing` QA-PMT17-01), typecheck dan lint bersih. Catatan non-blok: (1) **QA-PMT17-01** sedang, **"jadikan butir pertama iterasi berikutnya, sebelum tes di HP"**, (2) H28-2 info, (3) H28-1 info, (4) contoh `Wifi…Desember` di produk 23.5 berisi U+200B mentah, (5) pesan "worker process has failed to exit gracefully" di `test:mobile`, (6) PMT-21 dan `test:db` milik Indah. |
+| Laporan QA Gilang iterasi #3 | Lolos. Satu bug sedang **QA-PMT17-01**: `attemptRefresh` di `apps/mobile/src/data/api/client.ts` menyimpan token hasil refresh tanpa cek sesi. Akibatnya (a) masuk sebagai akun B selagi refresh akun A lambat → HP menampilkan B tapi request jalan sebagai A; (b) tekan Keluar selagi refresh lambat → sesi A hidup lagi. Tes: `apps/mobile/test/qa-pmt17-refresh-ok.test.ts` (2 `it.failing` + 1 kontrol). |
+| `docs/security/audit-20261228-pmt17.md` | Lolos. H27-9 dan D3 tutup. H28-1 dan H28-2 info (diterima). D1/D2 lama. |
+| Laporan Eko iterasi #3 | Sisa D3 butuh naik versi besar (Prisma 8, Nest CLI 12), hanya alat dev. U+FEFF di ujung teks dibuang `trim()` dulu (K50), konsisten dengan mobile. |
+| `docs/cara-menjalankan.md` | PMT-21 sudah masuk (cara menyaring tes, larangan flag setelah `npm test`). Butir 2 tetap "siap, belum teruji ke PostgreSQL asli". |
+| Kode (dicek langsung, 28 Des) | `it.failing` yang masih ada di repo: **QA-PRB-01a, QA-PRB-01b, QA-PRB-02** (`apps/mobile/test/qa-budget-month.test.ts`) dan **2× QA-PMT17-01**. Pemakai jam HP di Beranda/Dompet: `wallet-screen.tsx` (`today` untuk label Hari ini/Kemarin), `transaction-form-screen.tsx` (`today` untuk batas tanggal), `summary-screen.tsx` (`currentMonth()` untuk D2 Ringkasan), `budget-screen.tsx` (cadangan jam HP), `home-screen.tsx` (`data.date.slice(0, 7)`). Dompet sudah punya sumber tanggal server lewat `useServerMonth()` (K91). |
+
+Kesimpulan: tidak ada bug kritis atau tinggi. Ada satu bug sedang (QA-PMT17-01) yang menyangkut **akun tertukar** di HP bersama, dan sisa paket 3a yang semuanya di layar Beranda/Dompet.
+
+### 24.2 Riset singkat (28 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T55 | Pada rotasi refresh token, balasan refresh yang lambat bisa menimpa kredensial yang lebih baru ("yang terakhir menulis yang menang", ditentukan oleh jaringan, bukan oleh mana yang terbaru). Pola yang disarankan: **baca ulang** sesi sebelum menulis, dan simpan token baru **hanya kalau masih milik sesi yang aktif**; saat keluar atau ganti akun, buang hasil request yang masih di jalan. Token hasil rotasi yang yatim sebaiknya dicabut. | [WorkOS, OAuth refresh token race](https://workos.com/blog/oauth-refresh-token-race-condition), [DEV, two-layer fix](https://dev.to/wartzarbee/the-oauth-refresh-token-race-that-logs-your-users-out-and-the-two-layer-fix-3obf), [Auth0 Community, revocation on logout](https://community.auth0.com/t/refresh-token-revocation-on-logout-spa-pentest-finding/197313), [Okta, token lama dipakai setelah ganti akun](https://support.okta.com/help/s/question/0D5KZ00000xnTaC0AU/previous-login-token-is-being-used-after-logging-in-with-different-account) |
+| T56 | Jam HP bisa meleset jauh (sampai bertahun-tahun di sebagian perangkat). Untuk apa pun yang penting (waktu transaksi), pakai jam server selama online; jam HP hanya cadangan. | [Amplitude, Don't trust client data](https://amplitude.com/blog/dont-trust-client-data), [UKG/Kronos, mobile clock tampering](https://hlp02.gss.mykronos.com/help/HCM/administration/Mobile_app/how_the_system_prevents_mobile_device_clock_tampering_368671.html), [Android TrustedTime API](https://android-developers.googleblog.com/2025/02/trustedtime-api-introducing-reliable-approach-to-time-keeping-for-apps.html) |
+
+Catatan kejujuran data: T55 dari dokumentasi vendor dan tulisan developer, bukan standar, tapi isinya sama dengan usulan Gilang. Pencabutan token yatim (`rA2`) **tidak** dimasukkan sebagai syarat wajib karena butuh request tambahan ke server saat sinyal sedang buruk; dicatat sebagai opsi untuk Bagus. T56 tidak membahas label "Hari ini" secara langsung; penerapannya ke label adalah kesimpulanku, sejalan dengan PRB-05/06 yang sudah memakai tanggal server untuk bulan anggaran.
+
+### 24.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. **QA-PMT17-01 + seluruh 3a yang terasa di HP + nit layar lama yang terlihat di HP** | Menutup bug sedang yang diminta Joko sebelum tes HP, sekaligus menuntaskan butir 3. Iterasi berikutnya tinggal butir 4. Semua di mobile, jadi backend/kontrak/skema diam dan QA hanya fokus satu app. Lima `it.failing` sudah ada sebagai patokan TDD. | Iterasi mobile lebih besar dari biasanya. | **Dipilih** |
+| B. QA-PMT17-01 saja | Sangat kecil dan aman. | Butir 3 tetap belum selesai; butuh satu putaran penuh lagi untuk 3a sebelum butir 4. | Tidak dipilih |
+| C. 3a saja (sesuai backlog 23.9) | Ikut urutan lama. | Bertentangan dengan saran Joko; bug akun tertukar tetap ada saat tes HP. | Tidak dipilih |
+| D. A + nit yang hanya bisa dipicu lewat API langsung (QA-03, urutan validasi `dueDate`) | Benar-benar nol sisa. | QA-03 butuh keputusan aturan panjang judul di kontrak (kontrak berubah lagi), urutan validasi menyentuh backend. Keduanya tidak bisa dipicu dari aplikasi. | Tidak dipilih (diterima, masuk backlog pasca-pematangan) |
+
+### 24.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: "Sesi tuntas dan Beranda/Dompet ikut tanggal server" (PMT-23 s.d. PMT-29).** Setelah paket ini lolos, butir 3 checklist dianggap selesai.
+
+1. **QA-PMT17-01 duluan, sesuai Joko.** Akun B yang diam-diam jalan sebagai akun A adalah jenis bug yang paling merusak kepercayaan saat Lead PM tes di HP (misalnya HP dipinjam teman kos). Perbaikannya kecil (cek sesi sebelum `save`) dan tesnya sudah ada.
+2. **3a digabung karena sekarang satu area saja.** Dulu 3a dipisah supaya QA tidak menelusuri tiga area sekaligus. Sekarang semua butir 3a dan QA-PMT17-01 ada di mobile, backend dan kontrak tidak berubah. Ukurannya masih wajar untuk satu putaran QA.
+3. **Tanggal server untuk semua "hari ini" di Beranda/Dompet** (T56). Kalau jam HP Lead PM salah (sering terjadi setelah baterai habis atau ganti SIM), label Hari ini/Kemarin, batas tanggal transaksi, dan Ringkasan bulan akan beda dengan Beranda. Sumbernya sudah ada (`HomeSummary.date` lewat `useServerMonth`), jadi tidak butuh endpoint baru.
+4. **Nit dari API langsung diterima, bukan dikerjakan.** QA-03 dan urutan validasi `dueDate` hanya bisa dipicu lewat API langsung dan butuh kontrak/backend berubah. Fase pematangan bertujuan siap tes di HP, jadi keduanya masuk backlog pasca-pematangan dengan status "diterima". Nit layar lama yang **terlihat di HP** (nama grup lama di pesan undangan, fokus ulang Judul P5) dan nit tipe (`DueShare.dueStatus`, murni mobile) tetap dikerjakan.
+5. **H28-1 dan H28-2 tetap "diterima".** Info saja, tidak terasa di HP, dan H28-2 butuh Bagus mencabut K162. Backend tidak disentuh di iterasi ini.
+6. **Kompatibilitas kontrak.** Kontrak tetap **1.7.0** tanpa perubahan. Tidak ada request atau respons yang berubah bentuk.
+
+### 24.5 Daftar butir iterasi
+
+| ID | Butir | Asal | Pemilik utama |
+|---|---|---|---|
+| PMT-23 | Refresh token lama yang berhasil tidak menimpa sesi yang sudah berganti | QA-PMT17-01 | arsitek (aturan), mobile |
+| PMT-24 | GET segar helper 422 yang gagal tidak membuat Beranda error dan tidak salah pilih toast | QA-PRB-01 (K93) | arsitek (K93), mobile |
+| PMT-25 | `serverMonthOf` hanya menerima tanggal kalender sah, dan Beranda memakainya | QA-PRB-02, `slice(0, 7)` | mobile |
+| PMT-26 | Label Hari ini/Kemarin, batas tanggal transaksi, dan D2 Ringkasan ikut tanggal server | 3a lanjutan PRB-06, I-2 | mobile |
+| PMT-27 | Param bulan D3 dibatasi ke bulan server ±1, dan toast 422 tampil 6 detik | H1/I-1, desain 17.6 no. 2 | mobile, desain |
+| PMT-28 | Nit layar lama yang terlihat di HP + tipe `DueShare.dueStatus` | nit Joko 26 Nov dan 3 Des | mobile |
+| PMT-29 | Kebersihan tes mobile ("worker failed to exit") + ralat dokumen | catatan Gilang/Joko no. 4 dan 5 | mobile, PM |
+
+Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hanya lewat API), H28-1/H28-2 (diterima), H27-10/H27-11 (diterima), D1 upgrade Prisma dan sisa D3, D2, S9, R2–R4, flaky `joinedAt` suite db, tanggal server di layar Patungan dan Kuliah (bukan bagian 3a; tenggat Patungan sudah memakai `dueStatus` dari server), dan butir 4 (panduan Expo Go).
+
+#### PMT-23 · Refresh token lama yang berhasil tidak menimpa sesi baru (QA-PMT17-01)
+
+**Sebagai** penghuni kos yang meminjamkan HP ke teman (atau menekan Keluar saat sinyal lemot), **saya ingin** sesi yang tampil di layar selalu sesi yang benar-benar dipakai **agar** temanku tidak bisa melihat atau mengubah tagihan dan dompetku.
+
+- Sebelum menyimpan token hasil refresh, klien membaca ulang sesi tersimpan dan **hanya menyimpan** kalau refresh token yang tersimpan sekarang **sama** dengan refresh token yang dikirim di request refresh itu (aturan yang sama dengan K157/`isSameSession`, T55).
+- Kalau beda (sudah masuk sebagai akun lain) atau kosong (sudah keluar), token baru **dibuang**, sesi yang ada **tidak disentuh**, `onSessionExpired` **tidak** dipanggil, dan request asal ditolak dengan error API aslinya (`UNAUTHENTICATED` atau `SESSION_EXPIRED`, dipilih Bagus), **tanpa** dikirim ulang memakai token yang dibuang.
+- Kalau penyimpanan gagal dibaca saat cek ini, token baru juga dibuang (gagal aman), sesi tidak dihapus.
+- Perilaku lama tetap: refresh dari sesi yang sama tetap menyimpan token baru dan request diulang sekali (tes kontrol), satu refresh bersama untuk banyak 401 bersamaan (`refreshOnce`), 429/5xx/jaringan tidak menghapus sesi (PMT-02b), semua tes PMT-12 dan PMT-17 tetap hijau.
+- Opsional (keputusan Bagus): mencabut token yatim lewat `POST /v1/auth/logout` tanpa menunggu hasilnya. Kalau dipilih, kegagalannya tidak boleh mengubah hasil apa pun di atas.
+- Contoh uji wajib:
+  1. Kedua `it.failing` di `apps/mobile/test/qa-pmt17-refresh-ok.test.ts` diubah jadi `it` dan lolos: masuk sebagai B selagi refresh A berjalan → tersimpan `{akses-B1, rB1}`; keluar selagi refresh berjalan → tersimpan `null`.
+  2. Tes kontrol di berkas yang sama tetap lolos (`{akses-A2, rA2}`).
+  3. Kasus tepi: dua request 401 `TOKEN_EXPIRED` bersamaan dari sesi A, lalu masuk sebagai B sebelum refresh selesai → refresh hanya dikirim 1 kali, sesi B tetap, tidak ada request yang dikirim dengan `akses-A2`.
+- Tidak ada perubahan layar atau teks.
+
+#### PMT-24 · Beranda tidak jadi error karena GET helper 422 gagal (QA-PRB-01)
+
+**Sebagai** pengguna yang menyimpan anggaran saat bulan baru saja berganti, **saya ingin** Beranda tetap tampil dan toast yang muncul tetap benar **agar** aku tidak mengira aplikasinya rusak hanya karena sinyal putus sesaat.
+
+- Bagus memutuskan cara sesuai K93 (usulan QA: cadangan `getQueryData` atau memanggil `home.getToday()` langsung tanpa menulis error ke cache Beranda).
+- Diberikan simpan anggaran dibalas `422` dan GET segar helper gagal (jaringan), maka query Beranda **tidak** berstatus error (tidak ada ErrorPanel) dan data Beranda terakhir tetap tampil.
+- Diberikan muat ulang (invalidasi) sudah mendapat tanggal Januari, lalu GET kedua gagal, maka toast yang tampil tetap **"Bulan sudah berganti"** (`MONTH_CHANGED_TOAST`), bukan toast jam HP.
+- Contoh uji wajib: `it.failing` QA-PRB-01a dan QA-PRB-01b di `apps/mobile/test/qa-budget-month.test.ts` jadi `it` dan lolos. Tes "bukti QA-PRB-01" disesuaikan atau dihapus oleh Gilang kalau sudah tidak relevan.
+- Tidak ada teks toast baru.
+
+#### PMT-25 · Tanggal server yang sah saja, dan satu jalur bulan di Beranda (QA-PRB-02, `slice(0, 7)`)
+
+- `serverMonthOf` hanya menerima `YYYY-MM-DD` dengan tanggal kalender nyata (contoh: `2027-01-99` dan `2027-02-30` → `null`; `2028-02-29` → `2028-02`). Selain itu, perilaku lama tetap (jam HP sebagai cadangan, tanpa layar error).
+- `home-screen.tsx` membentuk bulan untuk `openBudgetForm` lewat `serverMonthOf`/`resolveCurrentMonth`, bukan `data.date.slice(0, 7)`.
+- Contoh uji wajib: `it.failing` QA-PRB-02 jadi `it` dan lolos, plus contoh 29 Februari tahun kabisat dan bukan kabisat.
+
+#### PMT-26 · Hari ini, Kemarin, batas tanggal, dan Ringkasan ikut tanggal server (3a, I-2)
+
+**Sebagai** pengguna yang jam HP-nya meleset (misalnya setelah baterai habis), **saya ingin** Dompet memakai tanggal yang sama dengan Beranda **agar** transaksi tidak tercatat "Kemarin" padahal hari ini, dan aku tidak bisa memilih tanggal yang belum terjadi.
+
+- Ada satu sumber "hari ini" untuk Dompet: tanggal dari `HomeSummary.date` (lewat hook yang sudah ada, `useServerMonth`) kalau sah, jam HP kalau belum ada atau gagal (pola K85/K91, tanpa ErrorPanel). Fungsi pemilihnya fungsi murni di `domain/wallet/`.
+- `wallet-screen.tsx`: label **Hari ini/Kemarin** di daftar transaksi memakai sumber itu.
+- `transaction-form-screen.tsx`: batas tanggal paling akhir yang bisa dipilih memakai sumber itu. Batas bawah dan aturan lain DPT-01 tidak berubah.
+- `summary-screen.tsx` (D2 Ringkasan): bulan berjalan memakai `resolveCurrentMonth` seperti Dompet (K91), termasuk perilaku "ikut pindah bulan hanya kalau masih di bulan berjalan" (K92).
+- `budget-screen.tsx` tetap memakai urutan cadangan yang sudah ada.
+- Contoh uji wajib (jam HP dibuat salah di tes):
+  1. Jam HP `2026-12-27`, tanggal server `2026-12-28`, transaksi bertanggal `2026-12-28` → label **"Hari ini"**; transaksi `2026-12-27` → **"Kemarin"**.
+  2. Jam HP `2026-12-30`, tanggal server `2026-12-28` → form transaksi tidak bisa memilih `2026-12-29` atau `2026-12-30`.
+  3. Jam HP `2027-01-01`, tanggal server `2026-12-31` → Ringkasan membuka **Desember 2026**.
+  4. Tanggal server belum datang atau GET gagal → semua kembali ke jam HP, tanpa layar error.
+- Tidak ada teks atau layar baru.
+
+#### PMT-27 · Param bulan D3 dibatasi, toast 422 lebih lama (H1/I-1, desain 17.6 no. 2)
+
+- Deep link atau param `month` ke D3 (`/anggaran?month=...`) di luar **bulan server −1 s.d. +1** tidak membuka form untuk bulan itu, tapi memakai bulan berjalan (bulan server, cadangan jam HP), sama dengan perilaku untuk param yang tidak sah sekarang. Aturannya fungsi murni di `domain/wallet/`.
+- `useToast` menerima opsi durasi. Dua toast `422` (`MONTH_CHANGED_TOAST` dan `DEVICE_CLOCK_TOAST`) tampil **6 detik**; toast lain tetap durasi lama. Citra mengonfirmasi angka 6 detik di desain.
+- Contoh uji wajib: bulan server `2026-12`: param `2026-11`, `2026-12`, `2027-01` diterima; `2026-10`, `2027-02`, `2030-01` → `2026-12`. Tes durasi toast memakai timer palsu.
+
+#### PMT-28 · Nit layar lama yang terlihat di HP
+
+- Pesan undangan grup memakai `safeText` untuk nama grup, jadi nama grup lama yang berisi karakter terlarang tampil rapi (diganti spasi, K47).
+- Form tagihan: fokus kembali ke field **Judul** setelah validasi judul gagal (P5), sesuai desain.
+- Tipe `DueShare.dueStatus` di mobile dipersempit ke enum kontrak, dan `slice` berlebih yang dicatat Joko 26 Nov dihapus. Tidak ada perubahan perilaku.
+- Contoh uji wajib: nama grup lama `Kos[U+200B]Melati` di pesan undangan tampil `Kos Melati`; typecheck mobile menolak `dueStatus` di luar enum.
+
+#### PMT-29 · Kebersihan tes mobile dan ralat dokumen
+
+- Pesan "A worker process has failed to exit gracefully" di `npm run test:mobile` dicari penyebabnya (kemungkinan timer `sleep` di tes yang tidak dibersihkan) dan dihilangkan tanpa mengurangi jumlah tes. Kalau penyebabnya di luar kendali tes (misalnya dari pustaka), cukup dicatat di laporan.
+- **Sudah dikerjakan Rina di langkah ini:** contoh `Wifi…Desember` di bagian 23.5 (PMT-20) ditulis ulang jadi `Wifi[U+200B]Desember`, jadi `docs/01-produk.md` bersih dari karakter tak terlihat mentah (catatan Joko no. 4).
+
+### 24.6 Catatan untuk peran lain (kontrak tetap 1.7.0)
+
+- **Bagus (Arsitek):** kontrak **tidak berubah**. Mohon catat: (a) aturan PMT-23 "simpan hasil refresh hanya kalau refresh token tersimpan sama dengan yang dikirim", error yang dipakai saat token dibuang, dan apakah token yatim dicabut (opsional); (b) keputusan K93 untuk PMT-24; (c) letak fungsi murni "hari ini dari server" (PMT-26) dan batas bulan ±1 (PMT-27) di `domain/wallet/`; (d) QA-03 dan urutan validasi `dueDate` dicatat **diterima sampai pasca-pematangan**.
+- **Citra (Desain):** tidak ada layar atau teks baru. Konfirmasi durasi 6 detik untuk dua toast 422, perilaku param bulan di luar ±1 (diam-diam memakai bulan berjalan, tanpa toast), dan fokus Judul P5.
+- **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Tulis "tidak ada perubahan skema" di laporan.
+- **Eko (Backend):** **tidak ada perubahan kode backend.** Cukup jalankan `npm --prefix apps/backend test`, `lint`, `typecheck` sebagai pembanding (acuan 44 suite / 534 tes) dan tulis hasilnya.
+- **Dimas (Mobile):** PMT-23 s.d. PMT-28, dan bagian tes PMT-29. Pola TDD: ubah kelima `it.failing` (2× QA-PMT17-01, QA-PRB-01a, QA-PRB-01b, QA-PRB-02) jadi `it`, pastikan merah, perbaiki, pastikan hijau. Typecheck, lint, dan tes mobile hijau.
+- **Gilang (QA):** pastikan **tidak ada lagi `it.failing` di seluruh repo**. Kasus tepi: refresh lama berhasil setelah keluar lalu masuk lagi sebagai **akun yang sama** (refresh token beda) → token lama tetap dibuang; jam HP maju/mundur melewati pergantian tahun (31 Des/1 Jan) untuk label, batas form, dan Ringkasan; param bulan `2026-13` dan `abc` tetap aman. Cek `git diff` kontrak dan `apps/backend/` kosong.
+- **Hendra (Keamanan):** verifikasi PMT-23 tidak pernah menyimpan token akun lain dan tidak membuat request terkirim dengan token yang dibuang; tidak ada token di log. Pastikan perubahan tanggal di mobile hanya tampilan (server tetap memvalidasi tanggal transaksi dan bulan anggaran).
+- **Indah (DevOps):** tidak ada skrip baru yang wajib. Coba sekali lagi apakah ada PostgreSQL atau Docker di mesin build; kalau ada, jalankan `npm run test:db` dan laporkan. Kalau tidak, status butir 2 tetap "belum teruji".
+
+### 24.7 Urutan pengerjaan dalam iterasi
+
+| Urutan | Pekerjaan | Kenapa urutan ini |
+|---|---|---|
+| 1 | Keputusan Bagus (PMT-23 aturan, K93, letak fungsi murni) | Dimas butuh aturan sebelum mengubah `client.ts` dan alur 422. |
+| 2 | PMT-23 (mobile) | Bug sedang, paling penting, tes sudah ada. |
+| 3 | PMT-25 lalu PMT-26 | PMT-26 memakai `serverMonthOf` yang sudah diperketat. |
+| 4 | PMT-24, PMT-27 | Sama-sama di alur anggaran 422; dikerjakan setelah sumber tanggal rapi. |
+| 5 | PMT-28, PMT-29 | Terakhir, murni kerapian, dijaga semua tes di atas. |
+
+### 24.8 Checklist fase pematangan (status 28 Desember 2026, setelah iterasi ini direncanakan)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3, S4, S5, S6, S7, N1 (PMT-01 s.d. PMT-06) | **Selesai.** |
+| 2 | Smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10) | **Selesai sebatas yang diminta Lead PM: skrip dan langkah siap, belum teruji ke PostgreSQL asli** (mesin tim tidak punya PostgreSQL/Docker). Menunggu Lead PM menjalankan Jalur A atau B di `docs/cara-menjalankan.md`. |
+| 2b | D1 naikkan Prisma (+ sisa D3) | Ditunda sampai `test:db` hijau di PostgreSQL asli. |
+| 3b | Temuan rendah dan nit (PMT-11 s.d. PMT-16) | **Selesai.** |
+| 3c | Karakter terlarang K154 (PMT-20) | **Selesai.** Lolos QA, audit, review Joko 28 Des. |
+| 3d | Sisa bug paket 3b (PMT-17, 18, 19, 21, 22) | **Selesai.** Lolos QA, audit, review Joko 28 Des. |
+| 3e | QA-PMT17-01 refresh lama yang berhasil (PMT-23) | **Dikerjakan di iterasi ini.** |
+| 3a | Beranda/Dompet ikut tanggal server + nit layar lama yang terlihat di HP (PMT-24 s.d. PMT-29) | **Dikerjakan di iterasi ini.** |
+| 3-x | QA-03, urutan validasi `dueDate`, H28-1, H28-2 | **Diterima** (hanya lewat API atau info), backlog pasca-pematangan. |
+| 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM | Belum. Iterasi berikutnya. |
+
+**KosKita belum siap untuk tes di HP**: butir 3 (3e dan 3a) sedang dikerjakan, butir 4 belum.
+
+### 24.9 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Pematangan 4:** panduan menjalankan lewat Expo Go dan daftar cek manual di HP untuk Lead PM (pakai peta alur `docs/03-desain.md` bagian 20, skenario 18.8, skenario sinyal lambat PMT-17/PMT-23, dan jam HP salah PMT-26). Setelah lolos, tulis "KosKita siap untuk tes di HP" dan berhenti sampai ada arahan Lead PM.
+2. **D1** upgrade Prisma (+ sisa D3), hanya setelah `test:db` hijau di PostgreSQL asli.
+3. **Pasca-pematangan (diterima):** QA-03, urutan validasi `dueDate`, H28-1, H28-2, D2, S9, R2–R4, H27-2/3/4, H27-7, H27-8, H27-10, H27-11, flaky `joinedAt` di suite db, tanggal server di layar Patungan dan Kuliah.
+4. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 24.10 Selesai jika
+
+- **Tidak ada satu pun `it.failing` di repo.** Kelima tes (2× QA-PMT17-01, QA-PRB-01a, QA-PRB-01b, QA-PRB-02) jadi `it` dan hijau.
+- Semua contoh uji PMT-23 s.d. PMT-28 lolos, dan semua tes PMT-12, PMT-17, PMT-18 tetap lolos.
+- `git diff` di `contracts/`, `apps/backend/`, dan `apps/backend/prisma/` kosong. Kontrak tetap 1.7.0.
+- `npm run test:mobile`, typecheck, dan lint mobile hijau; jumlah tes mobile tidak turun dari 392. Backend tetap 44 suite / 534 tes hijau.
+- Pesan "worker failed to exit" hilang, atau penyebabnya dicatat.
+- Tidak ada layar, field, endpoint, atau teks baru. `docs/01-produk.md` bersih dari karakter tak terlihat mentah.
