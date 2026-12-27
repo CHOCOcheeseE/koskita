@@ -1,7 +1,7 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.8 · 25 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026)
-> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.5.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
+> Pemilik dokumen: Fitri (Database) · Versi 1.9 · 27 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.6.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
 **Perubahan versi 1.1 (Iterasi 26 Nov 2026, PTG-06 tenggat bayar patungan):** satu kolom baru `bills.due_date` (`date`, nullable) dan satu index `bills_status_due_date_created_at_idx`. Tidak ada tabel baru, tidak ada kolom yang dihapus atau diganti tipe. `dueStatus` dan `daysLeft` **tidak** disimpan (N10). Detail di bagian 4, 6, 7, 9, dan 12.
@@ -19,6 +19,8 @@
 **Perubahan versi 1.7 (Iterasi 24 Des 2026, paket perbaikan "Bulan anggaran ikut server" PRB-05 s.d. PRB-07):** **skema dan migrasi tidak berubah.** Semua perbaikan ada di mobile (arsitektur 16.5, "Backend dan database: tidak ada perubahan"). `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0). Bagian 18 menjelaskan kenapa tidak ada yang perlu disimpan, sumber "bulan server" dari sisi database, dan apa yang terjadi di tabel `budgets` pada tiap skenario 422.
 
 **Perubahan versi 1.8 (Iterasi 25 Des 2026, DPT-08 "Jatah minggu ini"):** **skema dan migrasi tidak berubah.** Kontrak 1.5.0 hanya menambah skema respons `WeeklyAllowance` dan field `BudgetStatus.week`; semua angkanya turunan dari `budgets.amount` dan `transactions` yang sudah ada, jadi dihitung saat request dan tidak disimpan. `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0, sesuai arsitektur 17.6 Langkah B dan cek Joko "`git diff apps/backend/prisma/` kosong"). Bagian 19 menjelaskan pemetaan tiap field ke tabel, dua query agregat tambahan dan index yang menutupnya (konfirmasi asumsi arsitektur 17.11 no. 1), serta kenapa sengaja tidak ada tabel atau kolom "jatah mingguan".
+
+**Perubahan versi 1.9 (Pematangan 27 Des 2026, paket pengerasan keamanan PMT-01 s.d. PMT-06):** **skema dan migrasi tidak berubah.** Deteksi reuse refresh token memakai kolom `refresh_tokens.used_at`/`revoked_at` yang sudah ada sejak 1.0; kunci login per email dan semua batas laju disimpan di memori proses, bukan database (arsitektur K107, K114, K119). `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0), sesuai cek Joko "`git diff apps/backend/prisma/` kosong". Bagian 20 menjawab pertanyaan arsitektur 18.6 Langkah B: **index `refresh_tokens_user_id_idx` sudah ada sejak migrasi init**, jadi `revokeAllForUser` tidak perlu index baru. Juga ada pemetaan tiap status `ConsumeResult` ke kolom, satu saran kecil untuk `where` di `revokeAllForUser`, dan syarat retensi baris supaya deteksi reuse tetap jalan.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -857,3 +859,91 @@ Isolasi data: kedua query baru memakai `user_id` dari token lewat repository yan
 
 23. (1.8) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 19 dan 21). Kontrak 1.5.0 hanya menambah skema **respons**, tidak ada yang disimpan, dan arsitektur 17.6 meminta `git diff apps/backend/prisma/` kosong.
 24. (1.8) Transaksi bertanggal masa depan tetap ditolak backend (arsitektur 17.11 no. 3), jadi rentang `weekStart..hari ini` dan `weekStart..weekEnd` memberi jumlah yang sama di database.
+
+---
+
+## 20. Pematangan 2026-12-27: Paket pengerasan keamanan (PMT-01 s.d. PMT-06), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 20 (PMT-01 s.d. PMT-06), `docs/02-arsitektur.md` bagian 18 (K106–K123, Langkah B: "Tidak ada perubahan skema. Di laporan: apakah ada indeks pada `refresh_tokens(user_id)` untuk `revokeAllForUser`"), kontrak 1.6.0.
+
+**Ringkasnya:** dari enam butir paket ini, hanya PMT-01 (deteksi reuse refresh token) yang menyentuh database, dan itu cukup dengan kolom yang sudah ada. Sisanya tidak menyimpan apa pun di PostgreSQL:
+
+| Butir | Menyentuh database? | Di mana datanya |
+|---|---|---|
+| PMT-01 deteksi reuse (S3) | Ya, `refresh_tokens` | Kolom lama `used_at`, `revoked_at`, `expires_at`; satu `UPDATE` massal baru |
+| PMT-02 throttle `/auth/refresh` (S4) | Tidak | Bucket `refresh` di `@nestjs/throttler`, memori proses |
+| PMT-03 batas gagal per email (S5) | Tidak | `InMemoryLoginAttemptStore` (K113, K114) |
+| PMT-04 CORS default lokal (S6) | Tidak | Env `CORS_ORIGINS` |
+| PMT-05 helmet (S7) | Tidak | Header HTTP |
+| PMT-06 batas buat tagihan (N1) | Tidak | Bucket `bill`, memori proses. Tagihan yang ditolak `429` tidak pernah sampai ke `INSERT`, jadi tidak ada baris setengah jadi di `bills`/`bill_shares`. |
+
+### 20.1 Jawaban Langkah B: index untuk `revokeAllForUser`
+
+**Sudah ada.** `refresh_tokens_user_id_idx` dibuat di migrasi `20261124000000_init` (baris 175) dan tercantum di `schema.prisma` sebagai `@@index([userId])`. Query yang akan ditulis Eko (K107):
+
+```sql
+UPDATE refresh_tokens SET revoked_at = $now, updated_at = $now
+WHERE user_id = $userId AND revoked_at IS NULL;
+```
+
+`user_id = …` adalah kesamaan pada kolom pertama (satu-satunya) index itu, jadi PostgreSQL hanya menyentuh baris milik satu pengguna. Syarat `revoked_at IS NULL` disaring dari baris itu. Jumlah baris per pengguna kecil (satu baris per login atau refresh selama umur refresh token), jadi index komposit `(user_id, revoked_at)` atau index parsial **tidak** ditambahkan: untungnya tidak terasa, sementara setiap index baru memperlambat `INSERT` di setiap login/refresh dan butuh migrasi.
+
+### 20.2 Status `ConsumeResult` dan kolom yang dibaca (K109)
+
+`consume` tetap mencari lewat `refresh_tokens_token_hash_key` (lookup unik), lalu memilah dari kolom baris itu. Urutannya penting:
+
+| Urutan | Syarat di baris | Status | Tulis ke database |
+|---|---|---|---|
+| 1 | Tidak ada baris dengan `token_hash` itu | `not_found` | - |
+| 2 | `used_at IS NOT NULL` | `reused` | Use case memanggil `revokeAllForUser` (20.1) |
+| 3 | `revoked_at IS NOT NULL` | `revoked` | - |
+| 4 | `expires_at <= now` | `expired` | - |
+| 5 | `UPDATE … SET used_at = now WHERE id = … AND used_at IS NULL AND revoked_at IS NULL` → 1 baris | `ok` | `used_at` terisi + baris baru dari `issueTokens` |
+| 6 | `UPDATE` yang sama → 0 baris | `race` | - (K110: tanpa pencabutan) |
+
+Kenapa skema lama cukup: `used_at` hanya pernah diisi oleh langkah 5, sedangkan logout dan `revokeAllForUser` hanya mengisi `revoked_at`. Jadi dua kolom itu sudah membedakan "token yang pernah ditukar" (tanda pencurian) dari "token yang dicabut" (logout biasa) tanpa kolom "family" atau tabel baru. Langkah 5 sudah ada sejak 1.0 (`prisma-auth.repositories.ts:57`), yang membuat dua permintaan bersamaan tidak bisa sama-sama lolos.
+
+### 20.3 Saran kecil untuk Eko (bukan blok)
+
+`revokeAllForUser` boleh menambah `used_at IS NULL` di `where`, jadi `{ userId, revokedAt: null, usedAt: null }`:
+- Token yang sudah dipakai punya `revoked_at = NULL` juga. Tanpa syarat ini, semua token lama yang sudah ditukar ikut di-`UPDATE`, padahal statusnya tetap `reused` (langkah 2 dicek sebelum langkah 3). Hasil akhirnya sama, hanya baris yang ditulis lebih banyak dan angka kembalian `number` jadi lebih besar dari jumlah sesi yang benar-benar dicabut.
+- Dengan syarat ini, angka kembalian = jumlah sesi aktif yang dicabut, cocok dengan kalimat port "Cabut semua token aktif". Token kedaluwarsa yang belum dipakai ikut dicabut, dan itu tidak masalah (tetap ditolak).
+
+Kalau Eko memilih tanpa `used_at IS NULL`, perilaku ke pengguna tetap benar. Tes no. 7 di arsitektur 18.7 hanya memeriksa pemanggilan, bukan angka barisnya.
+
+### 20.4 Syarat retensi supaya deteksi reuse tetap jalan
+
+Deteksi reuse bergantung pada **baris token yang sudah dipakai tetap ada** di `refresh_tokens`. Saat ini tidak ada kode yang menghapus baris refresh token (dicek: satu-satunya `deleteMany` di backend ada di `group_members`), jadi syarat ini terpenuhi. Baris hanya hilang lewat `ON DELETE CASCADE` saat pengguna dihapus, dan itu memang benar.
+
+Catatan untuk masa depan (tidak dikerjakan di fase ini): kalau nanti ada pembersihan baris lama, hapus **hanya** baris dengan `expires_at < now` (pakai `refresh_tokens_expires_at_idx` yang sudah ada). Token yang dipakai lagi setelah kedaluwarsa memang akan jadi `not_found`, bukan `reused`, tapi tetap ditolak `401` yang sama (K111). Jangan menghapus baris yang `used_at` terisi tapi belum kedaluwarsa, karena di situlah pencurian masih bisa terdeteksi.
+
+### 20.5 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Kolom `refresh_tokens.family_id` / `parent_id` | K107: pencabutan semua sesi pengguna cukup dengan `user_id` yang sudah ada. Kolom family butuh migrasi dan pengisian ulang data lama. |
+| Tabel `login_attempts` | K114: hitungan di memori proses (backend lokal satu proses). Port `LoginAttemptStore` sudah berbentuk `Promise` (K113), jadi kalau nanti perlu dipindah ke database, cukup tambah tabel `(email_key UNIQUE, first_failure_at, failures)` dan satu implementasi baru tanpa mengubah use case. |
+| Tabel log keamanan / "reuse terdeteksi" | Arsitektur 18.9: fitur baru, dibekukan selama fase pematangan. |
+| Index baru di `refresh_tokens` | 20.1: `refresh_tokens_user_id_idx` dan `refresh_tokens_token_hash_key` sudah menutup semua query PMT-01. |
+| Penanda batas buat tagihan di `bills` | PMT-06 dihitung throttler per pengguna; menghitung dari `bills.created_at` akan menambah query di setiap `createBill` dan tidak menghitung percobaan yang gagal validasi (produk: semua percobaan dihitung). |
+
+### 20.6 Penjaga "data tidak dobel" untuk paket ini
+
+- **Satu fakta, satu tempat:** status sesi tetap hanya di `refresh_tokens` (`used_at`, `revoked_at`, `expires_at`). Tidak ada salinan status di tabel `users`.
+- **Satu token, satu baris:** `refresh_tokens_token_hash_key` (unik) membuat `consume` selalu menemukan paling banyak satu baris, jadi klasifikasi 20.2 tidak pernah ambigu.
+- **Pencabutan idempoten:** `revokeAllForUser` hanya menyentuh baris `revoked_at IS NULL`; dipanggil dua kali, panggilan kedua menulis 0 baris dan `revoked_at` yang pertama tidak tertimpa.
+- **Format hash dijaga database:** `refresh_tokens_token_hash_chk` (hex 64 karakter, sejak 1.0) tetap berlaku untuk setiap token baru.
+
+### 20.7 Bukti pengecekan (27 Des 2026)
+
+- `npx prisma@6.19.0 format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `npx prisma@6.19.0 migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` jalan tanpa error. Isinya 7 `CREATE TYPE` + 11 `CREATE TABLE` + 25 `CREATE [UNIQUE] INDEX` + 14 `FOREIGN KEY` = **57**, sama persis dengan versi 1.5–1.8 (tidak ada drift). Baris yang dipakai PMT-01 ada: `CREATE UNIQUE INDEX "refresh_tokens_token_hash_key" ON "refresh_tokens"("token_hash");` dan `CREATE INDEX "refresh_tokens_user_id_idx" ON "refresh_tokens"("user_id");`.
+- `npx prisma validate` di shell ini berhenti di `P1012 Environment variable not found: DATABASE_URL` (env tidak diset di sesi ini). Itu soal env, bukan isi skema; `migrate diff` di atas sudah membaca dan memeriksa seluruh skema.
+- `git status` sebelum dokumen ini diedit bersih; `apps/backend/prisma` tidak berubah di iterasi ini.
+- Kode dicek: `consume` saat ini (`prisma-auth.repositories.ts:53–61`) sudah memakai `findUnique` lewat `tokenHash` lalu `updateMany` bersyarat `usedAt: null, revokedAt: null`; `revoke` (`:65`) hanya mengisi `revokedAt`.
+- Tidak ada migrasi baru, jadi tidak ada yang perlu diterapkan ke PostgreSQL. Cek opsional di DB lokal setelah backend selesai: `EXPLAIN UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = '<uuid>' AND revoked_at IS NULL;` di tabel yang sudah cukup berisi akan memakai `refresh_tokens_user_id_idx` (di tabel sangat kecil `Seq Scan` itu normal). Smoke test ke PostgreSQL asli tetap jadi paket pematangan 2.
+
+### 20.8 Asumsi
+
+25. (1.9) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 19, 21, dan 23). Kontrak 1.6.0 hanya menambah deskripsi dan respons `429`, tidak ada yang disimpan, dan arsitektur 18.6 meminta `git diff apps/backend/prisma/` kosong.
+26. (1.9) Umur refresh token tetap mengikuti `AuthSettings.refreshTokenTtlDays` yang ada; jumlah baris `refresh_tokens` per pengguna tumbuh satu per login/refresh dan tidak dibersihkan. Untuk aplikasi lokal ini masih kecil; pembersihan (20.4) baru dipertimbangkan kalau ada keluhan ukuran tabel.
