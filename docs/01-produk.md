@@ -2090,7 +2090,7 @@ Catatan kejujuran data: T55 dari dokumentasi vendor dan tulisan developer, bukan
 1. **QA-PMT17-01 duluan, sesuai Joko.** Akun B yang diam-diam jalan sebagai akun A adalah jenis bug yang paling merusak kepercayaan saat Lead PM tes di HP (misalnya HP dipinjam teman kos). Perbaikannya kecil (cek sesi sebelum `save`) dan tesnya sudah ada.
 2. **3a digabung karena sekarang satu area saja.** Dulu 3a dipisah supaya QA tidak menelusuri tiga area sekaligus. Sekarang semua butir 3a dan QA-PMT17-01 ada di mobile, backend dan kontrak tidak berubah. Ukurannya masih wajar untuk satu putaran QA.
 3. **Tanggal server untuk semua "hari ini" di Beranda/Dompet** (T56). Kalau jam HP Lead PM salah (sering terjadi setelah baterai habis atau ganti SIM), label Hari ini/Kemarin, batas tanggal transaksi, dan Ringkasan bulan akan beda dengan Beranda. Sumbernya sudah ada (`HomeSummary.date` lewat `useServerMonth`), jadi tidak butuh endpoint baru.
-4. **Nit dari API langsung diterima, bukan dikerjakan.** QA-03 dan urutan validasi `dueDate` hanya bisa dipicu lewat API langsung dan butuh kontrak/backend berubah. Fase pematangan bertujuan siap tes di HP, jadi keduanya masuk backlog pasca-pematangan dengan status "diterima". Nit layar lama yang **terlihat di HP** (nama grup lama di pesan undangan, fokus ulang Judul P5) dan nit tipe (`DueShare.dueStatus`, murni mobile) tetap dikerjakan.
+4. **Nit dari API langsung diterima, bukan dikerjakan.** QA-03 dan urutan validasi `dueDate` hanya bisa dipicu lewat API langsung dan butuh kontrak/backend berubah. Fase pematangan bertujuan siap tes di HP, jadi keduanya masuk backlog pasca-pematangan dengan status "diterima". Nit layar lama yang **terlihat di HP** (nama grup lama di pesan undangan, fokus ulang Judul P5) dan nit tipe (`DueShare.dueStatus`, murni mobile) tetap dikerjakan. `slice` berlebih yang dicatat 26 Nov ternyata ada di backend, jadi ikut diterima ke backlog pasca-pematangan supaya `apps/backend/` tetap tidak berubah.
 5. **H28-1 dan H28-2 tetap "diterima".** Info saja, tidak terasa di HP, dan H28-2 butuh Bagus mencabut K162. Backend tidak disentuh di iterasi ini.
 6. **Kompatibilitas kontrak.** Kontrak tetap **1.7.0** tanpa perubahan. Tidak ada request atau respons yang berubah bentuk.
 
@@ -2103,10 +2103,10 @@ Catatan kejujuran data: T55 dari dokumentasi vendor dan tulisan developer, bukan
 | PMT-25 | `serverMonthOf` hanya menerima tanggal kalender sah, dan Beranda memakainya | QA-PRB-02, `slice(0, 7)` | mobile |
 | PMT-26 | Label Hari ini/Kemarin, batas tanggal transaksi, dan D2 Ringkasan ikut tanggal server | 3a lanjutan PRB-06, I-2 | mobile |
 | PMT-27 | Param bulan D3 dibatasi ke bulan server ±1, dan toast 422 tampil 6 detik | H1/I-1, desain 17.6 no. 2 | mobile, desain |
-| PMT-28 | Nit layar lama yang terlihat di HP + tipe `DueShare.dueStatus` | nit Joko 26 Nov dan 3 Des | mobile |
+| PMT-28 | Nit layar lama yang terlihat di HP (`safeText` nama grup di undangan, fokus Judul P5) + tipe `DueShare.dueStatus` jadi `Exclude<DueStatus, 'none'>`. `slice` berlebih (backend) tidak termasuk | nit Joko 26 Nov dan 3 Des | mobile |
 | PMT-29 | Kebersihan tes mobile ("worker failed to exit") + ralat dokumen | catatan Gilang/Joko no. 4 dan 5 | mobile, PM |
 
-Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hanya lewat API), H28-1/H28-2 (diterima), H27-10/H27-11 (diterima), D1 upgrade Prisma dan sisa D3, D2, S9, R2–R4, flaky `joinedAt` suite db, tanggal server di layar Patungan dan Kuliah (bukan bagian 3a; tenggat Patungan sudah memakai `dueStatus` dari server), dan butir 4 (panduan Expo Go).
+Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hanya lewat API), `slice` berlebih di backend (diterima, tanpa efek perilaku), H28-1/H28-2 (diterima), H27-10/H27-11 (diterima), D1 upgrade Prisma dan sisa D3, D2, S9, R2–R4, flaky `joinedAt` suite db, tanggal server di layar Patungan dan Kuliah (bukan bagian 3a; tenggat Patungan sudah memakai `dueStatus` dari server), dan butir 4 (panduan Expo Go).
 
 #### PMT-23 · Refresh token lama yang berhasil tidak menimpa sesi baru (QA-PMT17-01)
 
@@ -2165,8 +2165,9 @@ Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hany
 
 - Pesan undangan grup memakai `safeText` untuk nama grup, jadi nama grup lama yang berisi karakter terlarang tampil rapi (diganti spasi, K47).
 - Form tagihan: fokus kembali ke field **Judul** setelah validasi judul gagal (P5), sesuai desain.
-- Tipe `DueShare.dueStatus` di mobile dipersempit ke enum kontrak, dan `slice` berlebih yang dicatat Joko 26 Nov dihapus. Tidak ada perubahan perilaku.
-- Contoh uji wajib: nama grup lama `Kos[U+200B]Melati` di pesan undangan tampil `Kos Melati`; typecheck mobile menolak `dueStatus` di luar enum.
+- Tipe `DueShare.dueStatus` di `apps/mobile/src/domain/home/home.ts:16` (sekarang `DueStatus`, empat nilai termasuk `none`) dipersempit jadi **`Exclude<DueStatus, 'none'>`**, sesuai kontrak (`contracts/openapi.yaml:1457`: di `DueShare` tidak pernah `none`). Kalau ada kode mobile yang masih menangani `none` khusus untuk `DueShare`, cabang itu boleh dihapus. Tidak ada perubahan perilaku.
+- `slice` berlebih yang dicatat Joko 26 Nov **tidak** masuk iterasi ini: letaknya di backend (`apps/backend/src/split-bill/domain/split-bill.use-cases.ts:292` `rows.slice(0, MAX_DUE_SHARES)`, serupa di `apps/backend/src/home/domain/home.use-cases.ts:45-46`), tidak terasa di HP, dan iterasi ini menjaga `apps/backend/` tidak berubah. Masuk backlog pasca-pematangan (24.9 no. 3).
+- Contoh uji wajib: nama grup lama `Kos[U+200B]Melati` di pesan undangan tampil `Kos Melati`; typecheck mobile **menolak `DueShare` dengan `dueStatus: 'none'`** (misalnya lewat `// @ts-expect-error` di berkas tes yang ikut `tsc`).
 
 #### PMT-29 · Kebersihan tes mobile dan ralat dokumen
 
@@ -2175,10 +2176,10 @@ Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hany
 
 ### 24.6 Catatan untuk peran lain (kontrak tetap 1.7.0)
 
-- **Bagus (Arsitek):** kontrak **tidak berubah**. Mohon catat: (a) aturan PMT-23 "simpan hasil refresh hanya kalau refresh token tersimpan sama dengan yang dikirim", error yang dipakai saat token dibuang, dan apakah token yatim dicabut (opsional); (b) keputusan K93 untuk PMT-24; (c) letak fungsi murni "hari ini dari server" (PMT-26) dan batas bulan ±1 (PMT-27) di `domain/wallet/`; (d) QA-03 dan urutan validasi `dueDate` dicatat **diterima sampai pasca-pematangan**.
+- **Bagus (Arsitek):** kontrak **tidak berubah**. Mohon catat: (a) aturan PMT-23 "simpan hasil refresh hanya kalau refresh token tersimpan sama dengan yang dikirim", error yang dipakai saat token dibuang, dan apakah token yatim dicabut (opsional); (b) keputusan K93 untuk PMT-24; (c) letak fungsi murni "hari ini dari server" (PMT-26) dan batas bulan ±1 (PMT-27) di `domain/wallet/`; (d) QA-03, urutan validasi `dueDate`, dan `slice` berlebih di backend (`split-bill.use-cases.ts:292`, `home.use-cases.ts:45-46`) dicatat **diterima sampai pasca-pematangan**.
 - **Citra (Desain):** tidak ada layar atau teks baru. Konfirmasi durasi 6 detik untuk dua toast 422, perilaku param bulan di luar ±1 (diam-diam memakai bulan berjalan, tanpa toast), dan fokus Judul P5.
 - **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Tulis "tidak ada perubahan skema" di laporan.
-- **Eko (Backend):** **tidak ada perubahan kode backend.** Cukup jalankan `npm --prefix apps/backend test`, `lint`, `typecheck` sebagai pembanding (acuan 44 suite / 534 tes) dan tulis hasilnya.
+- **Eko (Backend):** **tidak ada perubahan kode backend**, termasuk `slice` berlebih 26 Nov (sengaja ditunda ke pasca-pematangan). Cukup jalankan `npm --prefix apps/backend test`, `lint`, `typecheck` sebagai pembanding (acuan 44 suite / 534 tes) dan tulis hasilnya.
 - **Dimas (Mobile):** PMT-23 s.d. PMT-28, dan bagian tes PMT-29. Pola TDD: ubah kelima `it.failing` (2× QA-PMT17-01, QA-PRB-01a, QA-PRB-01b, QA-PRB-02) jadi `it`, pastikan merah, perbaiki, pastikan hijau. Typecheck, lint, dan tes mobile hijau.
 - **Gilang (QA):** pastikan **tidak ada lagi `it.failing` di seluruh repo**. Kasus tepi: refresh lama berhasil setelah keluar lalu masuk lagi sebagai **akun yang sama** (refresh token beda) → token lama tetap dibuang; jam HP maju/mundur melewati pergantian tahun (31 Des/1 Jan) untuk label, batas form, dan Ringkasan; param bulan `2026-13` dan `abc` tetap aman. Cek `git diff` kontrak dan `apps/backend/` kosong.
 - **Hendra (Keamanan):** verifikasi PMT-23 tidak pernah menyimpan token akun lain dan tidak membuat request terkirim dengan token yang dibuang; tidak ada token di log. Pastikan perubahan tanggal di mobile hanya tampilan (server tetap memvalidasi tanggal transaksi dan bulan anggaran).
@@ -2192,7 +2193,7 @@ Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hany
 | 2 | PMT-23 (mobile) | Bug sedang, paling penting, tes sudah ada. |
 | 3 | PMT-25 lalu PMT-26 | PMT-26 memakai `serverMonthOf` yang sudah diperketat. |
 | 4 | PMT-24, PMT-27 | Sama-sama di alur anggaran 422; dikerjakan setelah sumber tanggal rapi. |
-| 5 | PMT-28, PMT-29 | Terakhir, murni kerapian, dijaga semua tes di atas. |
+| 5 | PMT-28, PMT-29 (mobile saja) | Terakhir, murni kerapian, dijaga semua tes di atas. Tidak ada langkah backend di iterasi ini. |
 
 ### 24.8 Checklist fase pematangan (status 28 Desember 2026, setelah iterasi ini direncanakan)
 
@@ -2205,8 +2206,8 @@ Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hany
 | 3c | Karakter terlarang K154 (PMT-20) | **Selesai.** Lolos QA, audit, review Joko 28 Des. |
 | 3d | Sisa bug paket 3b (PMT-17, 18, 19, 21, 22) | **Selesai.** Lolos QA, audit, review Joko 28 Des. |
 | 3e | QA-PMT17-01 refresh lama yang berhasil (PMT-23) | **Dikerjakan di iterasi ini.** |
-| 3a | Beranda/Dompet ikut tanggal server + nit layar lama yang terlihat di HP (PMT-24 s.d. PMT-29) | **Dikerjakan di iterasi ini.** |
-| 3-x | QA-03, urutan validasi `dueDate`, H28-1, H28-2 | **Diterima** (hanya lewat API atau info), backlog pasca-pematangan. |
+| 3a | Beranda/Dompet ikut tanggal server + nit layar lama yang terlihat di HP + tipe `DueShare.dueStatus` (PMT-24 s.d. PMT-29, semuanya mobile) | **Dikerjakan di iterasi ini.** |
+| 3-x | QA-03, urutan validasi `dueDate`, `slice` berlebih di backend (`split-bill.use-cases.ts:292`, `home.use-cases.ts:45-46`), H28-1, H28-2 | **Diterima** (hanya lewat API, tanpa efek perilaku, atau info), backlog pasca-pematangan. |
 | 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM | Belum. Iterasi berikutnya. |
 
 **KosKita belum siap untuk tes di HP**: butir 3 (3e dan 3a) sedang dikerjakan, butir 4 belum.
@@ -2215,14 +2216,15 @@ Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hany
 
 1. **Pematangan 4:** panduan menjalankan lewat Expo Go dan daftar cek manual di HP untuk Lead PM (pakai peta alur `docs/03-desain.md` bagian 20, skenario 18.8, skenario sinyal lambat PMT-17/PMT-23, dan jam HP salah PMT-26). Setelah lolos, tulis "KosKita siap untuk tes di HP" dan berhenti sampai ada arahan Lead PM.
 2. **D1** upgrade Prisma (+ sisa D3), hanya setelah `test:db` hijau di PostgreSQL asli.
-3. **Pasca-pematangan (diterima):** QA-03, urutan validasi `dueDate`, H28-1, H28-2, D2, S9, R2–R4, H27-2/3/4, H27-7, H27-8, H27-10, H27-11, flaky `joinedAt` di suite db, tanggal server di layar Patungan dan Kuliah.
+3. **Pasca-pematangan (diterima):** QA-03, urutan validasi `dueDate`, `slice` berlebih di backend (`apps/backend/src/split-bill/domain/split-bill.use-cases.ts:292`, `apps/backend/src/home/domain/home.use-cases.ts:45-46`), H28-1, H28-2, D2, S9, R2–R4, H27-2/3/4, H27-7, H27-8, H27-10, H27-11, flaky `joinedAt` di suite db, tanggal server di layar Patungan dan Kuliah.
 4. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
 
 ### 24.10 Selesai jika
 
 - **Tidak ada satu pun `it.failing` di repo.** Kelima tes (2× QA-PMT17-01, QA-PRB-01a, QA-PRB-01b, QA-PRB-02) jadi `it` dan hijau.
 - Semua contoh uji PMT-23 s.d. PMT-28 lolos, dan semua tes PMT-12, PMT-17, PMT-18 tetap lolos.
-- `git diff` di `contracts/`, `apps/backend/`, dan `apps/backend/prisma/` kosong. Kontrak tetap 1.7.0.
+- `git diff` di `contracts/`, `apps/backend/`, dan `apps/backend/prisma/` kosong (`slice` berlebih di backend sengaja tidak disentuh). Kontrak tetap 1.7.0.
+- `DueShare.dueStatus` di mobile bertipe `Exclude<DueStatus, 'none'>`, dan typecheck menolak `DueShare` dengan `dueStatus: 'none'`.
 - `npm run test:mobile`, typecheck, dan lint mobile hijau; jumlah tes mobile tidak turun dari 392. Backend tetap 44 suite / 534 tes hijau.
 - Pesan "worker failed to exit" hilang, atau penyebabnya dicatat.
 - Tidak ada layar, field, endpoint, atau teks baru. `docs/01-produk.md` bersih dari karakter tak terlihat mentah.
