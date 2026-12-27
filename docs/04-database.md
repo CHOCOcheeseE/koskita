@@ -1,6 +1,6 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.12 · 27 Desember 2026 (Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.13 · 28 Desember 2026 (Versi 1.12: 27 Desember 2026; Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.7.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
@@ -27,6 +27,8 @@
 **Perubahan versi 1.11 (Pematangan 27 Des 2026 #2 lanjutan, rapikan temuan rendah dan nit PMT-11 s.d. PMT-16):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.6.0). Bagian 22 menjawab tugas Langkah A arsitektur 20.6: cek K150 dari sisi PostgreSQL. Nama database di URL koneksi **peka huruf besar** dan tidak dilipat, sedangkan `current_database()` mengembalikan nama persis seperti tersimpan di `pg_database`. Bagian itu juga memuat jebakan `CREATE DATABASE` tanpa tanda kutip, perilaku nama yang lebih dari 63 byte (ditolak dengan aman), dan saran `::text` untuk query `current_database()` di `resetDatabase`.
 
 **Perubahan versi 1.12 (Pematangan 27 Des 2026 #3, "Sesi dan teks aman" PMT-17 s.d. PMT-22):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan di `schema.prisma` tetap 1.4.0). Kontrak naik ke 1.7.0 hanya karena empat `pattern` K154; database tidak punya CHECK untuk pola teks, jadi tidak ada yang perlu diubah. Data lama **tidak dibersihkan** (K154, produk 23.4 no. 5). Bagian 23 menjelaskan kenapa tidak ada butir yang menyentuh database, kenapa karakter tak terlihat tidak bisa membuat baris dobel di kunci unik nama/judul (memang tidak ada kunci unik di sana), satu query baca saja untuk menghitung data lama yang berisi empat karakter itu, dan satu catatan info untuk Bagus/Hendra soal email.
+
+**Perubahan versi 1.13 (Pematangan 28 Des 2026 #4, "Sesi tuntas dan Beranda/Dompet ikut tanggal server" PMT-23 s.d. PMT-29):** **tidak ada perubahan skema atau migrasi.** Semua perubahan ada di `apps/mobile/` (arsitektur 22.5). `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.7.0). Bagian 24 menjelaskan apa yang terjadi di tabel `refresh_tokens` saat refresh basi dibuang (K165–K167): satu baris token "yatim" tetap aktif sampai kedaluwarsa (30 hari), tidak bisa dipakai dari HP, dan tetap ikut tercabut kalau deteksi reuse menyala. Tanggal server untuk Beranda/Dompet datang dari jam server (`Clock`), bukan dari tabel, jadi tidak ada kolom yang perlu ditambah.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -1203,3 +1205,65 @@ Akibatnya, kirim `\uFEFFNadia` lewat API kemungkinan besar hasilnya **sukses (`2
 
 31. (1.12) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 29). Arsitektur 21.5 menyatakan `apps/backend/prisma/` tidak berubah, dan Gilang/Joko mengecek `git diff apps/backend/prisma/` kosong.
 32. (1.12) Database lokal memakai encoding UTF-8 (bawaan image `postgres` dan `initdb` modern). Query 23.2 bergantung pada itu.
+
+---
+
+## 24. Pematangan 2026-12-28 #4: Sesi tuntas dan Beranda/Dompet ikut tanggal server (PMT-23 s.d. PMT-29), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 24 (peran Fitri: "tidak ada perubahan skema atau migrasi"), `docs/02-arsitektur.md` bagian 22 (K165–K178, Langkah A di 22.7), `docs/03-desain.md` bagian 23, kontrak 1.7.0.
+
+**Ringkasnya:** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh, komentar acuan di `schema.prisma` tetap 1.4.0, dan tidak ada migrasi data. Yang kuubah di langkah ini hanya `docs/04-database.md`.
+
+| Butir | Menyentuh database? | Catatan |
+|---|---|---|
+| PMT-23 refresh basi tidak menimpa sesi baru (K165, K166) | Tidak (skema) | Murni `apps/mobile/src/data/api/`. Server tetap memproses refresh seperti biasa; efeknya ke baris `refresh_tokens` dijelaskan di 24.1. |
+| PMT-24 helper 422 tanpa `fetchQuery` (K168) | Tidak | Murni cache TanStack di mobile. Tabel `budgets` tetap hanya ditulis oleh `PUT` yang lolos; 422 `MONTH_NOT_EDITABLE` tidak menulis apa pun (sama dengan 18.3). |
+| PMT-25, PMT-26 tanggal server sah, "hari ini" dari server (K169–K172) | Tidak | `HomeSummary.date` dihitung dari `todayWib(clock.now())` (`apps/backend/src/home/domain/home.use-cases.ts:32`), bukan dibaca dari tabel. Tidak ada kolom "tanggal server" yang perlu disimpan (sama dengan 18.1). |
+| PMT-27 param bulan D3 ±1, durasi toast (K173, K174) | Tidak | Batas ±1 hanya di layar. Penjaga di server tetap: CHECK `budgets_month_chk` (format) dan aturan bulan berjalan/bulan lalu di use case (422). Unik `budgets_user_id_month_key` tetap mencegah dua anggaran di bulan yang sama. |
+| PMT-28 `DueShare.dueStatus` tanpa `none`, pesan undangan, fokus Judul (K175–K177) | Tidak | `dueStatus` tetap dihitung saat request dari `bills.due_date` (N10), tidak disimpan. `invite_code` tetap unik dan dijaga CHECK `groups_invite_code_chk`; pesan undangan hanya menyusun teks di HP. |
+| PMT-29 nit Jest "worker failed to exit" | Tidak | Suite `test:db` tetap terpisah dan `runInBand` (bagian 21). |
+| K178 butir yang ditunda (QA-03, urutan `dueDate`, `slice` backend, H28-1, H28-2) | Tidak | Tidak ada yang butuh kolom, index, atau constraint baru. |
+
+### 24.1 Apa yang terjadi di `refresh_tokens` saat refresh basi dibuang (K165–K167)
+
+Contoh produk QA-PMT17-01: sesi A punya `rA1`, refresh `rA1` sedang berjalan, lalu pengguna keluar atau masuk sebagai B.
+
+| Langkah | Baris `refresh_tokens` di server | Di HP |
+|---|---|---|
+| 1. Server menerima `POST /v1/auth/refresh { rA1 }` | `rA1`: `used_at` terisi (langkah 5 di 20.2). Baris baru `rA2` dibuat, `used_at`/`revoked_at` kosong, `expires_at` = sekarang + 30 hari (`REFRESH_TOKEN_TTL_DAYS`). | Belum tahu. |
+| 2. Pengguna keluar (`POST /v1/auth/logout { rA1 }`) | `revoke` hanya mengubah baris dengan `revoked_at IS NULL` milik user itu, jadi `rA1` ikut dapat `revoked_at`. Status `rA1` tetap terbaca `reused` kalau dikirim lagi (`used_at` dicek lebih dulu). | Sesi dihapus. |
+| 3. Balasan `{akses-A2, rA2}` tiba, K165 mendeteksi sesi sudah berganti | **Tidak ada tulisan baru.** `rA2` tetap aktif di tabel. | `rA2` dibuang tanpa `save` (K166). |
+
+Akibatnya ada **satu baris "yatim"** (`rA2`) per kejadian. Dari sisi database ini aman:
+
+1. **Tidak bisa dipakai dari aplikasi.** Token mentahnya tidak pernah tersimpan di HP, dan di database yang tersimpan hanya `token_hash` (SHA-256, CHECK `refresh_tokens_token_hash_chk`), jadi isi tabel tidak bisa dipakai untuk membuat ulang token.
+2. **Hilang sendiri.** Setelah `expires_at` lewat, baris itu terbaca `expired` (langkah 4 di 20.2) dan ditolak.
+3. **Tetap ikut deteksi reuse.** Kalau `rA1` dikirim lagi oleh siapa pun, hasilnya `reused` lalu `revokeAllForUser` mencabut semua baris user dengan `revoked_at IS NULL`, termasuk `rA2`.
+4. **Tidak membuat data dobel.** `rA2` punya `token_hash` unik sendiri (`refresh_tokens_token_hash_key`). Baris yatim hanya menambah satu baris sesi tak terpakai, sama seperti pengguna yang menghapus aplikasi tanpa keluar.
+
+Jumlahnya kecil: satu baris per refresh yang kebetulan bertabrakan dengan keluar/masuk dalam hitungan detik. Index yang ada (`refresh_tokens_user_id_idx`, `refresh_tokens_expires_at_idx`) tetap menutup semua query. Syarat retensi di 20.4 tetap berlaku: kalau nanti ada pembersihan, hapus hanya baris yang `expires_at < now`, dan itu otomatis ikut membersihkan baris yatim.
+
+**Info untuk Hendra (sejalan K167, bukan blok):** kalau pencabutan token yatim suatu hari diinginkan, tidak perlu skema baru. Cukup panggil `POST /v1/auth/logout` dengan `rA2` (yang mengisi `revoked_at` lewat `revoke`). Tidak ada kolom atau tabel yang perlu ditambah.
+
+### 24.2 Yang sengaja tidak ditambahkan
+
+| Tidak ditambahkan | Alasan |
+|---|---|
+| Kolom `refresh_tokens.superseded_at` / tabel log refresh basi | Fase pematangan tanpa fitur baru. Server tidak tahu HP membuang balasan, jadi kolom itu tidak bisa diisi tanpa request tambahan (K167). |
+| Job pembersihan `refresh_tokens` | Di luar fase ini (20.4). Baris yatim sudah kedaluwarsa sendiri dalam 30 hari. |
+| Kolom tanggal server atau zona waktu per pengguna | Tanggal server dihitung dari `Clock` WIB setiap request (K169–K172 hanya memakainya di mobile). |
+| Index baru | Tidak ada query baru di backend; diff backend kosong (arsitektur 22.5). |
+
+### 24.3 Bukti pengecekan (28 Des 2026)
+
+- `git status --short` di awal sesi bersih. Commit terakhir yang menyentuh `apps/backend/prisma/` adalah `4fc7217` (22 Des 2026, KLH-04), jadi skema tidak berubah sejak migrasi `20261217000000_task_kind`.
+- `node apps/backend/node_modules/prisma/build/index.js format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!" (Prisma CLI 6.19.3).
+- `migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` → baris `CREATE TYPE` / `CREATE TABLE` / `CREATE [UNIQUE] INDEX` / `FOREIGN KEY` dihitung **57**, sama dengan 20.7, 21.6, 22.5, dan 23.4. Tidak ada drift. Hasil DDL disalin ke folder laporan (`ddl-dari-skema.sql`).
+- CHECK di `migrations/20261124000000_init/migration.sql` tetap **12** (13 kemunculan kata `CHECK`, satu di antaranya baris komentar).
+- Kode dicek: `HomeSummary.date` dari `todayWib(this.clock.now())` (`home.use-cases.ts:32`); `consume`, `revoke`, `revokeAllForUser` di `apps/backend/src/auth/data/prisma-auth.repositories.ts:57-80`; `refreshTokenTtlDays` bawaan 30 (`auth.module.ts:43`).
+- `prisma validate` dan `migrate status` butuh `DATABASE_URL` dan PostgreSQL hidup; tidak dijalankan di sesi ini (status sama dengan 21.5).
+
+### 24.4 Asumsi
+
+33. (1.13) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 29 dan 31). Arsitektur 22.5 menyatakan `apps/backend/**` tidak berubah, dan Gilang/Joko mengecek `git diff apps/backend/` kosong.
+34. (1.13) `REFRESH_TOKEN_TTL_DAYS` di `.env` lokal tidak diubah dari bawaan 30 hari. Kalau diubah, umur baris yatim di 24.1 ikut nilai itu.
