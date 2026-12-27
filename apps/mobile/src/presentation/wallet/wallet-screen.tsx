@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
@@ -8,6 +8,7 @@ import {
   budgetUsageRatio,
   groupByDate,
   resolveCurrentMonth,
+  resolveToday,
   weekLine,
   type BudgetStatus,
   type Category,
@@ -27,6 +28,7 @@ import { NoBudgetSection, useAllowanceFocus } from './budget-reuse-prompt';
 import { useBudget, useCategories, useMonthSummary, useServerMonth, useTransactions } from './hooks';
 import { MonthSwitcher } from './month-switcher';
 import { openBudgetForm } from './open-budget-form';
+import { useFollowCurrentMonth } from './use-follow-current-month';
 import { weekDaysText, weekDetailText, weekTitleText, weekWalletSpeech } from './week-line-text';
 
 /** D1 · Dompet */
@@ -34,18 +36,12 @@ export function WalletScreen() {
   // Bulan berjalan dari tanggal server (K91); selama belum ada atau gagal → jam HP, tanpa ErrorPanel.
   const serverDate = useServerMonth();
   const currentMonth = resolveCurrentMonth(serverDate.data, container.wallet.currentMonth());
-  const today = container.wallet.today();
-  const [month, setMonth] = useState(currentMonth);
-  const isCurrent = month === currentMonth;
-
+  // Label Hari ini/Kemarin ikut tanggal server, cadangan jam HP (K170).
+  const today = resolveToday(serverDate.data, container.wallet.today());
   // Bulan berganti saat Dompet menampilkan bulan berjalan (mis. setelah 422 bulan berganti):
   // ikut pindah ke bulan baru supaya ajakan digambar untuk bulan itu (desain 16.3).
-  const lastCurrent = useRef(currentMonth);
-  useEffect(() => {
-    if (lastCurrent.current === currentMonth) return;
-    if (month === lastCurrent.current) setMonth(currentMonth);
-    lastCurrent.current = currentMonth;
-  }, [currentMonth, month]);
+  const [month, setMonth] = useFollowCurrentMonth(currentMonth);
+  const isCurrent = month === currentMonth;
 
   const budget = useBudget(month);
   const summary = useMonthSummary(month);

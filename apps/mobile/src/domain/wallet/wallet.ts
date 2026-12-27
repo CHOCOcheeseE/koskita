@@ -1,6 +1,6 @@
 import type { Clock } from '../shared/clock';
 import type { Page } from '../shared/page';
-import { isValidMonth, monthWib, todayWib } from '../shared/wib';
+import { isValidIsoDate, isValidMonth, monthWib, shiftMonth, todayWib } from '../shared/wib';
 
 export type TransactionType = 'income' | 'expense';
 export type Category =
@@ -182,11 +182,9 @@ export function reuseOffer(previous: LoadedBudget): { amount: number; fromMonth:
   return { amount: previous.amount, fromMonth: previous.month };
 }
 
-/** Bulan `YYYY-MM` dari tanggal server `YYYY-MM-DD`; `null` bila tidak ada atau formatnya tidak sah. */
+/** Bulan `YYYY-MM` dari tanggal server `YYYY-MM-DD`; `null` kecuali tanggalnya tanggal kalender nyata (K169). */
 export function serverMonthOf(serverDate: string | null | undefined): string | null {
-  if (typeof serverDate !== 'string' || serverDate.length !== 10) return null;
-  const month = serverDate.slice(0, 7);
-  return isValidMonth(month) ? month : null;
+  return isValidIsoDate(serverDate) ? serverDate.slice(0, 7) : null;
 }
 
 /** Bulan berjalan: bulan server bila ada dan sah, selain itu bulan HP (K85). */
@@ -194,17 +192,29 @@ export function resolveCurrentMonth(serverDate: string | null | undefined, devic
   return serverMonthOf(serverDate) ?? deviceMonth;
 }
 
+/** Hari ini: tanggal server bila sah, selain itu hari ini menurut HP (K170). */
+export function resolveToday(serverDate: string | null | undefined, deviceToday: string): string {
+  return isValidIsoDate(serverDate) ? serverDate : deviceToday;
+}
+
+/** Bulan awal Ringkasan D4 (K172): param tunggal sah dan tidak melewati `currentMonth`, selain itu `currentMonth`. */
+export function summaryStartMonth(param: string | string[] | undefined, currentMonth: string): string {
+  return typeof param === 'string' && isValidMonth(param) && param <= currentMonth ? param : currentMonth;
+}
+
 /**
- * Bulan D3 dari param rute (K86). Param tunggal yang lolos format menang; selain itu bulan server,
- * lalu bulan HP. Boleh-tidaknya bulan itu diubah tetap diputuskan server (422).
+ * Bulan D3 dari param rute (K173, revisi K86). Param tunggal sah yang berada di bulan berjalan ±1
+ * dipakai (boleh-tidaknya diubah tetap diputuskan server, 422). Selain itu bulan berjalan
+ * (bulan server, cadangan bulan HP), tanpa toast.
  */
 export function budgetMonthFromParam(
   param: string | string[] | undefined,
   serverDate: string | null | undefined,
   deviceMonth: string,
 ): string {
-  if (typeof param === 'string' && isValidMonth(param)) return param;
-  return resolveCurrentMonth(serverDate, deviceMonth);
+  const current = resolveCurrentMonth(serverDate, deviceMonth);
+  if (typeof param !== 'string' || !isValidMonth(param)) return current;
+  return param >= shiftMonth(current, -1) && param <= shiftMonth(current, 1) ? param : current;
 }
 
 /**

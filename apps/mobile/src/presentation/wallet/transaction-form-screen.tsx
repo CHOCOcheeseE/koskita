@@ -1,13 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
 import { addDays } from '@/domain/shared/wib';
-import { categoriesFor, type Category, type TransactionType } from '@/domain/wallet/wallet';
+import { categoriesFor, resolveToday, type Category, type TransactionType } from '@/domain/wallet/wallet';
 import { formatDayShortDate, formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
@@ -18,13 +18,15 @@ import { Txt } from '@/shared/ui/text';
 
 import { errorMessage } from '../shared/error-messages';
 import { transactionSchema, type TransactionForm } from './forms';
-import { useCategories, useDeleteTransaction, useSaveTransaction, useTransaction } from './hooks';
+import { useCategories, useDeleteTransaction, useSaveTransaction, useServerMonth, useTransaction } from './hooks';
 
 /** D2 · Form transaksi (tambah / ubah). */
 export function TransactionFormScreen() {
   const params = useLocalSearchParams<{ id?: string; dari?: string }>();
   const id = params.id;
   const existing = useTransaction(id);
+  // Hari ini dari tanggal server, cadangan jam HP (K170).
+  const serverDate = useServerMonth();
   const close = () => router.back();
 
   if (id && existing.isPending) {
@@ -47,7 +49,7 @@ export function TransactionFormScreen() {
     );
   }
 
-  const today = container.wallet.today();
+  const today = resolveToday(serverDate.data, container.wallet.today());
   const initial: TransactionForm = existing.data
     ? {
         type: existing.data.type,
@@ -69,6 +71,14 @@ function TransactionFormBody({ id, initial, today, focusAmount }: { id?: string;
   const form = useForm<TransactionForm>({ resolver: zodResolver(transactionSchema), defaultValues: initial });
   const type = useWatch({ control: form.control, name: 'type' }) as TransactionType;
   const isEdit = !!id;
+
+  // K171: tanggal server bisa datang setelah form dibuka. Transaksi baru yang kolom tanggalnya belum
+  // disentuh ikut menyesuaikan; mode ubah dan pilihan pengguna tidak pernah ditimpa.
+  const datePicked = useRef(false);
+  useEffect(() => {
+    if (isEdit || datePicked.current || form.getFieldState('date').isDirty) return;
+    if (form.getValues('date') !== today) form.setValue('date', today);
+  }, [isEdit, today, form]);
 
   useEffect(() => {
     if (save.error && hasCode(save.error, 'DATE_IN_FUTURE')) form.setError('date', { message: 'Tanggal tidak boleh setelah hari ini' });
@@ -185,7 +195,10 @@ function TransactionFormBody({ id, initial, today, focusAmount }: { id?: string;
             mode="date"
             value={field.value}
             maxDate={today}
-            onChange={field.onChange}
+            onChange={(value) => {
+              datePicked.current = true;
+              field.onChange(value);
+            }}
             error={fieldState.error?.message}
             display={
               field.value === today

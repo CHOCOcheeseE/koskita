@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { FadeOut, ReduceMotion } from 'react-native-reanimated';
 
-import { clock } from '@/data/container';
+import { clock, container } from '@/data/container';
 import { initialsOf } from '@/domain/auth/auth';
 import { allowanceState, splitState, type AllowanceState, type HomeSummary } from '@/domain/home/home';
 import { homeUpcomingTasks } from '@/domain/study/study';
-import { weekLine, type BudgetStatus } from '@/domain/wallet/wallet';
+import { resolveCurrentMonth, weekLine, type BudgetStatus } from '@/domain/wallet/wallet';
 import { formatLongDate, formatRupiah } from '@/shared/format';
 import { fonts, motion, spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
@@ -89,18 +89,13 @@ const NO_BUDGET_MESSAGE = 'Belum ada anggaran bulan ini. Atur sekali, nanti keli
 
 function AllowanceSection({ data }: { data: HomeSummary }) {
   const state = allowanceState(data.budget);
+  // DPT-07c: bulan dari tanggal WIB server bila sah, cadangan jam HP (K75, K169). Jalur sama dengan Dompet.
+  const month = resolveCurrentMonth(data.date, container.wallet.currentMonth());
   if (data.budget === null) {
-    // DPT-07c: bulan diambil dari tanggal WIB server, bukan jam HP (K75).
-    return <NoBudgetSection month={data.date.slice(0, 7)} target="home" emptyMessage={NO_BUDGET_MESSAGE} />;
+    return <NoBudgetSection month={month} target="home" emptyMessage={NO_BUDGET_MESSAGE} />;
   }
   if (state.kind === 'no-budget' || !data.budget.today) {
-    return (
-      <EmptyState
-        message={NO_BUDGET_MESSAGE}
-        actionLabel="Atur anggaran"
-        onAction={() => openBudgetForm(data.date.slice(0, 7))}
-      />
-    );
+    return <EmptyState message={NO_BUDGET_MESSAGE} actionLabel="Atur anggaran" onAction={() => openBudgetForm(month)} />;
   }
   return <AllowanceBlock budget={data.budget} state={state} />;
 }

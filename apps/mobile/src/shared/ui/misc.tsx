@@ -2,6 +2,8 @@ import * as Clipboard from 'expo-clipboard';
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 import { Modal, Pressable, Share, StyleSheet, View } from 'react-native';
 
+import { buildInviteMessage } from '@/domain/split-bill/invite-message';
+
 import { radius, screenGutter, spacing, touchTarget } from '../theme/tokens';
 import { useColors } from '../theme/use-theme';
 import { HighlightText } from './amount';
@@ -125,7 +127,7 @@ export function InviteCodeCard({ code, groupName }: { code: string; groupName: s
         <Button
           label="Bagikan"
           variant="secondary"
-          onPress={() => Share.share({ message: `Gabung grup ${groupName} di KosKita pakai kode ${code}` })}
+          onPress={() => Share.share({ message: buildInviteMessage(groupName, code) })}
         />
       </View>
     </View>

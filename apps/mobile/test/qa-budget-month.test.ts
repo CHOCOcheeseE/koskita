@@ -184,11 +184,10 @@ describe('alur 422 di atas query-core asli (PRB-06, K87, K93)', () => {
     expect(homeCalls).toBe(0);
   });
 
-  // QA-PRB-01 (rendah): GET invalidasi sudah sukses dengan bulan baru, lalu GET segar helper gagal (jaringan
-  // putus sesaat). Helper memakai `retry: false`, jadi satu kegagalan langsung menaruh query `home` ke status
-  // error. Beranda (`home-screen.tsx:66`) memeriksa `isError` sebelum data → seluruh Beranda jadi ErrorPanel,
-  // padahal data segar baru saja dimuat. Toast juga bilang "tanggal HP beda" padahal bulan memang berganti.
-  it.failing('QA-PRB-01a: GET helper gagal tidak membuat query home berstatus error', async () => {
+  // QA-PRB-01 (PMT-24, K168): GET invalidasi sudah sukses dengan bulan baru, lalu GET segar helper gagal
+  // (jaringan putus sesaat). Helper memanggil `home.getToday()` langsung, jadi kegagalannya tidak pernah
+  // menulis status error ke query `home` (Beranda tidak jadi ErrorPanel), dan cadangannya tanggal di cache.
+  it('QA-PRB-01a: GET helper gagal tidak membuat query home berstatus error', async () => {
     const w = world('2027-01-01', ['2026-12-31', '2027-01-01', null]);
     await flush();
     await w.tapSave('2026-12');
@@ -196,20 +195,28 @@ describe('alur 422 di atas query-core asli (PRB-06, K87, K93)', () => {
     w.unsubscribe();
   });
 
-  it.failing('QA-PRB-01b: muat ulang (invalidasi) sudah dapat Januari → toast bulan berganti walau GET kedua gagal', async () => {
+  it('QA-PRB-01b: muat ulang (invalidasi) sudah dapat Januari → toast bulan berganti walau GET kedua gagal', async () => {
     const w = world('2027-01-01', ['2026-12-31', '2027-01-01', null]);
     await flush();
     expect(await w.tapSave('2026-12')).toBe(MONTH_CHANGED_TOAST);
     w.unsubscribe();
   });
 
-  it('bukti QA-PRB-01: data segar tetap ada, tapi status jadi error (yang dibaca Beranda)', async () => {
+  it('pengganti bukti QA-PRB-01: data segar tetap ada, isError false, toast bulan berganti', async () => {
     const w = world('2027-01-01', ['2026-12-31', '2027-01-01', null]);
     await flush();
-    expect(await w.tapSave('2026-12')).toBe(DEVICE_CLOCK_TOAST);
+    expect(await w.tapSave('2026-12')).toBe(MONTH_CHANGED_TOAST);
     const result = w.screen.getCurrentResult();
     expect(result.data?.date).toBe('2027-01-01');
-    expect(result.isError).toBe(true);
+    expect(result.isError).toBe(false);
+    w.unsubscribe();
+  });
+
+  it('muat ulang dan helper sama-sama gagal → toast jam HP (cache masih Desember), helper tidak menolak', async () => {
+    const w = world('2027-01-01', ['2026-12-31', null, null]);
+    await flush();
+    expect(await w.tapSave('2026-12')).toBe(DEVICE_CLOCK_TOAST);
+    expect(w.screen.getCurrentResult().data?.date).toBe('2026-12-31');
     w.unsubscribe();
   });
 });
@@ -247,9 +254,9 @@ describe('D3 dari tautan tanpa bulan atau bulan aneh (K86)', () => {
     expect(budgetMonthFromParam(['2027-01', '2027-02'], undefined, '2026-12')).toBe('2026-12');
   });
 
-  it('param sah tapi bukan bulan berjalan tetap dipakai; server yang menolak (K86)', () => {
-    expect(budgetMonthFromParam('2020-01', '2027-01-15', '2027-01')).toBe('2020-01');
-    expect(budgetMonthFromParam('2099-12', '2027-01-15', '2027-01')).toBe('2099-12');
+  it('param sah tapi jauh dari bulan berjalan → bulan berjalan (K173 menggantikan K86)', () => {
+    expect(budgetMonthFromParam('2020-01', '2027-01-15', '2027-01')).toBe('2027-01');
+    expect(budgetMonthFromParam('2099-12', '2027-01-15', '2027-01')).toBe('2027-01');
   });
 
   it('cache Beranda berisi tanggal rusak → jam HP', () => {
@@ -258,10 +265,16 @@ describe('D3 dari tautan tanpa bulan atau bulan aneh (K86)', () => {
 });
 
 describe('serverMonthOf: validasi tanggal', () => {
-  // QA-PRB-02 (rendah): docstring "null bila formatnya tidak sah", tapi bagian hari tidak dicek.
-  it.failing('QA-PRB-02: tanggal dengan hari tidak sah → null', () => {
+  // QA-PRB-02 (PMT-25, K169): bagian hari ikut dicek, harus tanggal kalender nyata.
+  it('QA-PRB-02: tanggal dengan hari tidak sah → null', () => {
     expect(serverMonthOf('2027-01-99')).toBeNull();
     expect(serverMonthOf('2027-01T00')).toBeNull();
+  });
+
+  it('29 Februari: kabisat sah, bukan kabisat null', () => {
+    expect(serverMonthOf('2028-02-29')).toBe('2028-02');
+    expect(serverMonthOf('2027-02-29')).toBeNull();
+    expect(serverMonthOf('2027-02-30')).toBeNull();
   });
 });
 

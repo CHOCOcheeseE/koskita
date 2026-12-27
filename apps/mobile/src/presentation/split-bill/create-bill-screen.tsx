@@ -225,6 +225,8 @@ function BillForm({ group, myId, source, onReloadMembers }: BillFormProps) {
     if (method === 'manual' && manualShares.length < 2) next.participants = 'Minimal 2 orang ikut patungan';
     if (method === 'manual' && total !== null && gap !== 0) next.participants = 'Jumlah bagian belum sama dengan total';
     setErrors(next);
+    // K177: setiap percobaan gagal karena judul memindahkan fokus ke Judul, termasuk error yang sama dua kali.
+    if (next.title) titleRef.current?.focus();
     if (Object.keys(next).length > 0) return;
     // Hanya field CreateBillRequest; id, status, dan createdAt tagihan sumber tidak pernah ikut (K35).
     create.mutate(

@@ -75,3 +75,11 @@ export function isoDayOfWeekOfDate(date: string): number {
 export function isValidMonth(value: string): boolean {
   return /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value);
 }
+
+/** true hanya untuk `YYYY-MM-DD` yang merupakan tanggal kalender nyata (termasuk 29 Feb kabisat). K169. */
+export function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (!/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(value)) return false;
+  // Bolak-balik lewat Date.UTC: hari yang melewati akhir bulan (mis. 30 Feb) akan bergeser ke bulan lain.
+  return addDays(value, 0) === value;
+}

@@ -148,6 +148,10 @@ export class ApiClient {
     const current = await this.options.tokens.get();
     const outcome = await this.attemptRefresh(current);
     if (outcome === 'ok') return;
+    if (outcome === 'superseded') {
+      // K166: sesi sudah berganti selama refresh; sesi yang ada tidak disentuh dan request asal tidak diulang.
+      throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
+    }
     if (outcome === 'expired') {
       // PMT-17: dibandingkan dengan refresh token yang dikirim, jadi sesi baru hasil masuk lagi tidak terhapus.
       await this.expireSession(current ? { refreshToken: current.refreshToken } : null);
@@ -168,6 +172,15 @@ export class ApiClient {
         : { kind: 'transient', error: await toAppError(res) };
     }
     const tokens = (await res.json()) as Schemas['AuthTokens'];
+    // K165: simpan hanya kalau sesi tersimpan masih sesi yang refresh token-nya dikirim di atas.
+    let stillSame = false;
+    try {
+      stillSame = isSameSession(await this.options.tokens.get(), { refreshToken: current.refreshToken });
+    } catch {
+      // Penyimpanan tak terbaca = tidak bisa memastikan = jangan tulis. Sengaja tanpa log.
+      stillSame = false;
+    }
+    if (!stillSame) return 'superseded';
     await this.options.tokens.save({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
     return 'ok';
   }

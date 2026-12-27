@@ -5,6 +5,7 @@ import { radius, spacing } from '../theme/tokens';
 import { useColors, useReduceMotion } from '../theme/use-theme';
 import { Button } from './button';
 import { Txt } from './text';
+import { toastDurationMs } from './toast-duration';
 
 /** Kalimat ajakan + satu tombol. Tanpa ilustrasi. */
 export function EmptyState({
@@ -186,18 +187,20 @@ export function ProgressBar({ ratio, over, accessibilityLabel }: { ratio: number
 
 // ---------------------------------------------------------------- toast
 
-type ToastContextValue = { show: (message: string) => void };
+export type ToastOptions = { durationMs?: number };
+type ToastContextValue = { show: (message: string, options?: ToastOptions) => void };
 const ToastContext = createContext<ToastContextValue>({ show: () => undefined });
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const colors = useColors();
   const [message, setMessage] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = useCallback((text: string) => {
+  const show = useCallback((text: string, options?: ToastOptions) => {
     if (timer.current) clearTimeout(timer.current);
     setMessage(text);
     AccessibilityInfo.announceForAccessibility(text);
-    timer.current = setTimeout(() => setMessage(null), 3000);
+    // K174: tanpa opsi tetap 3 detik; dua toast 422 mengirim TOAST_LONG_MS.
+    timer.current = setTimeout(() => setMessage(null), toastDurationMs(options));
   }, []);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);

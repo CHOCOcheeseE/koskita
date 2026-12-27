@@ -4,6 +4,13 @@ import type { BudgetStatus } from '../wallet/wallet';
 
 export type SplitTotals = { hasGroups: boolean; totalIOwe: number; totalOwedToMe: number };
 
+/** Status tenggat yang mungkin di `DueShare`: kontrak menjamin tidak pernah `none` (K175). */
+export type ActiveDueStatus = Exclude<DueStatus, 'none'>;
+
+export function isActiveDueStatus(s: DueStatus): s is ActiveDueStatus {
+  return s !== 'none';
+}
+
 /** Satu baris "Patungan jatuh tempo" (PTG-06c): bagian milik saya yang belum dibayar. */
 export type DueShare = {
   shareId: string;
@@ -13,7 +20,7 @@ export type DueShare = {
   billTitle: string;
   amount: number;
   dueDate: string;
-  dueStatus: DueStatus;
+  dueStatus: ActiveDueStatus;
   daysLeft: number;
 };
 

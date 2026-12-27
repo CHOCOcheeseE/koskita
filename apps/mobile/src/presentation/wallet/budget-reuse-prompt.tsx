@@ -9,6 +9,7 @@ import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
 import { EmptyState, InfoBar, Skeleton, useToast } from '@/shared/ui/feedback';
 import { Txt } from '@/shared/ui/text';
+import { TOAST_LONG_MS } from '@/shared/ui/toast-duration';
 
 import { errorMessage } from '../shared/error-messages';
 import {
@@ -91,7 +92,7 @@ export function BudgetReusePrompt({
           if (!isMonthChanged(error)) return;
           setResolving(true);
           try {
-            toast.show(await monthNotEditableToast(qc, container.home, month));
+            toast.show(await monthNotEditableToast(qc, container.home, month), { durationMs: TOAST_LONG_MS });
           } finally {
             setResolving(false);
           }

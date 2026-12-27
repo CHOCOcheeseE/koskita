@@ -27,28 +27,25 @@ export function budgetFormRoute(month: string) {
 }
 
 /**
- * Pilih toast untuk 422 `MONTH_NOT_EDITABLE` (K93). Ringkasan Beranda diambil segar (`staleTime: 0`),
- * lalu bulannya dibandingkan dengan bulan yang dicoba (K87). Gagal dimuat → toast jam HP.
- * Tidak pernah menolak, dan tidak mengirim `PUT` ulang (K81).
+ * Pilih toast untuk 422 `MONTH_NOT_EDITABLE` (K168, revisi K93). Ringkasan Beranda diambil segar lewat
+ * use case langsung, jadi kegagalannya tidak pernah menulis status error ke cache Beranda. Berhasil →
+ * cache diisi ringkasan segar. Gagal → tanggal di cache (hasil muat ulang `onError`). Bulannya lalu
+ * dibandingkan dengan bulan yang dicoba (K87). Tidak pernah menolak, dan tidak mengirim `PUT` ulang (K81).
  */
 export async function monthNotEditableToast(
   qc: QueryClient,
   home: Pick<HomeUseCases, 'getToday'>,
   attemptedMonth: string,
 ): Promise<string> {
-  let serverMonth: string | null = null;
+  let serverDate: string | undefined;
   try {
-    const summary = await qc.fetchQuery<HomeSummary>({
-      queryKey: queryKeys.home,
-      queryFn: () => home.getToday(),
-      staleTime: 0,
-      retry: false,
-    });
-    serverMonth = serverMonthOf(summary.date);
+    const summary = await home.getToday();
+    qc.setQueryData(queryKeys.home, summary);
+    serverDate = summary.date;
   } catch {
-    serverMonth = null;
+    serverDate = qc.getQueryData<HomeSummary>(queryKeys.home)?.date;
   }
-  return monthNotEditableReason(attemptedMonth, serverMonth) === 'month-changed'
+  return monthNotEditableReason(attemptedMonth, serverMonthOf(serverDate)) === 'month-changed'
     ? MONTH_CHANGED_TOAST
     : DEVICE_CLOCK_TOAST;
 }

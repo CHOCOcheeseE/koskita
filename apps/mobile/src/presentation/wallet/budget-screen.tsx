@@ -21,6 +21,7 @@ import { ErrorPanel, InfoBar, ScreenSkeleton, useToast } from '@/shared/ui/feedb
 import { AmountField } from '@/shared/ui/fields';
 import { Gap, Screen, ScreenHeader } from '@/shared/ui/layout';
 import { Txt } from '@/shared/ui/text';
+import { TOAST_LONG_MS } from '@/shared/ui/toast-duration';
 
 import { errorMessage } from '../shared/error-messages';
 import { queryKeys } from '../shared/query-keys';
@@ -105,7 +106,7 @@ function BudgetFormBody({
           // K81, K93: layar asal sudah dimuat ulang lewat invalidasi; tidak ada PUT kedua.
           setResolving(true);
           const message = await monthNotEditableToast(qc, container.home, month);
-          toast.show(message);
+          toast.show(message, { durationMs: TOAST_LONG_MS });
           router.back();
         },
       ),
