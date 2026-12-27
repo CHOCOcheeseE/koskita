@@ -1,9 +1,19 @@
 # 03 · Desain: KosKita
 
-> Pemilik dokumen: Citra (Designer) · Versi 12 · 27 Desember 2026 (fase pematangan, iterasi #3 "Sesi dan teks aman" PMT-17 s.d. PMT-22: tanpa layar atau teks baru)
-> Acuan: [`01-produk.md`](01-produk.md) bagian 12–23 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–21 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.7.0)
+> Pemilik dokumen: Citra (Designer) · Versi 13 · 28 Desember 2026 (fase pematangan, iterasi #4 "Sesi tuntas dan Beranda/Dompet ikut tanggal server" PMT-23 s.d. PMT-29: tanpa layar atau teks baru)
+> Acuan: [`01-produk.md`](01-produk.md) bagian 12–24 · [`02-arsitektur.md`](02-arsitektur.md) bagian 11–22 · [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`info.version` 1.7.0)
 
 Dokumen ini menjelaskan alur tampilan semua layar MVP (14 fitur Must) plus iterasi PTG-06, PTG-07, PTG-08, paket perbaikan PRB, KLH-04, DPT-07, paket PRB-05 s.d. PRB-07, DPT-08, dan paket pengerasan keamanan PMT-01 s.d. PMT-06 (fase pematangan): arah visual, design token, user flow, daftar layar, isi dan state tiap layar, komponen, aksesibilitas, dan teks antarmuka. Semua angka (jatah harian, bagi rata, saldo, label deadline, bentrok jadwal, status tenggat) **datang dari API**; layar hanya menampilkan. Pengecualian: **saran** judul dan tenggat di form salinan (v3, PTG-07c, arsitektur K31), yang hanya nilai awal isian dan tetap divalidasi server; serta teks netral "Sudah lewat" untuk ujian (v6, arsitektur K68), yang hanya membandingkan `kind` dan `deadline` dan bukan label tenggat. Nama field di wireframe mengacu ke skema kontrak.
+
+**Yang berubah di versi 13** (detail di bagian 23). **Tidak ada layar, rute, token, warna, komponen, atau teks baru.**
+
+| Bagian | Perubahan | Butir |
+|---|---|---|
+| 23.1 | Konfirmasi: dua toast `422` tampil 6 detik; param bulan D3 di luar ±1 diam-diam memakai bulan berjalan; fokus Judul P5 di setiap percobaan gagal; undangan tanpa nama grup | PMT-27, PMT-28 |
+| D1, D2, D4 (23.3) | Label Hari ini/Kemarin, batas dan nilai awal tanggal transaksi, serta bulan awal Ringkasan ikut tanggal server, cadangan jam HP tanpa pesan | PMT-25, PMT-26 |
+| B1 (23.2) | GET helper `422` yang gagal tidak mengubah Beranda jadi `ErrorPanel` | PMT-24 |
+| 23.6 | Masuk akun lain atau Keluar selagi refresh lama berjalan: layar dan request selalu milik sesi yang tampil | PMT-23 |
+| 23.8 | Tabel cek di HP untuk QA dan daftar cek manual butir 4 | PMT |
 
 **Yang berubah di versi 12** (detail di bagian 22). **Tidak ada layar, rute, token, warna, komponen, atau teks baru.** Dua hal saja: (1) alur sesi berakhir mendapat aturan "401 basi tidak menghapus sesi baru" (PMT-17) dan "pesan Sesi berakhir tetap benar walau penyimpanan HP gagal" (PMT-18); (2) empat karakter tak terlihat (U+061C, U+200B, U+2060, U+FEFF) ikut ditolak memakai pesan teks satu baris yang sudah ada (PMT-20, 14.2), dan data lama yang berisinya dirapikan lewat jalur 14.1 yang sudah ada.
 
@@ -3005,3 +3015,210 @@ Kenapa pesan yang sama cukup:
 - **Bagus (Arsitek) dan Eko (Backend):** mohon konfirmasi perlakuan U+FEFF di ujung teks (22.5 no. 1) supaya contoh uji "BOM di awal nama ditolak" (produk 23.6, catatan untuk Gilang) sesuai dengan yang benar-benar terjadi. Bukan blok desain.
 - **Hendra (Keamanan):** perapian data lama tetap hanya di form HP (14.5), dan pesan tagih sudah menetralkan keempat karakter baru lewat `safeText`.
 - **Rina (PM):** peta 22.1 dan skenario mode pesawat di atas bisa dipakai di daftar cek manual butir 4. Usulan pesan khusus refresh (19.8 no. 6) tetap ditunda.
+
+## 23. Fase pematangan, Iterasi 2026-12-28 #4: Sesi tuntas dan Beranda/Dompet ikut tanggal server (PMT-23 s.d. PMT-29)
+
+Acuan: [`01-produk.md`](01-produk.md) bagian 24 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 22 (K165 s.d. K178). **Kontrak tetap 1.7.0.** **Tidak ada layar, rute, komponen, token, warna, atau teks antarmuka baru.** Yang berubah hanya *sumber tanggal* beberapa label, *lama tampil* dua toast yang sudah ada, dan *kapan* fokus pindah di P5.
+
+> Catatan nama layar: produk 24 menyebut Ringkasan sebagai "D2 Ringkasan". Di dokumen desain, layar itu **D4 Ringkasan kategori** (`ringkasan/[month]`, bagian 4). D2 di desain adalah Form transaksi. Bagian ini memakai ID desain.
+>
+> Catatan penulisan: karakter tak terlihat ditulis sebagai notasi `U+200B` (huruf ASCII biasa), sama dengan bagian 22. Tidak ada karakter mentah di berkas ini.
+
+### 23.1 Konfirmasi desain yang diminta (produk 24.6, arsitektur 22.7 langkah A)
+
+| # | Yang diminta | Keputusan desain | Alasan |
+|---|---|---|---|
+| 1 | Durasi dua toast `422` (`MONTH_CHANGED_TOAST`, `DEVICE_CLOCK_TOAST`) | **Dikonfirmasi 6 detik** (`TOAST_LONG_MS = 6000`, K174). Toast lain tetap 3 detik. | Toast jam HP ±88 karakter, toast bulan berganti ±64 karakter. Dengan laju baca santai sekitar 200 kata/menit plus waktu melirik ke bawah layar, 3 detik tidak cukup (17.6 no. 2). 6 detik masih di bawah batas yang terasa "toast nyangkut". Keduanya membawa kabar **angka belum tersimpan**, jadi lebih penting dibaca utuh daripada toast "berhasil". |
+| 2 | Param bulan D3 di luar bulan berjalan ±1 | **Dikonfirmasi diam-diam memakai bulan berjalan, tanpa toast** (K173). Judul D3 langsung menunjukkan bulan yang benar ("Anggaran Desember"). | Param seperti itu hanya datang dari tautan lama atau tautan yang diketik tangan, bukan dari tombol di aplikasi. Pengguna tidak meminta bulan itu secara sadar, jadi toast "bulan tidak tersedia" cuma membingungkan. Judul layar sudah jadi penanda yang jujur. Perilakunya sama dengan param tidak sah sekarang (v8). |
+| 3 | Fokus Judul P5 | **Dikonfirmasi: fokus pindah ke Judul di setiap percobaan Simpan yang gagal karena judul**, termasuk percobaan kedua dengan error yang sama (K177). | Aturan bagian 5 dan 8 no. 6 ("setelah submit gagal, fokus ke field error pertama") berlaku per percobaan, bukan per perubahan teks error. Bagi pengguna TalkBack, kalau fokus tidak pindah, ketukan kedua terasa tidak terjadi apa-apa. |
+| 4 | Cabang undangan tanpa nama grup (K176) | **Dikonfirmasi:** "Gabung grup di KosKita pakai kode K7QX2M". Ini bukan teks baru: kalimat lama dengan satu nama kosong dibuang, jadi tidak ada spasi ganda. | Nama yang tinggal kosong setelah `safeText` hanya mungkin dari data sangat lama (grup bernama karakter tersembunyi saja). Lebih baik kalimat utuh tanpa nama daripada "Gabung grup  di KosKita". |
+
+### 23.2 Yang dilihat pengguna per butir
+
+| Butir | Yang dilihat pengguna | Layar | Perubahan desain |
+|---|---|---|---|
+| PMT-23 refresh lama berhasil | HP yang dipinjam teman: setelah teman masuk sebagai akun B, layar **selalu** menampilkan dan memakai akun B. Tekan Keluar saat sinyal lemot: tetap keluar, tidak "hidup lagi" | semua layar data, A1, A3 | Tidak ada. Request lama gagal diam-diam (aturan 22.4 no. 2) |
+| PMT-24 GET helper 422 gagal | Beranda **tetap menampilkan data terakhir** (tidak berubah jadi `ErrorPanel`). Toast tetap "Bulan sudah berganti…" kalau muat ulang sudah dapat bulan baru | B1, D1, D3 | Tidak ada |
+| PMT-25 tanggal server aneh | Tidak terlihat. Kalau server mengirim tanggal tidak sah, layar memakai jam HP tanpa pesan apa pun | B1, D1, D3, D4 | Tidak ada |
+| PMT-26 hari ini dari server | Label **Hari ini/Kemarin** di D1, batas picker dan nilai awal tanggal di D2, dan bulan awal D4 sama dengan tanggal Beranda walau jam HP meleset | D1, D2, D4 | Tidak ada teks baru (23.3) |
+| PMT-27 param bulan ±1, toast 6 detik | D3 dari tautan aneh membuka bulan berjalan; dua toast `422` tampil 6 detik | D3, B1, D1 | Durasi toast (23.4) |
+| PMT-28 nit layar lama | Pesan undangan dengan nama grup lama yang bersih; fokus Judul di P5 tiap gagal | P2, P4, P5 | Tidak ada teks baru |
+| PMT-29 tes dan dokumen | Tidak ada | | Tidak ada |
+
+### 23.3 Satu sumber "hari ini" untuk Dompet (PMT-26)
+
+```mermaid
+flowchart TD
+  H["useServerMonth() = HomeSummary.date<br/>(cache yang sama dengan Beranda)"] --> V{"isValidIsoDate?<br/>(K169)"}
+  V -->|ya| S["hari ini = tanggal server"]
+  V -->|"belum datang / gagal / tidak sah"| J["hari ini = jam HP<br/>tanpa ErrorPanel, tanpa toast"]
+  S --> L["D1: label Hari ini / Kemarin"]
+  J --> L
+  S --> F["D2: batas picker + nilai awal tanggal (transaksi baru)"]
+  J --> F
+  S --> M["D4: bulan awal (resolveCurrentMonth + summaryStartMonth)"]
+  J --> M
+```
+
+Contoh jam HP salah (produk 24.5 PMT-26 no. 1 dan 2): jam HP `27 Des`, server `28 Des`.
+
+```
+D1 Dompet                              D2 Catat transaksi (baru)
+DULU (jam HP)       SEKARANG (server)  DULU (jam HP 30 Des)     SEKARANG (server 28 Des)
+┌──────────────────┐┌──────────────────┐┌──────────────────────┐┌──────────────────────┐
+│ Senin, 28 Des    ││ Hari ini         ││ Tanggal              ││ Tanggal              │
+│ Makan  −Rp15.000 ││ Makan  −Rp15.000 ││ Hari ini, 30 Des  ▾  ││ Hari ini, 28 Des  ▾  │
+│ Hari ini   ← 27  ││ Kemarin          ││  ↑ 29 dan 30 Des     ││  ↑ 29 dan 30 Des     │
+│ Galon  −Rp6.000  ││ Galon  −Rp6.000  ││    bisa dipilih,     ││    tidak bisa dipilih│
+│ ↑ beda dengan    ││ ↑ sama dengan    ││    server menolak    ││    (maks = 28 Des)   │
+│   Beranda        ││   Beranda        ││    DATE_IN_FUTURE    ││                      │
+└──────────────────┘└──────────────────┘└──────────────────────┘└──────────────────────┘
+```
+
+| Layar | Aturan tampilan | Teks |
+|---|---|---|
+| D1 grup tanggal | Tanggal transaksi = hari ini (server) → "Hari ini"; = hari ini −1 → "Kemarin"; selain itu format 9 ("Senin, 23 Nov"). Transaksi bertanggal **setelah** hari ini server (dicatat dulu saat jam HP maju) tampil dengan format tanggal biasa, tanpa label khusus | Tidak berubah (9, baris "Hari ini" dan "Kemarin") |
+| D2 picker (baru dan ubah) | Tanggal paling akhir = hari ini (server). Batas bawah dan aturan DPT-01 lain tidak berubah | "Hari ini, 28 Des" di kolom tanggal memakai hari ini yang sama |
+| D2 nilai awal (baru saja) | Kalau tanggal server datang setelah form dibuka dan pengguna **belum menyentuh** kolom tanggal, kolom ikut menyesuaikan diam-diam (K171). Sudah disentuh, atau mode ubah: tidak pernah diubah | Tidak ada pemberitahuan. Perubahan hanya terjadi dalam detik pertama dan nilainya justru jadi benar |
+| D4 | Bulan awal = bulan server (param `month` sah dan tidak melewati bulan server tetap dipakai). Tombol › nonaktif di bulan server. Ikut pindah bulan hanya kalau masih di bulan berjalan (K92, sama dengan D1) | Judul "Ringkasan Desember" |
+
+- **Tidak ada indikator "memakai jam HP".** Jam HP hanya cadangan dan cadangan tidak pernah terlihat sebagai error (17.3 no. 2). Menampilkan "tanggal belum pasti" ke pengguna cuma menimbulkan curiga pada aplikasi, padahal server tetap memvalidasi.
+- **Lompatan label saat tanggal server datang.** Kalau D1 dibuka dengan cache Beranda kosong dan jam HP meleset, label bisa berganti sekali (misalnya dari "Kemarin" ke "Hari ini") setelah ringkasan datang. Ini diterima: hanya sekali, tanpa geser tata letak (tinggi baris label sama), dan biasanya cache Beranda sudah terisi karena B1 tab pertama.
+
+### 23.4 Toast `422` 6 detik (PMT-27)
+
+```
+D3 → Simpan → 422 → kembali ke D1
+┌────────────────────────────────┐
+│  Dompet                        │
+│  ‹  Januari 2027  ›            │  ← layar asal sudah bulan server
+│  …                             │
+│ ┌────────────────────────────┐ │
+│ │ Bulan sudah berganti, jadi │ │  ← Toast yang sama (komponen Toast),
+│ │ anggaran belum disimpan.   │ │    hanya tampil 6 detik, bukan 3
+│ │ Cek lagi ya.               │ │
+│ └────────────────────────────┘ │
+│                 [ + Transaksi ]│  ← tetap bisa diketuk
+└────────────────────────────────┘
+```
+
+- Komponen, posisi, warna, dan teks toast **tidak berubah** (bagian 7 `Toast`, 9.9). Hanya lamanya.
+- Pembaca layar tetap membacakan sekali lewat `accessibilityLiveRegion="polite"`; durasi lebih panjang tidak membuat dibacakan dua kali.
+- Toast lain (berhasil simpan, hapus, salin kode, dan seterusnya) tetap 3 detik. Alasannya: toast berhasil hanya menegaskan hal yang sudah terlihat; toast `422` membawa kabar yang tidak terlihat di layar (angka belum tersimpan).
+- Kalau dua toast muncul berurutan, pola yang ada tetap berlaku (toast baru menggantikan yang lama). Tidak ada antrean baru.
+
+### 23.5 Param bulan D3 di luar ±1 (PMT-27)
+
+```mermaid
+flowchart LR
+  P["/anggaran?month=X"] --> C["bulan berjalan = bulan server<br/>(cadangan jam HP)"]
+  C --> Q{"X bulan sah dan<br/>berjalan−1 ≤ X ≤ berjalan+1?"}
+  Q -->|ya| D3a["D3 untuk bulan X<br/>(server yang memutuskan, 422 → toast 23.4)"]
+  Q -->|"tidak / tidak sah"| D3b["D3 untuk bulan berjalan<br/>tanpa toast, judul 'Anggaran Desember'"]
+```
+
+| Bulan server | Param | D3 yang terbuka |
+|---|---|---|
+| Desember 2026 | `2026-11`, `2026-12`, `2027-01` | Bulan sesuai param |
+| Desember 2026 | `2026-10`, `2027-02`, `2030-01`, `2026-13`, `abc` | Desember 2026 |
+| Januari 2027 (lewat tahun) | `2026-12` | Desember 2026 |
+
+### 23.6 PMT-23 dari sisi layar
+
+Melengkapi diagram 22.1 dengan cabang "refresh berhasil tapi sesi sudah berganti" (arsitektur 22.3).
+
+```
+HP dipinjam teman kos, sinyal lemot
+waktu ─────────────────────────────────────────────────────────────────▶
+ Nadia (akun A) di D1, token habis ─▶ refresh rA1 dikirim ······· (lambat) ·······▶ server: OK, {akses-A2, rA2}
+ Nadia tekan Keluar (A3) ─▶ A1 ─▶ Bima masuk (akun B) ─▶ B1 "Halo, Bima"
+                                                                     │
+ DULU (QA-PMT17-01)                         SEKARANG (PMT-23)        ▼
+ ┌──────────────────────────────┐           ┌──────────────────────────────┐
+ │  Halo, Bima                  │           │  Halo, Bima                  │
+ │  Jatah hari ini Rp35.000     │           │  Jatah hari ini Rp35.000     │
+ │  ↑ nama Bima, tapi request   │           │  ↑ nama Bima, request juga   │
+ │    berikutnya jalan sebagai  │           │    sebagai Bima. Token Nadia │
+ │    Nadia (bisa lihat dan     │           │    hasil refresh lama        │
+ │    ubah dompet Nadia)        │           │    dibuang, tanpa pesan      │
+ └──────────────────────────────┘           └──────────────────────────────┘
+```
+
+| Situasi | Yang terlihat |
+|---|---|
+| Masuk sebagai akun lain selagi refresh lama berjalan | Tetap di layar akun baru. Tidak ada A1 kedua, bilah, atau toast. Data yang tampil dan data yang diubah milik akun baru |
+| Keluar selagi refresh lama berjalan | Tetap di A1 tanpa bilah (sama dengan Keluar biasa, 19.2). Membuka ulang aplikasi tetap di A1 |
+| Keluar lalu masuk lagi ke **akun yang sama** selagi refresh lama berjalan | Tetap masuk dengan sesi baru. Tidak terlihat bedanya, dan tidak ditendang ke A1 |
+| Refresh biasa dari sesi yang sama | Tidak berubah: pengguna tidak melihat apa pun, request jalan lagi sekali |
+
+Kalau ternyata `SESSION_EXPIRED` dari request lama sempat tampil sebagai bilah atau pesan di layar akun baru, itu **temuan** (arsitektur 22.10 no. 3). Desain yang benar: tidak tampil apa pun.
+
+### 23.7 Pesan undangan dan fokus Judul (PMT-28)
+
+```
+P2/P4 → Bagikan (nama grup lama di server: Kos[U+200B]Melati)
+Teks yang dikirim ke menu bagikan:
+  DULU:      "Gabung grup KosMelati di KosKita pakai kode K7QX2M"   ← tampak menempel
+  SEKARANG:  "Gabung grup Kos Melati di KosKita pakai kode K7QX2M"  ← safeText (K47)
+  Nama habis setelah dirapikan:
+             "Gabung grup di KosKita pakai kode K7QX2M"
+```
+
+```
+P5 · ketuk Buat tagihan dua kali dengan Judul kosong
+┌────────────────────────────────┐
+│  Judul                         │
+│  ▌___________________   0/60   │  ← fokus + keyboard di sini SETIAP kali
+│  ! Judul wajib diisi           │    gagal, bukan hanya yang pertama
+│  Total                         │
+│  Rp 120.000                    │
+│  [      Buat tagihan        ]  │
+└────────────────────────────────┘
+```
+
+- Kartu kode undangan (`InviteCode`) di layar tetap menampilkan nama grup apa adanya (14.4 no. 4). Yang dirapikan hanya **teks yang keluar** dari aplikasi lewat menu bagikan, sama dengan pesan tagih (PRB-01).
+- Fokus Judul juga berlaku saat error judul datang dari server (`400 details.title`), seperti sekarang.
+
+### 23.8 Dari contoh uji ke layar (untuk QA)
+
+| Contoh | Yang harus terlihat di HP |
+|---|---|
+| PMT-23 no. 1: masuk sebagai B selagi refresh A berjalan | B1 dengan nama B. Buat transaksi uji, cek muncul di Dompet B, **bukan** A |
+| PMT-23 no. 2: Keluar selagi refresh berjalan | A1 tanpa bilah. Tutup lalu buka aplikasi: tetap A1 |
+| PMT-24: simpan anggaran tepat lewat tengah malam pergantian bulan, sinyal putus | B1 tetap berisi data terakhir (tanpa `ErrorPanel`), toast "Bulan sudah berganti…" 6 detik |
+| PMT-26 no. 1: jam HP mundur sehari | Transaksi hari ini berlabel "Hari ini", kemarin "Kemarin" |
+| PMT-26 no. 2: jam HP maju dua hari | D2 tidak bisa memilih tanggal setelah hari ini server |
+| PMT-26 no. 3: jam HP 1 Jan, server 31 Des | Buka D4 dari D1: "Ringkasan Desember", › nonaktif |
+| PMT-26 no. 4: mode pesawat sebelum buka Dompet | Semua label dan batas ikut jam HP, tanpa pesan error tambahan |
+| PMT-27: toast `422` | Hitung kira-kira 6 detik; toast berhasil lain tetap sebentar |
+| PMT-27: `/anggaran?month=2030-01` | D3 "Anggaran {bulan berjalan}", tanpa toast |
+| PMT-28: bagikan undangan grup lama `Kos[U+200B]Melati` | Teks di aplikasi tujuan "Gabung grup Kos Melati …" |
+| PMT-28: Simpan P5 dua kali dengan Judul kosong (TalkBack aktif) | Kedua kalinya fokus tetap mendarat di Judul dan errornya dibacakan |
+
+### 23.9 Aksesibilitas
+
+1. **Toast 6 detik dan WCAG 2.2.1 (batas waktu).** Toast tidak meminta tindakan dan isinya juga tercermin di layar (angka anggaran tidak berubah, layar sudah bulan baru), jadi bukan batas waktu yang mengunci tugas. Memperpanjang ke 6 detik justru mendekatkan ke kebutuhan pembaca lambat dan pengguna kaca pembesar.
+2. **Label "Hari ini/Kemarin" tetap teks, bukan warna**, dan dibacakan sama dengan grup tanggal lain (`accessibilityRole="header"`). Pergantian label setelah tanggal server datang (23.3) tidak diumumkan, karena bukan aksi pengguna.
+3. **Fokus P5** memenuhi butir 6 bagian 8 di setiap percobaan, bukan hanya yang pertama.
+4. **Tidak ada pengumuman untuk sesi lama yang dibuang** (PMT-23), sesuai 22.4 no. 2: tidak ada yang bisa atau perlu dilakukan pengguna.
+
+### 23.10 Keputusan desain dan alasannya
+
+1. **Nol layar, nol teks baru, nol token baru.** Sesuai fase pematangan dan produk 24.10.
+2. **Jam HP salah tidak pernah diberi tahu di Dompet.** Satu-satunya tempat jam HP disebut tetap toast `DEVICE_CLOCK_TOAST`, yaitu saat jam HP benar-benar membuat simpanan gagal. Di tempat lain, layar diam-diam memakai tanggal server.
+3. **6 detik hanya untuk toast yang membawa kabar buruk yang tidak terlihat.** Kalau semua toast dipanjangkan, toast berhasil jadi menutupi tombol bawah terlalu lama dan terasa lambat.
+4. **Param bulan aneh tidak dibalas toast.** Judul D3 sudah menunjukkan bulan yang benar, dan pengguna tidak meminta bulan itu secara sadar.
+5. **Transaksi bertanggal masa depan (dari jam HP maju di masa lalu) tidak diberi label khusus.** Server sudah menolak tanggal masa depan sejak DPT-01, jadi kasus ini hampir mustahil. Format tanggal biasa sudah cukup jujur.
+
+### 23.11 Asumsi
+
+1. Komponen `Toast` sekarang menggantikan toast lama saat toast baru datang (tanpa antrean). Kalau ternyata antre, durasi 6 detik tetap berlaku per toast.
+2. Tinggi baris label tanggal di D1 sama untuk "Hari ini", "Kemarin", dan tanggal biasa, jadi pergantian label tidak menggeser daftar.
+3. Batas picker D2 dibaca ulang saat tanggal server datang. Kalau picker sedang terbuka saat itu, batas baru berlaku pada pembukaan berikutnya; server tetap menolak `DATE_IN_FUTURE` sebagai pengaman.
+
+### 23.12 Catatan untuk peran lain
+
+- **Dimas (Mobile):** tidak ada string baru. `MONTH_CHANGED_TOAST` dan `DEVICE_CLOCK_TOAST` tidak diubah, hanya dikirim dengan `{ durationMs: TOAST_LONG_MS }`. Jangan menambah indikator "memakai jam HP" atau toast untuk param bulan di luar ±1. Teks undangan dengan nama tetap persis sama dengan spek P2 (bagian 6).
+- **Gilang (QA):** tabel 23.8. Kasus tepi tambahan: buka D2 dengan cache Beranda kosong dan jam HP maju, jangan sentuh kolom tanggal, tunggu sebentar → nilai tanggal turun ke hari ini server; ulangi dengan kolom tanggal sudah dipilih → pilihan tidak berubah.
+- **Hendra (Keamanan):** perubahan tanggal di mobile hanya tampilan dan kenyamanan; server tetap memvalidasi `DATE_IN_FUTURE` dan `MONTH_NOT_EDITABLE`.
+- **Rina (PM):** untuk paket pematangan 4 (daftar cek manual di HP), pakai tabel 23.8 bersama 22.3, skenario mode pesawat 22.6, dan peta 20. Skenario "HP dipinjam teman" (23.6) dan "jam HP salah" (23.3) paling mudah dicoba Lead PM: cukup dua akun dan ubah tanggal di pengaturan HP.
