@@ -1,6 +1,6 @@
 # 01 · Produk: KosKita
 
-> Pemilik dokumen: Rina (Product Manager) · Versi 12 · 27 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; Versi 9: 25 Desember 2026, bagian 19; Versi 10: bagian 20, Fase pematangan; Versi 11: bagian 21; perubahan Versi 12 ada di bagian 22, Pematangan 3 bagian 1: rapikan temuan rendah dan nit)
+> Pemilik dokumen: Rina (Product Manager) · Versi 12 · 27 Desember 2026 (Versi 1: 24 November 2026; Versi 2: 26 November 2026, bagian 12; Versi 3: 3 Desember 2026, bagian 13; Versi 4: 8 Desember 2026, bagian 14; Versi 5: 16 Desember 2026, bagian 15; Versi 6: 17 Desember 2026, bagian 16; Versi 7: 22 Desember 2026, bagian 17; Versi 8: 24 Desember 2026, bagian 18; Versi 9: 25 Desember 2026, bagian 19; Versi 10: bagian 20, Fase pematangan; Versi 11: bagian 21; Versi 12: bagian 22, Pematangan 3 bagian 1; perubahan Versi 13 ada di bagian 23, Pematangan 3 bagian 2: sesi dan teks aman)
 
 KosKita adalah super app kecil untuk **mahasiswa anak kos**. Satu aplikasi untuk tiga urusan yang setiap hari bikin pusing: **uang bulanan**, **patungan tagihan kos**, dan **deadline kuliah**.
 
@@ -100,6 +100,7 @@ Catatan kejujuran data: sebagian angka berasal dari studi satu kampus atau kutip
 | PMT-01 s.d. PMT-06 | Pematangan 1: paket pengerasan keamanan, **bukan fitur baru** (lihat bagian 20) | AKN/PTG | Pematangan 2026-12-27 |
 | PMT-07 s.d. PMT-10 | Pematangan 2: smoke test Prisma ke PostgreSQL asli, **bukan fitur baru** (lihat bagian 21) | semua | Pematangan 2026-12-27 #2 |
 | PMT-11 s.d. PMT-16 | Pematangan 3, bagian 1: rapikan temuan rendah dan nit, **bukan fitur baru** (lihat bagian 22) | AKN/DPT + tes | Pematangan 2026-12-27 #2 (lanjutan) |
+| PMT-17 s.d. PMT-22 | Pematangan 3, bagian 2: sesi dan teks aman, **bukan fitur baru** (lihat bagian 23) | AKN/PTG + tes | Pematangan 2026-12-27 #3 |
 | DPT-06 | Target tabungan sederhana | DPT | Could |
 | — | Ekspor CSV transaksi | DPT | Could |
 | — | Transfer uang di dalam aplikasi, paylater, iklan | — | Won't |
@@ -1873,3 +1874,173 @@ Semua butir di bawah murni kerapian. Perilaku, teks layar, dan tes yang ada **ti
 - `npm --prefix apps/backend test` lolos tiga kali berturut-turut tanpa timeout, jumlah tes tidak berkurang, dan waktunya dicatat sebelum dan sesudah.
 - Kontrak tetap 1.6.0, tanpa migrasi, tanpa layar atau teks baru. `git diff` di `contracts/` dan `apps/backend/prisma/` kosong.
 - Tes lama tetap hijau: backend (478 + tes baru), mobile 358 + tes baru, typecheck dan lint keduanya.
+
+---
+
+## 23. Fase pematangan, Iterasi 2026-12-27 #3: Sesi dan teks aman (PMT-17 s.d. PMT-22)
+
+> Ditulis Rina, Minggu 27 Desember 2026. Iterasi keempat **fase pematangan**, bagian kedua paket 3 dari Lead PM. **Tidak ada fitur baru**: tidak ada layar, field, endpoint, atau migrasi baru. Satu-satunya perubahan kontrak adalah pengetatan pola teks yang sudah diputuskan Bagus (K154), jadi kontrak naik ke **1.7.0** tanpa mengubah bentuk request atau respons.
+
+### 23.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 22 (iterasi #2 lanjutan) | Paket 3b PMT-11 s.d. PMT-16. Backlog 22.9 menaruh 3a + 3c di urutan pertama, lalu butir 4. |
+| Review akhir Joko 27 Des (paket 3b) | **LOLOS.** Backend 42 suite / 517 tes, `npm test` turun dari 398 jadi 195 detik, lint backend dan mobile hijau, mobile 21 suite / 368 tes. Catatan non-blok: (1) **H27-9** `dummyHash` bisa jadi *unhandled rejection* (saran: 3a), (2) **QA-PMT12-02** 401 basi menghapus sesi baru, **"diselesaikan sebelum butir 4"**, (3) **QA-PMT12-01** error penyimpanan menggantikan `UNAUTHENTICATED` (boleh digabung dengan no. 2), (4) H27-10/H27-11 diterima, (5) **D3** `cross-spawn` critical lewat jest, `audit fix` tanpa `--force`, (6) nit penomoran kasus di `login-release.spec.ts`. |
+| Laporan QA Gilang paket 3b | Empat bug terbuka, semuanya sudah ada sebelum 3b: **QA-PMT12-02** (sedang, mobile, `it.failing` di `apps/mobile/test/qa-expire-session-pmt12.test.ts`), **QA-PMT12-01** (rendah, mobile, `it.failing` di berkas yang sama), **QA-PMT11-01** (= H27-9, rendah, backend), **QA-PMT15-01** (rendah, filter `npm test -- <pola>` hanya menempel ke `test:e2e`, dan `-- --runInBand` di skrip root jadi flag npm). Catatan untuk Bagus: ekspektasi contoh uji 20.7 B no. 6 perlu diralat. |
+| `docs/security/audit-20261227-pmt11.md` | Lolos. H27-9 rendah, H27-10/H27-11 info (diterima), D3 rendah baru, D1/D2 lama. |
+| `docs/02-arsitektur.md` bagian 20 | **K153: W1 diterima dan dicatat** (tidak masuk 3a). **K154: keputusan 3c sudah ada**: tambah U+061C, U+200B, U+2060, U+FEFF ke kelas karakter terlarang, ZWJ/ZWNJ tetap boleh, kontrak 1.7.0, menunggu konfirmasi Hendra. |
+| Kode (dicek langsung, 27 Des) | `apps/mobile/src/data/api/client.ts`: `send` membaca token di dalam fungsi dan tidak mengembalikan token yang dipakai; jalur 401 (baris 74-78), jalur ulang setelah refresh (83-86), dan `doExpireSession` (175-179) menghapus sesi apa pun yang tersimpan saat itu. Pola teks di `contracts/openapi.yaml` ada di **empat** field: nama saat daftar (2-50), nama profil (2-50), nama grup (3-40), judul tagihan (3-60). |
+
+Kesimpulan: tidak ada bug kritis atau tinggi. Ada satu bug sedang (QA-PMT12-02) yang **pasti akan terasa saat tes di HP** dengan sinyal lambat, dan satu keputusan (3c) yang sekarang sudah tidak menunggu siapa pun.
+
+### 23.2 Riset singkat (27 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T52 | Pola umum untuk 401 yang datang terlambat: request yang dikirim dengan token lama **tidak membuktikan** token baru tidak sah. Perbaikannya membandingkan token yang dipakai request dengan token yang tersimpan sekarang; kalau beda, jangan refresh ulang dan jangan keluarkan pengguna. | [DEV, JWT refresh race condition](https://dev.to/devil_21cf096c1059553286d/the-jwt-refresh-race-condition-nobody-talks-about-and-how-i-fixed-it-pid), [Five 401s, One Refresh](https://javascript.plainenglish.io/five-401s-one-refresh-from-a-boolean-flag-to-single-flight-auth-recovery-730fc8003094), [race conditions when tokens refresh](https://jeong-min-cho.github.io/posts/race-conditions-when-tokens-refresh) |
+| T53 | Karakter tak terlihat (U+200B, U+FEFF, dan sejenisnya) bisa membuat dua nama tampak sama padahal beda, dan sudah pernah dipakai untuk pembajakan akun (Spotify, 2013). Tapi ZWJ (U+200D) tidak boleh dilarang sembarangan karena dibutuhkan emoji dan beberapa aksara. | [Unicode identifier threat model](https://paultendo.github.io/posts/unicode-identifier-threat-model), [diskusi OpenStreetMap, Feb 2024](https://lists.openstreetmap.org/pipermail/rails-dev/2024-February/029813.html), [Unicode L2/22-007](https://www.unicode.org/L2/L2022/22007-avoiding-spoof.pdf) |
+| T54 | Sejak Node 15, *unhandled promise rejection* bawaannya **menghentikan proses** (`--unhandled-rejections=throw`). Cara aman: pasang `.catch()` di setiap promise yang mungkin tidak di-`await`. | [IBM Developer, Node.js 15](https://developer.ibm.com/blogs/nodejs-15-release-blog/), [nodejs/node #35232](https://www.github.com/nodejs/node/issues/35232) |
+
+Catatan kejujuran data: T52 berasal dari blog teknis, bukan standar, tapi isinya sama dengan usulan Gilang dan Joko. T53 sejalan dengan K154 yang sudah diputuskan Bagus (ZWJ/ZWNJ tetap diizinkan). T54 dari rilis resmi Node.
+
+### 23.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. **Sesi dan teks aman**: QA-PMT12-02, QA-PMT12-01, H27-9, 3c (K154), QA-PMT15-01, D3 + nit tes | Menutup satu-satunya bug sedang yang pasti terasa di HP. 3c sudah diputuskan, jadi tinggal dikerjakan. Semua butir kecil, terpisah jelas, dan dua bug mobile sudah punya tes `it.failing`. Layar Beranda/Dompet tidak disentuh, jadi QA mudah mencari penyebab kalau ada yang merah. | 3a belum. | **Dipilih** |
+| B. 3a + 3c sesuai backlog 22.9 | Mengikuti urutan lama. | 3a banyak mengubah layar (tanggal server, label Hari ini/Kemarin, batas param bulan, toast 6 detik, nit layar lama), ditambah kontrak 1.7.0. QA-PMT12-02 tertunda lagi padahal Joko minta beres sebelum butir 4. | Tidak dipilih |
+| C. 3a + 3c + semua bug sesi sekaligus | Paket 3 tuntas dalam satu putaran. | Terlalu besar untuk satu putaran QA: tiga area (klien API, validasi teks, layar Beranda/Dompet) berubah bersamaan. | Tidak dipilih |
+
+### 23.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: "Sesi dan teks aman" (PMT-17 s.d. PMT-22).** 3a dikerjakan di iterasi berikutnya.
+
+1. **Bug sedang dulu, sesuai catatan Joko.** QA-PMT12-02 membuat pengguna yang baru masuk langsung ditendang lagi ke layar Masuk kalau ada request lama yang lambat. Di HP dengan sinyal kos yang naik-turun, ini hampir pasti kejadian, dan akan terlihat seperti aplikasi rusak saat Lead PM tes.
+2. **Urutan 22.9 kuubah dengan sadar.** Dulu 3c digabung dengan 3a karena keputusannya masih menunggu Bagus. Sekarang K154 sudah ada dan isinya murni pola validasi (kontrak, `text.ts` backend, `text.ts` mobile), bukan tata letak layar. Jadi 3c lebih cocok bareng urusan sesi/keamanan, dan 3a bisa jadi iterasi yang murni layar.
+3. **H27-9 kecil tapi bisa mematikan backend.** Satu `.catch()` mencegah proses Node mati (T54). Tidak masuk akal ditunda ke iterasi layar.
+4. **QA-PMT15-01 dan D3 adalah kesehatan tim.** Filter tes yang tidak bekerja seperti dugaan bikin orang salah mengira tesnya lolos. D3 cukup `audit fix` tanpa `--force`.
+5. **Kompatibilitas kontrak.** Bentuk request dan respons tidak berubah, tidak ada endpoint atau field baru. Yang berubah hanya: nama/judul yang berisi U+061C, U+200B, U+2060, atau U+FEFF sekarang ditolak `400 VALIDATION_FAILED`, sama seperti karakter terlarang lain sejak PRB-01. Karena mobile dan backend diubah bersamaan, tidak ada klien lama yang tertinggal. Data lama tidak dimigrasi; tetap aman tampil lewat `safeText`.
+
+### 23.5 Daftar butir iterasi
+
+| ID | Butir | Asal | Pemilik utama |
+|---|---|---|---|
+| PMT-17 | 401 dari request bertoken lama tidak menghapus sesi baru | QA-PMT12-02 | mobile |
+| PMT-18 | Request tetap ditolak `UNAUTHENTICATED` walau penghapusan token atau listener gagal | QA-PMT12-01 | mobile |
+| PMT-19 | `dummyHash` tidak bisa jadi *unhandled rejection* | H27-9 / QA-PMT11-01 | backend |
+| PMT-20 | Karakter terlarang tambahan (K154), kontrak 1.7.0 | 3c | arsitek (kontrak), backend, mobile |
+| PMT-21 | Filter tes backend dan skrip root yang jujur | QA-PMT15-01 | devops, backend |
+| PMT-22 | D3 `audit fix` tanpa `--force` + nit tes + ralat contoh uji 20.7 B no. 6 | D3, nit Joko no. 6, catatan Gilang | backend, arsitek |
+
+Di luar lingkup iterasi ini: semua butir 3a (QA-PRB-01, QA-PRB-02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan) dan nit layar lama (`safeText` nama grup lama di pesan undangan, fokus ulang Judul P5, QA-03, urutan validasi `dueDate`, tipe `DueShare.dueStatus`), H27-10 dan H27-11 (diterima), D1 upgrade Prisma, D2, S9, R2–R4, flaky `joinedAt` suite db, dan butir 4 (panduan Expo Go).
+
+#### PMT-17 · 401 basi tidak menghapus sesi baru (QA-PMT12-02)
+
+**Sebagai** pengguna yang baru saja masuk lagi, **saya ingin** tetap masuk walaupun ada balasan lama dari sesi sebelumnya yang telat datang **agar** tidak ditendang ke layar Masuk dua kali.
+
+- Setiap request yang memakai token mengingat **access token yang benar-benar dikirim** (atau "tanpa token" kalau tidak ada sesi saat itu).
+- Di jalur 401 selain `TOKEN_EXPIRED`, dan di jalur 401 setelah request diulang pasca-refresh, sesi **hanya dihapus** kalau access token yang tersimpan sekarang **masih sama** dengan token yang dikirim request itu. Kalau beda (sudah ada sesi baru) atau kosong, sesi tidak disentuh, `onSessionExpired` tidak dipanggil, dan request itu tetap ditolak dengan error API aslinya (`UNAUTHENTICATED`).
+- Jalur refresh yang gagal (`expired`) memakai aturan yang sama dengan **refresh token** yang dikirim: kalau sudah ada sesi baru dengan refresh token berbeda, sesi baru tidak dihapus.
+- Pola satu penghapusan bersama dari PMT-12 tetap: banyak 401 bersamaan dari sesi yang sama → `onSessionExpired` tepat 1 kali.
+- Perilaku PMT-02b tetap: 429/5xx/jaringan tidak menghapus sesi. Jalur `TOKEN_EXPIRED` basi yang sudah aman (tes Gilang no. 5) tetap hijau.
+- Contoh uji wajib:
+  1. Tes `it.failing` QA-PMT12-02 di `apps/mobile/test/qa-expire-session-pmt12.test.ts` diubah jadi `it` dan lolos: sesi `akses-1` ditolak → layar Masuk → masuk lagi (`akses-2`) → balasan 401 lambat untuk `akses-1` → sesi `akses-2` tetap ada, callback total 1 kali.
+  2. Refresh gagal `expired` untuk refresh token `r1`, padahal pengguna sudah masuk lagi dengan `r2` → sesi `r2` tetap ada.
+  3. 401 dari sesi yang masih sama tetap menghapus sesi dan memanggil callback 1 kali (perilaku PMT-12 tidak hilang).
+  4. Semua tes PMT-12 (dua, tiga, dan sepuluh 401 paralel) tetap lolos.
+- Tidak ada perubahan layar atau teks.
+
+#### PMT-18 · Error API tetap jujur walau penghapusan gagal (QA-PMT12-01)
+
+**Sebagai** pengguna, **saya ingin** tetap melihat pesan "Sesi berakhir" yang benar **agar** tidak bingung dengan pesan error umum saat penyimpanan HP sedang bermasalah.
+
+- Kalau `tokens.clear()` atau `onSessionExpired` melempar error saat sesi dihapus, error itu **ditelan** di dalam penghapusan sesi (tanpa mencetak token), dan request tetap ditolak dengan error API aslinya (`UNAUTHENTICATED` atau `SESSION_EXPIRED`).
+- Flag penghapusan tetap dikosongkan (sudah terbukti di tes Gilang no. 1 dan 3), jadi 401 berikutnya masih bisa menghapus sesi.
+- Contoh uji wajib: tes `it.failing` QA-PMT12-01 diubah jadi `it` dan lolos: `clear()` gagal sekali, dua request dibalas 401 `UNAUTHENTICATED` → keduanya ditolak dengan `AppError` kode `UNAUTHENTICATED`.
+
+#### PMT-19 · `dummyHash` aman dari unhandled rejection (H27-9 / QA-PMT11-01)
+
+**Sebagai** Lead PM yang menjalankan backend di laptop, **saya ingin** backend tidak mati mendadak karena satu promise yang gagal **agar** tes di HP tidak terputus.
+
+- Promise `dummyHash` di `apps/backend/src/auth/domain/auth.use-cases.ts` tidak boleh pernah jadi *unhandled rejection*, baik untuk email terdaftar maupun tidak (T54). Cara (pasang penangkap saat promise dibuat, atau buat sekali di awal) diputuskan Bagus/Eko; logikanya tetap di `domain/`.
+- Aturan K155 tetap: promise yang gagal tidak disimpan, login berikutnya ke email tak terdaftar membuat ulang.
+- Respons login tidak berubah: email tak terdaftar dan sandi salah tetap satu pesan, waktu respons tetap memakai bcrypt tiruan.
+- Contoh uji wajib: hasher tiruan yang menolak `hash`, lalu login dengan email **terdaftar** dan sandi benar → `200`, dan **tidak ada** event `unhandledRejection` (tes memasang pendengar `process.on('unhandledRejection')` sementara dan memastikan tidak terpanggil). Contoh uji 20.7 B no. 8 tetap lolos.
+
+#### PMT-20 · Karakter terlarang tambahan, kontrak 1.7.0 (3c, K154)
+
+**Sebagai** anggota grup (Nadia), **saya ingin** nama teman dan judul tagihan tidak bisa dipalsukan dengan karakter tak terlihat **agar** pesan tagih yang kuterima memang dari tagihan yang benar.
+
+- Kelas karakter terlarang ditambah **U+061C, U+200B, U+2060, U+FEFF** persis seperti K154, di empat tempat yang sama: keempat `pattern` di `contracts/openapi.yaml` (nama saat daftar, nama profil, nama grup, judul tagihan), `apps/backend/src/common/domain/text.ts`, dan `apps/mobile/src/domain/shared/text.ts`. Kontrak naik ke **1.7.0**.
+- **U+200C (ZWNJ) dan U+200D (ZWJ) tetap diizinkan** (T53).
+- Diberikan nama/judul berisi salah satu dari empat karakter itu, ketika dikirim lewat API, maka ditolak `400 VALIDATION_FAILED` di field itu. Di mobile, form menolak sebelum mengirim dengan **pesan yang sama** dengan karakter terlarang lain (tidak ada teks baru).
+- Diberikan nama grup `Kos 👨‍👩‍👧 Melati` (emoji keluarga dengan ZWJ), maka tetap diterima dan tampil utuh.
+- Data lama yang sudah berisi karakter itu **tidak dimigrasi**. Saat tampil di pesan tagih atau tempat lain yang memakai `safeText`, karakternya diganti satu spasi lalu dirapikan (K47). Contoh: judul lama `Wifi​Desember` tampil `Wifi Desember`.
+- Contoh uji wajib: daftar contoh 13.7 ditambah empat karakter baru di **kedua** app (backend dan mobile memakai daftar yang sama), tes kontrak memastikan keempat `pattern` sama persis dengan pola K154, dan tes e2e satu field per endpoint (daftar, profil, grup, tagihan) dengan U+200B → `400`.
+- Mobile menjalankan `gen:api` ulang setelah kontrak 1.7.0 (versi di tipe hasil generate ikut naik, bentuk tipe tidak berubah).
+
+#### PMT-21 · Filter tes yang jujur (QA-PMT15-01)
+
+- Skrip root `test:backend` tidak lagi meneruskan `-- --runInBand` yang ternyata jadi flag npm. Kode keluar tetap bukan nol kalau unit atau e2e gagal.
+- `docs/cara-menjalankan.md` menjelaskan cara menyaring tes: `npm --prefix apps/backend run test:unit -- <pola>` dan `npm --prefix apps/backend run test:e2e -- <pola>`, plus catatan bahwa `npm test -- <pola>` hanya menyaring bagian e2e.
+- Tidak mengubah jumlah tes atau waktu `npm test` secara berarti (acuan 195 detik).
+
+#### PMT-22 · Kebersihan dependensi dan nit tes
+
+- **D3:** Eko menjalankan `npm --prefix apps/backend audit fix` **tanpa `--force`**. Kalau perbaikannya hanya mengubah lockfile dan semua tes tetap hijau, simpan. Kalau butuh naik versi besar (misalnya Jest major) atau ada tes merah, **batalkan** dan catat sebagai sisa D3 di laporan. D1 (Prisma) tetap tidak disentuh.
+- **Nit Joko no. 6:** nomor kasus di `login-release.spec.ts` dibuat berurutan, dan kasus 6 tidak menyalakan-mematikan `failNext` bolak-balik. Jumlah tes tidak berubah.
+- **Ralat Bagus:** ekspektasi contoh uji 20.7 B no. 6 di arsitektur diralat jadi "hitungan akhir ≤ 5 dan tidak ada percobaan yang lolos melewati batas" (catatan Gilang).
+
+### 23.6 Catatan untuk peran lain
+
+- **Bagus (Arsitek):** kontrak naik ke **1.7.0** hanya untuk K154 (empat `pattern`). Mohon catat: (a) aturan PMT-17 "hapus sesi hanya kalau token tersimpan sama dengan token yang dikirim", termasuk jalur refresh `expired`, dan di lapis mana token itu disimpan (cukup di `data/api/client.ts`, domain tidak berubah), (b) cara PMT-19 yang dipilih, (c) ralat 20.7 B no. 6 (PMT-22). Tidak ada endpoint, field, atau status baru.
+- **Citra (Desain):** tidak ada layar atau teks baru. Cukup konfirmasi bahwa pesan validasi karakter terlarang yang sudah ada dipakai untuk empat karakter baru, dan alur PMT-17 tidak menambah layar.
+- **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Data lama tidak dibersihkan (K154). Tulis "tidak ada perubahan skema" di laporan.
+- **Eko (Backend):** PMT-19, bagian backend PMT-20 (`text.ts`, tes e2e, tes kontrak), PMT-22 (D3, nit tes). `npm test`, `lint`, `typecheck` hijau. Laporkan hasil `audit` sebelum dan sesudah.
+- **Dimas (Mobile):** PMT-17, PMT-18, bagian mobile PMT-20 (`text.ts`, `gen:api`). Ubah kedua `it.failing` (QA-PMT12-01, QA-PMT12-02) jadi `it`. Typecheck, lint, dan tes mobile tetap hijau.
+- **Gilang (QA):** pastikan **tidak ada lagi `it.failing`** di repo untuk QA-PMT12-01/02. Kasus tepi: 401 basi datang **setelah** pengguna keluar manual (tanpa sesi) → tidak ada callback; 401 basi dan 401 baru datang bersamaan → callback tepat 1 kali dan sesi baru terhapus hanya oleh 401 baru; nama dengan ZWNJ (contoh kata Persia/aksara India) tetap diterima; U+FEFF di awal nama (bentuk BOM) ditolak. Cek `git diff` skema kosong dan kontrak hanya berubah di `version` dan empat `pattern`.
+- **Hendra (Keamanan):** konfirmasi K154 (dulu ditunda ke audit 3a, sekarang diaudit di sini). Verifikasi PMT-17 tidak membuat token lama yang dicabut tetap bisa dipakai (yang dicegah hanya penghapusan sesi baru, bukan penolakan request lama). Verifikasi H27-9 tertutup dan hasil `audit` D3.
+- **Indah (DevOps):** PMT-21 (skrip root dan `docs/cara-menjalankan.md`). Coba sekali lagi apakah ada PostgreSQL atau Docker di mesin build; kalau ada, jalankan `npm run test:db` dan laporkan. Kalau tidak ada, status butir 2 tetap "belum teruji".
+
+### 23.7 Urutan pengerjaan dalam iterasi
+
+| Urutan | Pekerjaan | Kenapa urutan ini |
+|---|---|---|
+| 1 | PMT-20 kontrak (Bagus) | Kontrak hukum tertinggi; backend dan mobile mengikuti 1.7.0. |
+| 2 | PMT-17 + PMT-18 (mobile) dan PMT-19 (backend), boleh paralel | Dua bug mobile sudah punya tes merah. Pola TDD: ubah ke `it`, pastikan merah, perbaiki, pastikan hijau. |
+| 3 | PMT-20 kode (backend dan mobile) | Satu daftar karakter, tes contoh yang sama di dua app. |
+| 4 | PMT-21, PMT-22 | Terakhir, karena murni kerapian dan dijaga semua tes di atas. D3 paling akhir supaya kalau lockfile berubah, efeknya langsung terlihat di tes lengkap. |
+
+### 23.8 Checklist fase pematangan (status 27 Desember 2026, setelah iterasi ini direncanakan)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3, S4, S5, S6, S7, N1 (PMT-01 s.d. PMT-06) | **Selesai.** Lolos QA, audit, review akhir Joko, dan build lokal. |
+| 2 | Smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10) | **Selesai sebatas yang diminta Lead PM: skrip dan langkah siap, belum teruji ke PostgreSQL asli.** Menunggu Lead PM menjalankan Jalur A atau B di `docs/cara-menjalankan.md`. |
+| 2b | D1 naikkan Prisma | Ditunda sampai `test:db` hijau di PostgreSQL asli. |
+| 3b | Temuan rendah dan nit (PMT-11 s.d. PMT-16) | **Selesai.** Lolos QA, audit, review akhir Joko (195 detik, 42 suite / 517 tes backend, 368 tes mobile), dan build lokal. |
+| 3b-W1 | W1 query agregat tanpa transaksi baca | **Selesai (diputuskan).** K153: diterima dan dicatat. |
+| 3c | Karakter terlarang (U+061C, U+200B, U+2060, U+FEFF) | Keputusan sudah ada (K154). **Dikerjakan di iterasi ini** (PMT-20). |
+| 3d | Sisa bug QA/review paket 3b: QA-PMT12-02, QA-PMT12-01, H27-9, QA-PMT15-01, D3, nit tes | **Dikerjakan di iterasi ini** (PMT-17, 18, 19, 21, 22). |
+| 3a | Paket Beranda/Dompet ikut tanggal server (QA-PRB-01, QA-PRB-02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan) + nit layar lama | Belum. Iterasi berikutnya. |
+| 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM | Belum |
+
+**KosKita belum siap untuk tes di HP**: 3a dan butir 4 belum dikerjakan.
+
+### 23.9 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Pematangan 3, bagian 3:** 3a (Beranda/Dompet ikut tanggal server) + nit layar lama. Kontrak tidak perlu berubah lagi.
+2. **Pematangan 4:** panduan Expo Go dan daftar cek manual di HP (pakai peta alur `docs/03-desain.md` bagian 20, skenario 18.8, dan skenario sinyal lambat dari PMT-17). Setelah butir 4 lolos, dan kalau 1–3 juga sudah selesai, tulis "KosKita siap untuk tes di HP" dan berhenti sampai ada arahan Lead PM.
+3. **D1** upgrade Prisma 6 → 7, hanya setelah `test:db` hijau di PostgreSQL asli (sisa D3 ikut di sini kalau `audit fix` dibatalkan).
+4. Sisa rendah/info: D2, S9, R2–R4, H27-2/3/4, H27-7, H27-8, H27-10, H27-11, flaky `joinedAt` di suite db.
+5. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 23.10 Selesai jika
+
+- Tidak ada lagi `it.failing` di repo untuk QA-PMT12-01 dan QA-PMT12-02. Keduanya jadi `it` dan hijau.
+- Semua contoh uji PMT-17 s.d. PMT-20 lolos, dan semua tes PMT-12 dan PMT-11 tetap lolos.
+- Kontrak **1.7.0**, dengan perubahan hanya di `info.version` dan empat `pattern` sesuai K154. Tidak ada migrasi; `git diff` di `apps/backend/prisma/` kosong.
+- `npm --prefix apps/backend test`, `lint`, dan `typecheck` lolos; jumlah tes backend tidak turun dari 517. Tes, typecheck, dan lint mobile hijau; jumlah tes tidak turun dari 368.
+- `npm audit` backend tidak bertambah temuan dibanding audit 27 Des (4 high D1 + D3); D3 hilang atau dicatat alasannya.
+- Tidak ada layar, field, endpoint, atau teks baru.
