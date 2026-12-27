@@ -30,6 +30,7 @@ describe('Pesan tagih aman (e2e)', () => {
       ['U+2028', `Wifi${ch(0x2028)}Des`],
       ['U+202E', `Kos${ch(0x202e)}Xyz`],
       ['C1 U+0085', `Kos${ch(0x85)}Xyz`],
+      ['U+200B (K154)', `Wifi${ch(0x200b)}Des`],
     ];
 
     it.each(bad)('daftar akun: nama berisi %s → 400', async (_l, name) => {
@@ -77,6 +78,26 @@ describe('Pesan tagih aman (e2e)', () => {
         .expect(201);
       expect(res.body.title).toBe(title);
       await t.http.patch('/v1/me').set(a.auth).send({ name: `Nadia ${family}` }).expect(200);
+    });
+
+    it('K154: U+FEFF/U+2060/U+061C di tengah ditolak, ZWNJ dan emoji ZWJ diterima', async () => {
+      const a = await registerUser(t, 'Raka');
+      for (const c of [0xfeff, 0x2060, 0x61c]) {
+        const res = await t.http.post('/v1/groups').set(a.auth).send({ name: `Kos${ch(c)}Melati` }).expect(400);
+        expectValidation(res.body, 'name');
+      }
+      const persian = [0x645, 0x6cc, 0x200c, 0x62e, 0x648, 0x627, 0x647, 0x645].map(ch).join('');
+      const zwnj = await t.http.post('/v1/groups').set(a.auth).send({ name: persian }).expect(201);
+      expect(zwnj.body.name).toBe(persian);
+      const family = `Kos ${ch(0x1f468)}${ch(0x200d)}${ch(0x1f469)}${ch(0x200d)}${ch(0x1f467)} Melati`;
+      const zwj = await t.http.post('/v1/groups').set(a.auth).send({ name: family }).expect(201);
+      expect(zwj.body.name).toBe(family);
+    });
+
+    it('U+FEFF di ujung ikut dibuang trim JS sebelum dicek, hasil simpan bersih (K50)', async () => {
+      const a = await registerUser(t, 'Raka');
+      const res = await t.http.patch('/v1/me').set(a.auth).send({ name: `${ch(0xfeff)}Nadia` }).expect(200);
+      expect(res.body.name).toBe('Nadia');
     });
 
     it('baris baru di ujung dibuang oleh trim, hasil simpan bersih (K50)', async () => {

@@ -64,7 +64,8 @@ describe('QA PMT-12 expireSession: kasus tepi', () => {
   });
 
   // QA-PMT12-01 (rendah, sudah ada sebelum PMT-12): error penyimpanan/listener menggantikan error API.
-  it.failing('clear() gagal -> request tetap ditolak dengan kode API UNAUTHENTICATED, bukan error penyimpanan', async () => {
+  // Ditutup PMT-18 (K159).
+  it('clear() gagal -> request tetap ditolak dengan kode API UNAUTHENTICATED, bukan error penyimpanan', async () => {
     const tokens = memoryTokens({ accessToken: 'akses-1', refreshToken: 'r1' }, { failClearTimes: 1 });
     restore = fakeFetch(() => unauth());
     const api = client(tokens, jest.fn());
@@ -90,8 +91,8 @@ describe('QA PMT-12 expireSession: kasus tepi', () => {
 
   // QA-PMT12-02 (sedang, sudah ada sebelum PMT-12 tapi menyentuh janji PMT-12 "layar Masuk sekali saja"):
   // respons 401 dari request yang DIKIRIM dengan token lama, tiba sesudah pengguna masuk lagi,
-  // menghapus sesi BARU dan menendang pengguna ke layar Masuk untuk kedua kalinya.
-  it.failing('401 basi (dikirim dengan akses-1) yang tiba sesudah masuk lagi tidak menghapus sesi baru', async () => {
+  // menghapus sesi BARU dan menendang pengguna ke layar Masuk untuk kedua kalinya. Ditutup PMT-17 (K157, K158).
+  it('401 basi (dikirim dengan akses-1) yang tiba sesudah masuk lagi tidak menghapus sesi baru', async () => {
     const tokens = memoryTokens({ accessToken: 'akses-1', refreshToken: 'r1' });
     const onExpired = jest.fn();
     restore = fakeFetch(async (url, auth) => {

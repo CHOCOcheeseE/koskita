@@ -196,8 +196,9 @@ describe('login: hanya 401 yang menghabiskan jatah (20.7 B)', () => {
     await expect(uc.login(RIGHT)).rejects.toThrow('koneksi database putus');
   });
 
-  it('6. paralel: 1 permintaan 500 + 5 sandi salah dari hitungan 0 -> hitungan akhir 5 (terkunci)', async () => {
-    let failNext = true;
+  it('6. paralel: 1 permintaan 500 + 5 sandi salah dari hitungan 0 -> hitungan akhir <= 5, tidak ada yang lolos batas', async () => {
+    // Satu kali dinyalakan setelah pendaftaran; findByEmail sendiri yang mematikannya setelah gagal sekali.
+    let failNext = false;
     const db = new MemoryDb();
     const clock = new FixedClock(T0);
     const store = new InMemoryLoginAttemptStore(settings.loginWindowMs, () => clock.now());
@@ -215,7 +216,6 @@ describe('login: hanya 401 yang menghabiskan jatah (20.7 B)', () => {
       },
     };
     const uc = new AuthUseCases(users, new MemoryRefreshTokenRepository(db), baseHasher, signer, factory, clock, settings, store);
-    failNext = false;
     await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
     failNext = true;
     const results = await Promise.all(Array.from({ length: 6 }, () => status(uc.login(WRONG))));
@@ -230,7 +230,8 @@ describe('login: hanya 401 yang menghabiskan jatah (20.7 B)', () => {
     expect(await status(uc.login(RIGHT))).toBe(429);
   });
 
-  it('8. hash dummy ditolak sekali lalu pulih -> 500 dengan jatah kembali, lalu 401 (cache dibuat ulang)', async () => {
+  // 20.7 B no. 7 (contoh uji PMT-03 tetap lolos) dijaga suite lain, jadi kasus berikut bernomor 7 dan 8 di berkas ini.
+  it('7. (20.7 B no. 8) hash dummy ditolak sekali lalu pulih -> 500 dengan jatah kembali, lalu 401 (cache dibuat ulang)', async () => {
     const { uc, faults, store } = setup();
     faults.hash = true;
     expect(await status(uc.login({ email: 'hantu@b.id', password: 'x' }))).toBe(500);
@@ -240,7 +241,7 @@ describe('login: hanya 401 yang menghabiskan jatah (20.7 B)', () => {
     expect((await store.get('hantu@b.id'))!.failures).toBe(1);
   });
 
-  it('sandi salah tidak pernah memicu release (jalan pintas lewat 500 tertutup, K141)', async () => {
+  it('8. sandi salah tidak pernah memicu release (jalan pintas lewat 500 tertutup, K141)', async () => {
     const release = jest.fn();
     const { uc } = setup((inner) => ({
       hit: (k, now, l) => inner.hit(k, now, l),

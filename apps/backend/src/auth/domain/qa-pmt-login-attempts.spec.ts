@@ -153,7 +153,7 @@ describe('QA PMT-11: pengembalian jatah login', () => {
     expect((await attempts.get('a@b.id'))?.failures).toBe(1);
   });
 
-  it('hash tiruan ditolak saat login email TERDAFTAR -> login itu 200, email tak terdaftar berikutnya 500 lalu pulih 401', async () => {
+  it('hash tiruan ditolak saat login email TERDAFTAR -> login itu 200, tanpa unhandledRejection, email tak terdaftar berikutnya langsung 401 (PMT-19, K161)', async () => {
     let failDummy = true;
     const db = new MemoryDb();
     const clock = new FixedClock(new Date('2026-12-27T03:00:00Z'));
@@ -175,10 +175,11 @@ describe('QA PMT-11: pengembalian jatah login', () => {
     process.on('unhandledRejection', onUnhandled);
     try {
       expect(await status(uc.login({ email: 'a@b.id', password: 'rahasia123' }))).toBe(200);
-      // Promise tiruan yang ditolak tersimpan di cache; login email tak terdaftar berikutnya kena 500 sekali.
-      expect(await status(uc.login({ email: 'hantu@b.id', password: 'x' }))).toBe(500);
-      expect(await attempts.get('hantu@b.id')).toBeNull();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(swallowed).toEqual([]);
+      // K161: penangkap saat dibuat membuang promise tiruan yang ditolak, jadi cache dibuat ulang tanpa 500.
       expect(await status(uc.login({ email: 'hantu@b.id', password: 'x' }))).toBe(401);
+      expect((await attempts.get('hantu@b.id'))!.failures).toBe(1);
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }

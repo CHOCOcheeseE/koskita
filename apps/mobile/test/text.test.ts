@@ -6,7 +6,9 @@ import { CONTROL_CHARS, hasControlChars, safeText } from '../src/domain/shared/t
 declare const __dirname: string;
 
 const c = (code: number) => String.fromCharCode(code);
-const FAMILY = '\u{1F468}‍\u{1F469}‍\u{1F467}';
+const FAMILY = `\u{1F468}${c(0x200d)}\u{1F469}${c(0x200d)}\u{1F467}`;
+/** Kata Persia dengan ZWNJ (U+200C), harus tetap diterima (K154). */
+const PERSIA = `\u0645\u06CC${c(0x200c)}\u062E\u0648\u0627\u0647\u0645`;
 
 const CASES: [string, boolean, string][] = [
   ['Kos Melati \u{1F3E0}', false, 'Kos Melati \u{1F3E0}'],
@@ -21,6 +23,13 @@ const CASES: [string, boolean, string][] = [
   [`Kos${c(0x2066)}X`, true, 'Kos X'],
   [`Kos${c(0)}X`, true, 'Kos X'],
   ['\n\n', true, ''],
+  // PMT-20 (K154), contoh 21.6 A.
+  [`Wifi${c(0x200b)}Desember`, true, 'Wifi Desember'],
+  [`${c(0xfeff)}Nadia`, true, 'Nadia'],
+  [`Kos${c(0x2060)}Melati`, true, 'Kos Melati'],
+  [`Kos${c(0x061c)}X`, true, 'Kos X'],
+  [`Kos ${FAMILY} Melati`, false, `Kos ${FAMILY} Melati`],
+  [PERSIA, false, PERSIA],
 ];
 
 describe('teks satu baris (13.7)', () => {
@@ -41,7 +50,11 @@ describe('teks satu baris (13.7)', () => {
     for (const code of [0x20, 0xa0, 0x200d, 0xfe0f, 0x2065, 0x206a, 0x202f, 0x2027]) {
       expect(hasControlChars(`A${c(code)}B`)).toBe(false);
     }
-    for (const code of [0x1f, 0x7f, 0x9f, 0x200e, 0x2029, 0x202a, 0x2069]) {
+    // K154: U+200C (ZWNJ), U+200A, U+200D, U+205F, U+FEFE, U+061B tetap boleh.
+    for (const code of [0x200c, 0x200a, 0x205f, 0xfefe, 0x061b, 0x061d]) {
+      expect(hasControlChars(`A${c(code)}B`)).toBe(false);
+    }
+    for (const code of [0x1f, 0x7f, 0x9f, 0x200e, 0x2029, 0x202a, 0x2069, 0x061c, 0x200b, 0x2060, 0xfeff]) {
       expect(hasControlChars(`A${c(code)}B`)).toBe(true);
     }
   });

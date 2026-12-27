@@ -71,8 +71,8 @@ export class AuthUseCases {
     let ok: boolean;
     try {
       found = await this.users.findByEmail(key);
-      this.dummyHash ??= this.hasher.hash('akun-tidak-ada');
-      const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await this.dummyHash));
+      const pending = this.dummyHashOnce();
+      const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await pending));
       // bcrypt hanya membaca 72 byte pertama; sandi yang lebih panjang tidak pernah terdaftar, jadi pasti salah.
       ok = matches && new TextEncoder().encode(input.password).length <= MAX_PASSWORD_BYTES;
     } catch (error) {
@@ -105,6 +105,23 @@ export class AuthUseCases {
 
   async logout(userId: string, refreshToken: string): Promise<void> {
     await this.refreshTokens.revoke(this.tokenFactory.hash(refreshToken), userId, this.clock.now());
+  }
+
+  /**
+   * Hash tiruan untuk email tak terdaftar, dibuat sekali lalu dipakai ulang.
+   * Penangkap dipasang saat promise dibuat, jadi promise yang ditolak tanpa pernah ditunggu
+   * (jalur email terdaftar) tidak jadi unhandled rejection. Syarat `this.dummyHash === p`
+   * mencegah penangkap promise lama mengosongkan promise baru yang sehat.
+   */
+  private dummyHashOnce(): Promise<string> {
+    if (!this.dummyHash) {
+      const p = this.hasher.hash('akun-tidak-ada');
+      p.catch(() => {
+        if (this.dummyHash === p) this.dummyHash = undefined;
+      });
+      this.dummyHash = p;
+    }
+    return this.dummyHash;
   }
 
   private async issueTokens(userId: string): Promise<AuthTokens> {
