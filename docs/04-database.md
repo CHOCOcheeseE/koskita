@@ -1,6 +1,6 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.10 · 27 Desember 2026 (Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.11 · 27 Desember 2026 (Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.6.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
@@ -23,6 +23,8 @@
 **Perubahan versi 1.9 (Pematangan 27 Des 2026, paket pengerasan keamanan PMT-01 s.d. PMT-06):** **skema dan migrasi tidak berubah.** Deteksi reuse refresh token memakai kolom `refresh_tokens.used_at`/`revoked_at` yang sudah ada sejak 1.0; kunci login per email dan semua batas laju disimpan di memori proses, bukan database (arsitektur K107, K114, K119). `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0), sesuai cek Joko "`git diff apps/backend/prisma/` kosong". Bagian 20 menjawab pertanyaan arsitektur 18.6 Langkah B: **index `refresh_tokens_user_id_idx` sudah ada sejak migrasi init**, jadi `revokeAllForUser` tidak perlu index baru. Juga ada pemetaan tiap status `ConsumeResult` ke kolom, satu saran kecil untuk `where` di `revokeAllForUser`, dan syarat retensi baris supaya deteksi reuse tetap jalan.
 
 **Perubahan versi 1.10 (Pematangan 27 Des 2026 #2, smoke test ke PostgreSQL asli PMT-07 s.d. PMT-10):** **skema dan migrasi tidak berubah**, karena cek drift tidak menemukan beda. Bagian 21 berisi hasil PMT-09 (Langkah B arsitektur 19.6): perbandingan isi empat migrasi dengan `schema.prisma` (cocok, 57 pernyataan DDL ditambah 12 CHECK), kenapa CHECK tulisan tangan tidak dianggap drift oleh `migrate diff` (K132), konfirmasi bahwa hanya `wallet_categories` yang tidak boleh di-truncate (K133), dan bukti dari kode Prisma 6.19.3 bahwa `migrate deploy` membuat `koskita_test` sendiri kalau belum ada. Ada satu catatan untuk Indah/Bagus: port 5433 di jalur Docker bisa bentrok dengan container `koskita` milik Lead PM. Langkah yang butuh PostgreSQL hidup (`migrate deploy`, `migrate status`, `migrate diff --from-url`) **belum dijalankan** di langkah ini dan tercatat sebagai belum teruji.
+
+**Perubahan versi 1.11 (Pematangan 27 Des 2026 #2 lanjutan, rapikan temuan rendah dan nit PMT-11 s.d. PMT-16):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.6.0). Bagian 22 menjawab tugas Langkah A arsitektur 20.6: cek K150 dari sisi PostgreSQL. Nama database di URL koneksi **peka huruf besar** dan tidak dilipat, sedangkan `current_database()` mengembalikan nama persis seperti tersimpan di `pg_database`. Bagian itu juga memuat jebakan `CREATE DATABASE` tanpa tanda kutip, perilaku nama yang lebih dari 63 byte (ditolak dengan aman), dan saran `::text` untuk query `current_database()` di `resetDatabase`.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -1046,3 +1048,83 @@ Pastikan nama database berakhiran `_test` sebelum menekan Enter. Jangan pernah m
 
 27. (1.10) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0. Kontrak tetap 1.6.0 dan arsitektur 19.5 meminta `apps/backend/prisma/` tidak berubah kecuali ada drift. Drift tidak ditemukan.
 28. (1.10) Sikap Prisma 6 yang mengabaikan CHECK constraint saat diffing dianggap benar berdasarkan perilaku Prisma yang terdokumentasi. Ini baru benar-benar terbukti saat K132 jalan di database tes (21.5).
+
+---
+
+## 22. Pematangan 2026-12-27 #2 (lanjutan): Rapikan temuan rendah dan nit (PMT-11 s.d. PMT-16), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 22 (PMT-11 s.d. PMT-16, peran Fitri), `docs/02-arsitektur.md` bagian 20 (K139–K155, Langkah A di 20.6), kontrak 1.6.0 (tidak berubah).
+
+**Ringkasnya:** **tidak ada perubahan skema atau migrasi.** Tidak ada butir paket ini yang menyimpan data baru:
+
+| Butir | Menyentuh database? | Catatan |
+|---|---|---|
+| PMT-11 jatah login hanya habis kalau sandi salah | Tidak | `LoginAttemptStore` tetap di memori proses (K114, K143). `release` tidak menulis ke PostgreSQL. |
+| PMT-12 layar Masuk sekali saja | Tidak | Murni mobile (K147). |
+| PMT-13 pengaman tes db | Hanya **membaca** `current_database()` di database tes | Tidak ada DDL. Bahan cek K150 ada di 22.1–22.3. |
+| PMT-14 lint backend | Tidak | `prisma/` bukan berkas `.ts`, dan `schema.prisma` tidak ikut lint. |
+| PMT-15 worker Jest | Tidak | Suite db (`test:db`) tetap terpisah dan tetap `runInBand`. |
+| PMT-16 nit | Tidak | - |
+
+### 22.1 Cek K150: bagaimana PostgreSQL memperlakukan nama database
+
+Jawaban untuk tugas Langkah A ("nama database di URL koneksi PostgreSQL peka huruf besar dan `current_database()` mengembalikan nama persis"): **benar, keduanya.**
+
+| Hal | Perilaku PostgreSQL | Akibat untuk K149/K150 |
+|---|---|---|
+| Nama database di URL / paket koneksi | Dicocokkan **persis, byte per byte** dengan `pg_database.datname`. Tidak ada pelipatan ke huruf kecil. Pelipatan hanya berlaku untuk identifier SQL **tanpa tanda kutip** di dalam query, bukan untuk paket koneksi. | URL `.../KOSKITA_TEST` hanya bisa tersambung ke database bernama persis `KOSKITA_TEST`. Kalau yang ada cuma `koskita_test`, koneksi gagal dengan `P1003` (database tidak ada), bukan nyasar ke `koskita_test`. |
+| `current_database()` | Mengembalikan `datname` database yang sedang tersambung, apa adanya (tipe `name`). | Membandingkan `actual` dengan `expected` secara persis (K150) itu benar. Kalau koneksi berhasil, keduanya pasti sama persis, kecuali koneksi ternyata ke database lain. Kasus itulah yang memang ingin ditangkap H27-5. |
+| Persen-encoding di URL | Prisma men-decode path URL sebelum mengirim nama database (`koskita%5Ftest` → `koskita_test`). | `databaseNameOf` wajib memakai `decodeURIComponent` seperti `parsePostgresUrl` (`test-db-url.ts:39`). Kalau tidak, `expected` jadi `koskita%5Ftest` dan selalu `mismatch`. Contoh uji 20.7 C baris `databaseNameOf` sudah menutup ini. |
+| Spasi di nama | Spasi adalah bagian sah dari nama database dan ikut dicocokkan. | `databaseNameOf` **jangan** `trim()` hasil decode ("apa adanya", 20.4). `checkTestDatabaseUrl` juga tidak memotong nama (baris 43 hanya menolak nama yang isinya cuma spasi), jadi keduanya konsisten. |
+
+Kesimpulan: aturan K150 (sama persis, peka huruf besar; akhiran `_test` tanpa peduli huruf besar seperti K128) **cocok dengan perilaku PostgreSQL dan aman.** Tidak ada usulan perubahan.
+
+### 22.2 Dua jebakan yang perlu diketahui Lead PM, Indah, dan Gilang
+
+**a. `CREATE DATABASE` tanpa tanda kutip melipat nama ke huruf kecil.**
+
+```sql
+CREATE DATABASE KOSKITA_TEST;    -- yang dibuat: koskita_test
+CREATE DATABASE "KOSKITA_TEST";  -- yang dibuat: KOSKITA_TEST
+```
+
+Kalau Lead PM membuat database dengan perintah pertama lalu menulis `DATABASE_URL_TEST=.../KOSKITA_TEST`, koneksi gagal `P1003`. Lalu `migrate deploy` (21.3), kalau user punya `CREATEDB`, **membuat database kedua** bernama persis `KOSKITA_TEST` dan suite jalan di sana. Ini tidak berbahaya (dua-duanya database tes, `koskita` tidak tersentuh), tapi membingungkan karena ada dua database tes. Saran untuk `docs/cara-menjalankan.md` (bagian Indah): **pakai huruf kecil saja** (`koskita_test`) dan contoh `CREATE DATABASE` tetap seperti sekarang (huruf kecil, tanpa kutip). Docker (`POSTGRES_DB`) membuat nama persis seperti ditulis.
+
+**b. Nama lebih dari 63 byte dipotong saat koneksi, dan pengaman menolaknya (aman).**
+
+PostgreSQL menyimpan nama database maksimal 63 byte (`NAMEDATALEN - 1`). Saat koneksi, nama yang lebih panjang dipotong ke 63 byte dulu, baru dicari. Akibatnya untuk nama tes yang sangat panjang:
+- K128 melihat nama utuh (berakhiran `_test`) dan meloloskannya;
+- koneksi tersambung ke database bernama potongannya (kalau ada), dan potongan itu **tidak** berakhiran `_test`;
+- K149 melihat `current_database()` = potongan → `not_test` (atau `mismatch`) → **nol TRUNCATE**.
+
+Jadi pengaman gagal ke arah aman (fail closed). Ini salah satu kasus nyata di mana cek `current_database()` menangkap hal yang tidak terlihat dari URL saja. Gilang boleh menambahkannya sebagai contoh uji unit `checkResetTarget` (tanpa PostgreSQL): `actual` = 63 karakter pertama dari `'a'.repeat(60) + '_koskita_test'`, `expected` = nama utuhnya → `not_test`. Ini opsional, bukan syarat iterasi.
+
+### 22.3 Saran kecil untuk Eko: query `current_database()` (bukan blok)
+
+```ts
+const [row] = await prisma.$queryRaw<{ name: string }[]>`SELECT current_database()::text AS name`;
+```
+
+- **`::text`**: `current_database()` bertipe `name`, bukan `text`. `pg_tables.tablename` yang sudah dipakai `resetDatabase` juga bertipe `name`, jadi kemungkinan besar Prisma 6 membacanya sebagai string tanpa masalah. Cast ke `text` membuat hasilnya pasti string di semua versi Prisma dan tidak menambah biaya apa pun.
+- **`AS name`**: tanpa alias, nama kolomnya `current_database`. Alias membuat tipe hasil di TS jelas.
+- Kalau `row` tidak ada atau `row.name` bukan string, perlakukan sebagai gagal (lempar error, nol TRUNCATE), jangan dianggap cocok.
+- Query ini hanya membaca fungsi bawaan server, jadi tidak butuh izin tambahan untuk user `koskita` dan tidak mengubah data.
+
+### 22.4 Penjaga "data tidak dobel" dan keamanan data untuk paket ini
+
+- **Tidak ada tabel baru untuk jatah login.** `release` (K140) tetap di memori. Kalau suatu hari dipindah ke PostgreSQL, rancangan di 20.5 tetap berlaku (`email_key UNIQUE`), dan `release` harus satu `UPDATE ... SET failures = failures - 1 WHERE email_key = $1 AND failures > 0` yang atomik (arsitektur 20.8 no. 3), ditambah `DELETE` kalau hasilnya 0.
+- **Database utama `koskita` tidak pernah dikosongkan:** sekarang ada tiga lapis berurutan, yaitu K128 (URL tes berakhiran `_test` dan beda dari URL utama), K130 (`DATABASE_URL` proses tes ditimpa URL tes), dan K149 (`current_database()` sama persis dengan nama di URL tes dan berakhiran `_test`).
+- **Daftar tabel yang tidak boleh di-truncate tidak berubah:** tetap `_prisma_migrations` dan `wallet_categories` (21.2), karena tidak ada tabel baru.
+
+### 22.5 Bukti pengecekan (27 Des 2026)
+
+- `node apps/backend/node_modules/prisma/build/index.js format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `node apps/backend/node_modules/prisma/build/index.js migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script`, lalu dihitung baris `CREATE TYPE` / `CREATE TABLE` / `CREATE [UNIQUE] INDEX` / `FOREIGN KEY` → **57**, sama dengan 20.7 dan 21.6. Tidak ada drift.
+- `git status --short` sebelum dokumen ini diedit: bersih. Commit terakhir yang menyentuh `apps/backend/prisma/` tetap commit lama; `apps/backend/prisma/` tidak berubah di iterasi ini.
+- Kode dicek: `parsePostgresUrl` sudah `decodeURIComponent` dan tidak `trim()` nama (`test-db-url.ts:35–43`); akhiran `_test` dicek tanpa peduli huruf besar (`:75`); `resetDatabase` saat ini belum punya cek `current_database()` (`db-app.ts:51–58`). Cek itu memang pekerjaan Eko di Langkah B (K149).
+- Perilaku PostgreSQL di 22.1–22.2 diambil dari perilaku server yang terdokumentasi (pencocokan nama di paket koneksi, pelipatan identifier tanpa kutip, batas `NAMEDATALEN`). **Belum dicoba di PostgreSQL hidup** di sesi ini (Docker/`psql` tidak bisa dijalankan, sama dengan 21.5). Cara cek cepatnya, kalau database tes sudah ada: `psql "postgresql://koskita:koskita@localhost:5432/KOSKITA_TEST" -c "select current_database()"` harus gagal "database does not exist" kalau yang ada hanya `koskita_test`.
+
+### 22.6 Asumsi
+
+29. (1.11) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 19, 21, 23, 25, dan 27). Kontrak tetap 1.6.0 dan arsitektur 20.5 menyatakan `apps/backend/prisma/` tidak berubah.
+30. (1.11) `db-env.ts` (K130) tetap menimpa `DATABASE_URL` dengan URL tes yang sudah di-`trim()` oleh `requireTestDatabaseUrl`, jadi `databaseNameOf(process.env.DATABASE_URL)` membaca nama yang sama dengan yang dipakai Prisma untuk koneksi.
