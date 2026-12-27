@@ -71,10 +71,9 @@ describe('QA-PMT-01 review ulang: hitungan gagal per email', () => {
     expect(await status(uc.login({ email: 'a@b.id', password: 'salah' }))).toBe(429);
   });
 
-  // QA-PMT-06 (bug terbuka): percobaan dihitung gagal SEBELUM hasilnya diketahui, dan hitungan hanya dihapus
-  // bila login berhasil. Error server (DB putus saat findByEmail) ikut dihitung sebagai gagal, padahal kontrak
-  // hanya menghitung `401 INVALID_CREDENTIALS`. 5 kali 500 -> pengguna dengan sandi benar dibalas 429.
-  it.failing('5 kali error server (bukan 401) tidak boleh mengunci email; sandi benar sesudahnya -> 200', async () => {
+  // QA-PMT-06 (ditutup PMT-11): error server sebelum vonis sandi mengembalikan jatah yang dipesan `hit`,
+  // jadi hanya `401 INVALID_CREDENTIALS` yang dihitung gagal.
+  it('5 kali error server (bukan 401) tidak boleh mengunci email; sandi benar sesudahnya -> 200', async () => {
     let down = true;
     const { uc } = setup((inner): UserRepository => ({
       create: (input) => inner.create(input),

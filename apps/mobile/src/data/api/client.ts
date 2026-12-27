@@ -59,6 +59,7 @@ async function toAppError(res: Response): Promise<AppError> {
  */
 export class ApiClient {
   private refreshing: Promise<void> | null = null;
+  private expiring: Promise<void> | null = null;
 
   constructor(private readonly options: ApiClientOptions) {}
 
@@ -156,8 +157,22 @@ export class ApiClient {
     return 'ok';
   }
 
-  /** Hapus sesi; callback hanya dipanggil kalau memang masih ada sesi (pindah ke A1 sekali saja). */
-  private async expireSession(): Promise<void> {
+  /**
+   * Satu penghapusan sesi untuk semua request yang ditolak bersamaan (pola sama dengan `refreshOnce`),
+   * jadi `onSessionExpired` dipanggil tepat sekali. Setelah selesai flag dikosongkan lagi supaya
+   * sesi berikutnya yang berakhir tetap membawa pengguna ke layar Masuk.
+   */
+  private expireSession(): Promise<void> {
+    if (!this.expiring) {
+      this.expiring = this.doExpireSession().finally(() => {
+        this.expiring = null;
+      });
+    }
+    return this.expiring;
+  }
+
+  /** Hapus sesi; callback hanya dipanggil kalau memang masih ada sesi. */
+  private async doExpireSession(): Promise<void> {
     const hadSession = (await this.options.tokens.get()) !== null;
     await this.options.tokens.clear();
     if (hadSession) this.options.onSessionExpired();

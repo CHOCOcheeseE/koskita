@@ -141,9 +141,8 @@ describe('QA global-setup: semua pemanggilan Prisma memakai url tes (K131, 19.8 
     expect(err?.message).not.toContain('SandiRahasia9');
   });
 
-  // QA-PMT-08 (rendah): sandi yang mengandung karakter khusus ditulis %-encoded di URL. redact() hanya
-  // mengganti URL utuh (persis, dengan query) dan sandi versi ter-decode, jadi bentuk %-encoded lolos.
-  it.failing('QA-PMT-08: sandi ber-%-encoding di keluaran Prisma (URL tanpa query) tetap disamarkan', async () => {
+  // QA-PMT-08 (ditutup PMT-13): redact() kini juga menyamarkan sandi bentuk %-encoded.
+  it('QA-PMT-08: sandi ber-%-encoding di keluaran Prisma (URL tanpa query) tetap disamarkan', async () => {
     const url = 'postgresql://koskita:S%40ndi%23Rahasia@localhost:5432/koskita_test?schema=public';
     const echoed = 'postgresql://koskita:S%40ndi%23Rahasia@localhost:5432/koskita_test';
     const { globalSetup } = loadGlobalSetup({ DATABASE_URL_TEST: url, DATABASE_URL: MAIN }, [
@@ -200,7 +199,6 @@ describe('QA readDbTestEnv (K129: process.env menang atas .env)', () => {
   });
 
   it('nilai dari shell menang; snapshot url utama menang atas DATABASE_URL yang sudah ditimpa', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { readDbTestEnv, MAIN_URL_SNAPSHOT } = jest.requireActual('./db-test-env');
     process.env.DATABASE_URL_TEST = OK_URL;
     process.env.DATABASE_URL = OK_URL; // sudah ditimpa db-env

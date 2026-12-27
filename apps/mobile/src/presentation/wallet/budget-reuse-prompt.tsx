@@ -51,7 +51,7 @@ export function NoBudgetSection({
       </View>
     );
   }
-  const offer = reuseOffer(null, previous.data);
+  const offer = reuseOffer(previous.data);
   if (!offer) {
     return <EmptyState message={emptyMessage} actionLabel="Atur anggaran" onAction={() => openBudgetForm(month)} />;
   }

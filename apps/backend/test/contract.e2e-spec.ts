@@ -25,6 +25,8 @@ describe('kepatuhan kontrak OpenAPI (e2e)', () => {
     template: string,
     status: number,
     opts: { params?: Record<string, string>; token?: string; body?: unknown; query?: string } = {},
+    // Body sudah divalidasi skema kontrak di bawah; tes membaca field-nya langsung tanpa tipe per endpoint.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ): Promise<any> {
     let url = template;
     for (const [k, v] of Object.entries(opts.params ?? {})) url = url.replace(`{${k}}`, v);

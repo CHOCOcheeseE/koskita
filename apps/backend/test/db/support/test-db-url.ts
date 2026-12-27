@@ -93,6 +93,71 @@ export function checkTestDatabaseUrl(testUrl: string | undefined, mainUrl: strin
   return { ok: true, url: raw, database: test.database, host: test.host, port: test.port };
 }
 
+/** Nama database hasil decode, apa adanya (tanpa huruf kecil). null kalau URL tidak valid atau tanpa nama. */
+export function databaseNameOf(url: string | undefined): string | null {
+  const raw = url?.trim() ?? '';
+  if (raw === '') return null;
+  return parsePostgresUrl(raw)?.database ?? null;
+}
+
+export type ResetTargetCheck =
+  | { ok: true }
+  | { ok: false; reason: 'no_expected' | 'not_test' | 'mismatch'; message: string };
+
+/**
+ * Pengaman kedua sebelum TRUNCATE (K149, K150). Murni. Urutan cek: no_expected → not_test → mismatch.
+ * `actual` = hasil `SELECT current_database()`, `expected` = nama database dari URL tes.
+ * Akhiran `_test` dicek tanpa peduli huruf besar (sama dengan K128); kesamaan nama dicek persis.
+ */
+export function checkResetTarget(actual: string, expected: string | null): ResetTargetCheck {
+  if (expected === null) {
+    return { ok: false, reason: 'no_expected', message: 'resetDatabase dibatalkan: nama database tes tidak terbaca dari DATABASE_URL' };
+  }
+  if (!actual.toLowerCase().endsWith('_test')) {
+    return { ok: false, reason: 'not_test', message: `resetDatabase dibatalkan: database ${actual} tidak berakhiran _test` };
+  }
+  if (actual !== expected) {
+    return {
+      ok: false,
+      reason: 'mismatch',
+      message: `resetDatabase dibatalkan: terhubung ke ${actual}, padahal URL tes menunjuk ${expected}`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Samarkan URL tes dan sandinya di keluaran Prisma (K148). Bentuk yang disamarkan, terpanjang dulu:
+ * URL utuh, sandi mentah ter-encode, sandi hasil decode. Bentuk kosong dilewati, bentuk sama tidak diulang.
+ */
+export function redact(output: string, testUrl: string): string {
+  let encoded = '';
+  try {
+    encoded = new URL(testUrl).password;
+  } catch {
+    encoded = '';
+  }
+  let decoded = '';
+  try {
+    decoded = decodeURIComponent(encoded);
+  } catch {
+    decoded = '';
+  }
+  const forms: [string, string][] = [
+    [testUrl, '<DATABASE_URL_TEST>'],
+    [encoded, '***'],
+    [decoded, '***'],
+  ];
+  const seen = new Set<string>();
+  let text = output;
+  for (const [form, mask] of forms.sort((a, b) => b[0].length - a[0].length)) {
+    if (form === '' || seen.has(form)) continue;
+    seen.add(form);
+    text = text.split(form).join(mask);
+  }
+  return text;
+}
+
 /** Lempar Error(message) kalau ditolak; balas url tes kalau lolos. Dipakai global setup dan db-env. */
 export function requireTestDatabaseUrl(env: Record<string, string | undefined>): string {
   const result = checkTestDatabaseUrl(env.DATABASE_URL_TEST, env.DATABASE_URL);

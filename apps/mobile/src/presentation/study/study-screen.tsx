@@ -25,7 +25,6 @@ import {
 } from './open-request';
 import { deadlineText, TaskDeadlineBadge, taskSpeech } from './task-badge';
 
-
 // Segmen terakhir diingat selama aplikasi terbuka.
 let lastSegment: Segment = 'jadwal';
 let lastTaskStatus: TaskStatus = 'belum';

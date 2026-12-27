@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BACKEND_ROOT, readDbTestEnv } from './db-test-env';
-import { checkTestDatabaseUrl } from './test-db-url';
+import { checkTestDatabaseUrl, redact } from './test-db-url';
 
 /**
  * globalSetup suite db (K127, K129, K131, K132).
@@ -63,17 +63,4 @@ function friendlyHint(output: string, where: string, database: string): string {
   if (output.includes('P1003')) return `Database ${database} belum ada. Buat dulu dengan SQL di docs/cara-menjalankan.md.`;
   if (output.includes('P1000')) return 'User atau sandi PostgreSQL ditolak. Cek DATABASE_URL_TEST.';
   return 'Lihat keluaran Prisma di bawah.';
-}
-
-/** Sandi di URL tes tidak boleh ikut tercetak. */
-function redact(output: string, testUrl: string): string {
-  let password = '';
-  try {
-    password = decodeURIComponent(new URL(testUrl).password);
-  } catch {
-    password = '';
-  }
-  let text = output.split(testUrl).join('<DATABASE_URL_TEST>');
-  if (password) text = text.split(password).join('***');
-  return text;
 }

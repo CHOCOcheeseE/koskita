@@ -6,6 +6,7 @@ import { TASK_KINDS, type TaskKind, type TaskStatus } from '../domain/rules';
 
 const TIME_MESSAGE = (field: string) => ({ message: `${field} harus jam format HH:mm, contoh 08:00` });
 const TASK_STATUSES: TaskStatus[] = ['belum', 'selesai'];
+
 export class ScheduleInputDto {
   @IsDefined()
   @Trim()

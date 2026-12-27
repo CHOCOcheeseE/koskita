@@ -64,11 +64,24 @@ export class AuthUseCases {
     // Balasan sama untuk email terdaftar atau tidak, dan sandi saat terkunci tidak pernah dicek.
     if (!(await this.attempts.hit(key, now, limit))) throw tooManyRequests();
 
-    const found = await this.users.findByEmail(key);
-    this.dummyHash ??= this.hasher.hash('akun-tidak-ada');
-    const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await this.dummyHash));
-    // bcrypt hanya membaca 72 byte pertama; sandi yang lebih panjang tidak pernah terdaftar, jadi pasti salah.
-    const ok = matches && new TextEncoder().encode(input.password).length <= MAX_PASSWORD_BYTES;
+    // Fase vonis sandi. Hanya bagian ini yang dibungkus try: kalau error sebelum vonis diketahui
+    // (DB putus, bcrypt gagal), jatah dikembalikan supaya hanya kredensial salah yang dihitung gagal.
+    // INVALID_CREDENTIALS sengaja dilempar di luar try, jadi tebakan yang sampai ke compare selalu terhitung.
+    let found: Awaited<ReturnType<UserRepository['findByEmail']>>;
+    let ok: boolean;
+    try {
+      found = await this.users.findByEmail(key);
+      this.dummyHash ??= this.hasher.hash('akun-tidak-ada');
+      const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await this.dummyHash));
+      // bcrypt hanya membaca 72 byte pertama; sandi yang lebih panjang tidak pernah terdaftar, jadi pasti salah.
+      ok = matches && new TextEncoder().encode(input.password).length <= MAX_PASSWORD_BYTES;
+    } catch (error) {
+      // Jangan simpan promise hash tiruan yang mungkin ditolak; dibuat ulang di login berikutnya.
+      this.dummyHash = undefined;
+      // Gagal mengembalikan jatah tidak boleh menutupi error asli.
+      await this.attempts.release(key, now, limit).catch(() => undefined);
+      throw error;
+    }
     if (!found || !ok) {
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi salah');
     }

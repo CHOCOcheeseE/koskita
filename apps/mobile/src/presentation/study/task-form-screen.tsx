@@ -22,7 +22,6 @@ import { useDeleteTask, useSaveTask, useSchedules, useTask } from './hooks';
 import { pendingEditText, TASK_FORM_TEXT } from './task-form-text';
 
 const NO_COURSE = '__none__';
-const TEXT = TASK_FORM_TEXT;
 
 /** K3 · Form tugas (tambah / ubah) */
 export function TaskFormScreen() {
@@ -77,10 +76,10 @@ function TaskFormBody({ id, initial }: { id?: string; initial: TaskForm }) {
   const form = useForm<TaskForm>({ resolver: zodResolver(taskSchema), defaultValues: initial });
   const [kind, date, time] = useWatch({ control: form.control, name: ['kind', 'date', 'time'] });
   const isPast = new Date(wibToUtcIso(date, time)).getTime() < clock.now().getTime();
-  const text = TEXT[kind];
+  const text = TASK_FORM_TEXT[kind];
   const title = id ? text.editTitle : text.newTitle;
   // Item di server (untuk dialog dan tombol hapus) memakai jenis yang tersimpan.
-  const stored = TEXT[initial.kind];
+  const stored = TASK_FORM_TEXT[initial.kind];
   // `400 details.kind` tidak mungkin dari UI; kalau tetap terjadi, pesan server tampil di bawah baris Jenis.
   const kindServerError = isAppError(save.error) ? save.error.details?.kind : undefined;
 

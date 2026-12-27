@@ -120,7 +120,7 @@ describe('previousMonth: semua bulan dan batas tahun', () => {
 describe('fungsi murni: nilai batas', () => {
   it('anggaran maksimum 100.000.000 ditawarkan apa adanya', () => {
     const max = status('2026-12', 100_000_000, 0);
-    expect(reuseOffer(null, max)).toEqual({ amount: 100_000_000, fromMonth: '2026-12' });
+    expect(reuseOffer(max)).toEqual({ amount: 100_000_000, fromMonth: '2026-12' });
     expect(budgetPrefill(null, max)).toEqual({ amount: 100_000_000, fromMonth: '2026-12' });
   });
 
@@ -305,7 +305,7 @@ describe('usePreviousBudget di atas query-core asli (K77, K78, K80)', () => {
     const unsub = obs.subscribe(() => undefined);
     await new Promise((r) => setTimeout(r, 0));
     expect(hookData(obs.getCurrentResult())).toBeNull();
-    expect(reuseOffer(null, hookData(obs.getCurrentResult()))).toBeNull();
+    expect(reuseOffer(hookData(obs.getCurrentResult()))).toBeNull();
     unsub();
   });
 

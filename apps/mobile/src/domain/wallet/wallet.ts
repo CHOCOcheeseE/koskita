@@ -174,11 +174,11 @@ export function lastMonthRecap(previous: LoadedBudget): LastMonthRecap | null {
 }
 
 /**
- * Tawaran "Pakai Rp… lagi" (DPT-07c). Hanya jika bulan berjalan pasti belum punya anggaran (`null`)
- * dan bulan lalu ada. Status bulan ini tidak diketahui (`undefined`) → tidak menawarkan simpan.
+ * Tawaran "Pakai Rp… lagi" (DPT-07c) bila bulan lalu ada. Pemanggil hanya memakainya saat bulan
+ * berjalan pasti belum punya anggaran (ajakan di Beranda/Dompet tampil untuk status `null` saja).
  */
-export function reuseOffer(current: LoadedBudget, previous: LoadedBudget): { amount: number; fromMonth: string } | null {
-  if (current !== null || !previous) return null;
+export function reuseOffer(previous: LoadedBudget): { amount: number; fromMonth: string } | null {
+  if (!previous) return null;
   return { amount: previous.amount, fromMonth: previous.month };
 }
 

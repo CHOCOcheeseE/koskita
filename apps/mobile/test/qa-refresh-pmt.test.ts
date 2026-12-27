@@ -119,10 +119,10 @@ describe('QA klien refresh 1.6.0', () => {
     expect(onExpired.mock.calls.length).toBe(1);
   });
 
-  // QA-PMT-07 (bug terbuka, sisa QA-PMT-04): `expireSession` cek-lalu-hapus tidak atomik. Dua request paralel
-  // yang sama-sama dibalas 401 bukan TOKEN_EXPIRED (mis. UNAUTHENTICATED setelah JWT_SECRET backend diganti)
-  // sama-sama membaca token masih ada sebelum salah satunya menghapus -> callback terpanggil 2x.
-  it.failing('dua 401 UNAUTHENTICATED paralel -> onSessionExpired cukup sekali', async () => {
+  // QA-PMT-07 (diperbaiki, PMT-12): `expireSession` memakai satu janji bersama seperti `refreshOnce`.
+  // Dua request paralel yang sama-sama dibalas 401 bukan TOKEN_EXPIRED (mis. UNAUTHENTICATED setelah
+  // JWT_SECRET backend diganti) hanya memanggil callback sekali.
+  it('dua 401 UNAUTHENTICATED paralel -> onSessionExpired cukup sekali', async () => {
     const tokens = memoryTokens({ accessToken: 'akses-1', refreshToken: 'r1' });
     const onExpired = jest.fn();
     const f = fakeFetch(() => json(401, { error: { code: 'UNAUTHENTICATED', message: 'Silakan masuk dulu' } }));
@@ -131,6 +131,56 @@ describe('QA klien refresh 1.6.0', () => {
     await Promise.allSettled([api.request('GET', '/v1/me'), api.request('GET', '/v1/groups')]);
     expect(tokens.peek()).toBeNull();
     expect(onExpired.mock.calls.length).toBe(1);
+  });
+
+  it('PMT-12: tiga 401 UNAUTHENTICATED paralel -> onSessionExpired cukup sekali, semua request tetap ditolak', async () => {
+    const tokens = memoryTokens({ accessToken: 'akses-1', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch(() => json(401, { error: { code: 'UNAUTHENTICATED', message: 'Silakan masuk dulu' } }));
+    restore = f.restore;
+    const api = client(tokens, onExpired);
+    const results = await Promise.allSettled([
+      api.request('GET', '/v1/home/today'),
+      api.request('GET', '/v1/study/tasks'),
+      api.request('GET', '/v1/wallet/budget'),
+    ]);
+    expect(results.map((r) => (r.status === 'rejected' ? (r.reason as { code: string }).code : 'ok'))).toEqual([
+      'UNAUTHENTICATED',
+      'UNAUTHENTICATED',
+      'UNAUTHENTICATED',
+    ]);
+    expect(tokens.peek()).toBeNull();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('PMT-12: 401 langsung dan refresh gagal bersamaan -> onSessionExpired cukup sekali', async () => {
+    const tokens = memoryTokens({ accessToken: 'akses-1', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch(async (c) => {
+      if (c.url.endsWith('/v1/auth/refresh')) return json(401, { error: { code: 'SESSION_EXPIRED', message: 'x' } });
+      if (c.url.endsWith('/v1/me')) return json(401, { error: { code: 'UNAUTHENTICATED', message: 'Silakan masuk dulu' } });
+      return expired();
+    });
+    restore = f.restore;
+    const api = client(tokens, onExpired);
+    await Promise.allSettled([api.request('GET', '/v1/me'), api.request('GET', '/v1/groups')]);
+    expect(tokens.peek()).toBeNull();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('PMT-12: sesi berakhir -> masuk lagi -> sesi berakhir lagi = callback total 2 kali (flag tidak macet)', async () => {
+    const tokens = memoryTokens({ accessToken: 'akses-1', refreshToken: 'r1' });
+    const onExpired = jest.fn();
+    const f = fakeFetch(() => json(401, { error: { code: 'UNAUTHENTICATED', message: 'Silakan masuk dulu' } }));
+    restore = f.restore;
+    const api = client(tokens, onExpired);
+    await Promise.allSettled([api.request('GET', '/v1/me'), api.request('GET', '/v1/groups')]);
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    // Pengguna masuk lagi: token baru tersimpan.
+    await tokens.save({ accessToken: 'akses-2', refreshToken: 'r2' });
+    await Promise.allSettled([api.request('GET', '/v1/me'), api.request('GET', '/v1/groups')]);
+    expect(tokens.peek()).toBeNull();
+    expect(onExpired).toHaveBeenCalledTimes(2);
   });
 
   it('logout tanpa sesi tidak mengirim request apa pun', async () => {

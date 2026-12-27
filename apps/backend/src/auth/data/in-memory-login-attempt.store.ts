@@ -1,4 +1,4 @@
-import { reserveAttempt } from '../domain/login-attempts';
+import { releaseAttempt, reserveAttempt } from '../domain/login-attempts';
 import { LoginAttemptLimit, LoginAttemptRecord, LoginAttemptStore } from '../domain/ports';
 
 /** Batas jumlah entri sebelum rekaman yang jendelanya sudah lewat dibuang. */
@@ -21,14 +21,19 @@ export class InMemoryLoginAttemptStore implements LoginAttemptStore {
     return this.records.size;
   }
 
+  /** Untuk memeriksa isi di tes; bukan bagian port `LoginAttemptStore`. */
   async get(key: string): Promise<LoginAttemptRecord | null> {
     const record = this.records.get(key);
     return record ? { ...record } : null;
   }
 
-  async set(key: string, record: LoginAttemptRecord): Promise<void> {
-    this.records.set(key, { ...record });
-    if (this.records.size > this.sweepThreshold) this.sweep();
+  /** Atomik seperti `hit`: baca dan tulis sinkron tanpa `await` di antaranya. */
+  async release(key: string, now: Date, limit: LoginAttemptLimit): Promise<void> {
+    const current = this.records.get(key);
+    if (!current) return;
+    const record = releaseAttempt(current, now, limit);
+    if (record) this.records.set(key, { ...record });
+    else this.records.delete(key);
   }
 
   async delete(key: string): Promise<void> {

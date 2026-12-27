@@ -217,6 +217,8 @@ function BudgetBlock({ budget, month, editable }: { budget: BudgetStatus; month:
 function WeekRow({ week }: { week: WeeklyAllowance }) {
   const line = weekLine(week);
   if (!line) return null;
+  // Teks detail dihitung sekali; baris `remaining` disusun sendiri karena angkanya ditebalkan.
+  const detail = line.kind === 'remaining' ? null : weekDetailText(line);
   return (
     <View style={styles.week} accessible accessibilityLabel={weekWalletSpeech(line, week)}>
       <Txt variant="label" color="inkMuted">
@@ -232,11 +234,11 @@ function WeekRow({ week }: { week: WeeklyAllowance }) {
         </Txt>
       ) : line.kind === 'over' ? (
         <Txt variant="bodyStrong" color="statusUnpaid" tabular>
-          {weekDetailText(line)}
+          {detail}
         </Txt>
       ) : (
         <Txt variant="body" color="inkMuted">
-          {weekDetailText(line)}
+          {detail}
         </Txt>
       )}
     </View>

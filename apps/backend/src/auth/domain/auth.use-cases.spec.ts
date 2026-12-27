@@ -148,11 +148,12 @@ describe('AuthUseCases', () => {
     it('terkunci + sandi benar -> 429, findByEmail dan compare tidak dipanggil', async () => {
       const { uc, attempts, clock } = setup();
       await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
-      await attempts.set('a@b.id', { firstFailureAt: clock.now(), failures: 5 });
+      const limit = { maxFailures: settings.loginMaxFailures, windowMs: settings.loginWindowMs };
+      for (let i = 0; i < 5; i++) await attempts.hit('a@b.id', clock.now(), limit);
       const users = { findByEmail: jest.fn(), findById: jest.fn(), create: jest.fn(), update: jest.fn() };
       const spyHasher = { hash: jest.fn(async (p: string) => `hash:${p}`), compare: jest.fn(async () => true) };
       const locked = setup({ users, hasher: spyHasher });
-      await locked.attempts.set('a@b.id', { firstFailureAt: locked.clock.now(), failures: 5 });
+      for (let i = 0; i < 5; i++) await locked.attempts.hit('a@b.id', locked.clock.now(), limit);
       await expect(locked.uc.login({ email: ' A@B.id ', password: 'rahasia123' })).rejects.toMatchObject({
         status: 429,
         code: 'TOO_MANY_REQUESTS',

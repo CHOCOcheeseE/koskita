@@ -10,21 +10,21 @@ import {
   type BudgetStatus,
   type WalletRepository,
 } from '../src/domain/wallet/wallet';
-import { formatMonthName } from '../src/shared/format';
+import { queryKeys } from '../src/presentation/shared/query-keys';
 import {
   ALLOWANCE_FOCUS_TTL_MS,
   clearAllowanceFocus,
-  previousBudgetView,
   createSingleFlight,
   isMonthChanged,
   MONTH_CHANGED_TOAST,
+  previousBudgetView,
   requestAllowanceFocus,
   savedBudgetToast,
   setBudgetMutationOptions,
   takeAllowanceFocus,
   type SetBudgetInput,
 } from '../src/presentation/wallet/budget-save';
-import { queryKeys } from '../src/presentation/shared/query-keys';
+import { formatMonthName } from '../src/shared/format';
 
 /** Contoh uji bersama arsitektur 15.7 (DPT-07). */
 function budget(month: string, amount: number, totalExpense: number): BudgetStatus {
@@ -73,7 +73,7 @@ describe('budgetPrefill / lastMonthRecap / reuseOffer', () => {
       tone: 'over',
       difference: 120_000,
     });
-    expect(reuseOffer(null, DES_OVER)).toEqual({ amount: 1_500_000, fromMonth: '2026-12' });
+    expect(reuseOffer(DES_OVER)).toEqual({ amount: 1_500_000, fromMonth: '2026-12' });
   });
 
   it('no. 2: Desember sisa 120.000 → nada under', () => {
@@ -84,19 +84,20 @@ describe('budgetPrefill / lastMonthRecap / reuseOffer', () => {
   it('no. 4: Desember 404 → tanpa isian, kilas, dan tawaran', () => {
     expect(budgetPrefill(null, null)).toEqual({ amount: null, fromMonth: null });
     expect(lastMonthRecap(null)).toBeNull();
-    expect(reuseOffer(null, null)).toBeNull();
+    expect(reuseOffer(null)).toBeNull();
   });
 
-  it('no. 5: Januari sudah diatur → angka Januari tanpa petunjuk, kilas tetap, tanpa tawaran', () => {
+  // Tanpa tawaran untuk no. 5 dan no. 9 dijaga pemanggil: ajakan "Pakai lagi" hanya dirender saat
+  // status bulan ini `null` (PMT-16, parameter `current` di `reuseOffer` dihapus).
+  it('no. 5: Januari sudah diatur → angka Januari tanpa petunjuk, kilas tetap', () => {
     expect(budgetPrefill(JAN, DES_OVER)).toEqual({ amount: 1_700_000, fromMonth: null });
     expect(lastMonthRecap(DES_OVER)).not.toBeNull();
-    expect(reuseOffer(JAN, DES_OVER)).toBeNull();
   });
 
   it('no. 6: GET Desember gagal (undefined) → sama seperti tidak ada data', () => {
     expect(budgetPrefill(null, undefined)).toEqual({ amount: null, fromMonth: null });
     expect(lastMonthRecap(undefined)).toBeNull();
-    expect(reuseOffer(null, undefined)).toBeNull();
+    expect(reuseOffer(undefined)).toBeNull();
   });
 
   it('no. 8: keluar pas sama dengan anggaran → under, sisa 0', () => {
@@ -104,8 +105,7 @@ describe('budgetPrefill / lastMonthRecap / reuseOffer', () => {
     expect([recap?.tone, recap?.difference]).toEqual(['under', 0]);
   });
 
-  it('no. 9: GET Januari gagal (undefined) → tidak menawarkan simpan', () => {
-    expect(reuseOffer(undefined, DES_OVER)).toBeNull();
+  it('no. 9: GET Januari gagal (undefined) → isian D3 tetap dari Desember', () => {
     expect(budgetPrefill(undefined, DES_OVER)).toEqual({ amount: 1_500_000, fromMonth: '2026-12' });
   });
 

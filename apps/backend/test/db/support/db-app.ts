@@ -44,15 +44,5 @@ export async function createDbTestApp(now: Date = DEFAULT_NOW): Promise<DbTestAp
   };
 }
 
-/** Tabel yang tidak boleh dikosongkan (K133): riwayat migrasi dan tabel acuan kategori Dompet. */
-const KEEP_TABLES = ['_prisma_migrations', 'wallet_categories'];
-
-/** Kosongkan semua tabel aplikasi di schema public. Daftar dinamis supaya tabel baru ikut terhapus. */
-export async function resetDatabase(prisma: PrismaService): Promise<void> {
-  const rows = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`;
-  const tables = rows.map((r) => r.tablename).filter((name) => !KEEP_TABLES.includes(name));
-  if (tables.length === 0) return;
-  const list = tables.map((name) => `"public"."${name.replace(/"/g, '""')}"`).join(', ');
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
-}
+/** Kosongkan tabel aplikasi setelah cek current_database() (K133, K149). Isi ada di reset-database.ts. */
+export { resetDatabase } from './reset-database';
