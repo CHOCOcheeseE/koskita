@@ -1,6 +1,6 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.9 · 27 Desember 2026 (Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.10 · 27 Desember 2026 (Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.6.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
@@ -21,6 +21,8 @@
 **Perubahan versi 1.8 (Iterasi 25 Des 2026, DPT-08 "Jatah minggu ini"):** **skema dan migrasi tidak berubah.** Kontrak 1.5.0 hanya menambah skema respons `WeeklyAllowance` dan field `BudgetStatus.week`; semua angkanya turunan dari `budgets.amount` dan `transactions` yang sudah ada, jadi dihitung saat request dan tidak disimpan. `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0, sesuai arsitektur 17.6 Langkah B dan cek Joko "`git diff apps/backend/prisma/` kosong"). Bagian 19 menjelaskan pemetaan tiap field ke tabel, dua query agregat tambahan dan index yang menutupnya (konfirmasi asumsi arsitektur 17.11 no. 1), serta kenapa sengaja tidak ada tabel atau kolom "jatah mingguan".
 
 **Perubahan versi 1.9 (Pematangan 27 Des 2026, paket pengerasan keamanan PMT-01 s.d. PMT-06):** **skema dan migrasi tidak berubah.** Deteksi reuse refresh token memakai kolom `refresh_tokens.used_at`/`revoked_at` yang sudah ada sejak 1.0; kunci login per email dan semua batas laju disimpan di memori proses, bukan database (arsitektur K107, K114, K119). `schema.prisma` tidak disentuh (komentar acuan tetap 1.4.0), sesuai cek Joko "`git diff apps/backend/prisma/` kosong". Bagian 20 menjawab pertanyaan arsitektur 18.6 Langkah B: **index `refresh_tokens_user_id_idx` sudah ada sejak migrasi init**, jadi `revokeAllForUser` tidak perlu index baru. Juga ada pemetaan tiap status `ConsumeResult` ke kolom, satu saran kecil untuk `where` di `revokeAllForUser`, dan syarat retensi baris supaya deteksi reuse tetap jalan.
+
+**Perubahan versi 1.10 (Pematangan 27 Des 2026 #2, smoke test ke PostgreSQL asli PMT-07 s.d. PMT-10):** **skema dan migrasi tidak berubah**, karena cek drift tidak menemukan beda. Bagian 21 berisi hasil PMT-09 (Langkah B arsitektur 19.6): perbandingan isi empat migrasi dengan `schema.prisma` (cocok, 57 pernyataan DDL ditambah 12 CHECK), kenapa CHECK tulisan tangan tidak dianggap drift oleh `migrate diff` (K132), konfirmasi bahwa hanya `wallet_categories` yang tidak boleh di-truncate (K133), dan bukti dari kode Prisma 6.19.3 bahwa `migrate deploy` membuat `koskita_test` sendiri kalau belum ada. Ada satu catatan untuk Indah/Bagus: port 5433 di jalur Docker bisa bentrok dengan container `koskita` milik Lead PM. Langkah yang butuh PostgreSQL hidup (`migrate deploy`, `migrate status`, `migrate diff --from-url`) **belum dijalankan** di langkah ini dan tercatat sebagai belum teruji.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -947,3 +949,100 @@ Catatan untuk masa depan (tidak dikerjakan di fase ini): kalau nanti ada pembers
 
 25. (1.9) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 19, 21, dan 23). Kontrak 1.6.0 hanya menambah deskripsi dan respons `429`, tidak ada yang disimpan, dan arsitektur 18.6 meminta `git diff apps/backend/prisma/` kosong.
 26. (1.9) Umur refresh token tetap mengikuti `AuthSettings.refreshTokenTtlDays` yang ada; jumlah baris `refresh_tokens` per pengguna tumbuh satu per login/refresh dan tidak dibersihkan. Untuk aplikasi lokal ini masih kecil; pembersihan (20.4) baru dipertimbangkan kalau ada keluhan ukuran tabel.
+
+---
+
+## 21. Pematangan 2026-12-27 #2: Smoke test ke PostgreSQL asli (PMT-09), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 21 (PMT-07 s.d. PMT-10), `docs/02-arsitektur.md` bagian 19 (K124–K138, Langkah B di 19.6), kontrak 1.6.0 (tidak berubah).
+
+**Ringkasnya:** `schema.prisma` dan empat folder migrasi **cocok satu sama lain**, jadi `apps/backend/prisma/` tidak diubah (`git diff apps/backend/prisma/` kosong). Ketiga butir Langkah B dijawab di bawah. Yang butuh PostgreSQL hidup belum bisa dijalankan di sesi ini (lihat 21.5), dan akan terbukti otomatis lewat cek K132 saat `npm run test:db` pertama kali jalan.
+
+### 21.1 PMT-09: skema vs migrasi
+
+**Cara cek (tanpa database):** keluaran `migrate diff --from-empty --to-schema-datamodel` (DDL yang seharusnya dibuat oleh `schema.prisma`) dibandingkan per pernyataan dengan isi gabungan empat migrasi. Prisma CLI yang dipakai adalah paket lokal `apps/backend/node_modules/prisma` versi **6.19.3** (sesuai K131, bukan `npx prisma@latest`).
+
+| Jenis DDL | Dari `schema.prisma` | Dari migrasi | Asal di migrasi |
+|---|---|---|---|
+| `CREATE TYPE` (enum) | 7 | 7 | 6 di `init` + `TaskKind` di `task_kind` |
+| `CREATE TABLE` | 11 | 11 | `init` |
+| Kolom tambahan | `bills.due_date DATE`, `study_tasks.kind "TaskKind" NOT NULL DEFAULT 'tugas'` | sama | `ADD COLUMN` di `bill_due_date` dan `task_kind` |
+| `CREATE [UNIQUE] INDEX` | 25 | 25 | 24 di `init` + `bills_status_due_date_created_at_idx` di `bill_due_date` |
+| `FOREIGN KEY` | 14 | 14 | `init`, aksi `ON DELETE` sama persis (CASCADE / RESTRICT / SET NULL) |
+| `CHECK` | 0 (Prisma tidak menulis CHECK) | 12 | tulisan tangan di akhir `init` |
+| Data | - | `INSERT` 10 baris `wallet_categories`, `UPDATE` di `zero_share_settled` | bukan DDL, tidak dibandingkan `migrate diff` |
+
+Nama tiap index, urutan kolom, arah `DESC`, tipe kolom (`UUID`, `VARCHAR(n)`, `CHAR(n)`, `SMALLINT`, `DATE`, `TIMESTAMPTZ(3)`), dan default sudah dicocokkan satu per satu. **Tidak ada drift.** Urutan fisik kolom (`due_date` dan `kind` ada di akhir tabel karena `ADD COLUMN`) tidak dianggap beda oleh Prisma.
+
+**Kenapa 12 CHECK tidak membuat `migrate diff --exit-code` gagal (K132):** Prisma 6 tidak memodelkan CHECK constraint di `schema.prisma` dan tidak memasukkannya ke perbandingan. CHECK yang dibuat lewat SQL migrasi dibiarkan (tidak dihapus dan tidak dilaporkan). Jadi database tes hasil `migrate deploy` yang punya 12 CHECK tetap dianggap sama dengan `schema.prisma`. Kalau ternyata keluar kode `2` hanya karena CHECK, itu temuan penting dan harus dicatat Eko/Gilang di laporan (bukan diakali dengan menghapus CHECK).
+
+**Baris `CREATE SCHEMA IF NOT EXISTS "public"`** muncul di keluaran `--from-empty` Prisma 6.19, tapi tidak ada di migrasi. Ini bukan drift: di bentuk `--from-url` (K132) schema `public` sudah ada di database tes, jadi tidak muncul sebagai beda.
+
+### 21.2 Tabel yang tidak boleh di-truncate (K133)
+
+Dikonfirmasi: **hanya `_prisma_migrations` dan `wallet_categories`.**
+
+| Tabel | Ada data dari migrasi? | Boleh di-truncate per berkas tes? |
+|---|---|---|
+| `_prisma_migrations` | dicatat Prisma | **Tidak**. Kalau kosong, `migrate deploy` berikutnya mencoba menjalankan ulang `init` dan gagal karena tabel sudah ada. |
+| `wallet_categories` | ya, `INSERT` 10 baris di `init` | **Tidak**. FK `transactions.category → wallet_categories.code` (RESTRICT) membuat semua transaksi Dompet gagal. |
+| 10 tabel lain (`users`, `refresh_tokens`, `transactions`, `budgets`, `groups`, `group_members`, `bills`, `bill_shares`, `class_schedules`, `study_tasks`) | tidak, migrasi `zero_share_settled` hanya `UPDATE` baris yang sudah ada | ya |
+
+Catatan untuk `TRUNCATE ... CASCADE`:
+- `CASCADE` hanya merambat ke tabel yang **mereferensikan** tabel yang di-truncate. `wallet_categories` tidak mereferensikan tabel apa pun, jadi tidak akan ikut terhapus walaupun `transactions` di-truncate. Pengecualiannya aman.
+- FK `ON DELETE RESTRICT` (`bills.payer_id`, `bills.created_by_id`, `bill_shares.user_id`) tidak berlaku untuk `TRUNCATE`. Karena semua tabel itu ada di satu daftar yang sama, PostgreSQL menerimanya tanpa error.
+- `RESTART IDENTITY` tidak berpengaruh apa-apa (semua `id` UUID, tidak ada sequence). Boleh tetap ditulis.
+- Tabel baru di masa depan: kalau tabelnya diisi data acuan lewat migrasi (seperti `wallet_categories`), Fitri wajib menambahkannya ke daftar pengecualian di helper Eko dan menulisnya di bagian ini.
+
+### 21.3 Apakah `migrate deploy` membuat `koskita_test` sendiri?
+
+**Ya, dengan syarat user punya izin `CREATEDB`.** Dicek langsung di kode CLI lokal (`apps/backend/node_modules/prisma/build/index.js`, perintah `migrate deploy`): sebelum menerapkan migrasi, CLI mencoba konek, dan kalau gagal dengan kode `P1003` (database tidak ada), CLI membuat database itu lalu mencetak pesan "PostgreSQL database koskita_test created at ...". Kode error lain (mis. `P1001` server mati, `P1000` sandi salah) langsung dilempar.
+
+Bahan untuk Indah (`docs/cara-menjalankan.md`):
+- **Jalur A (PostgreSQL Windows):** user `koskita` sudah diberi `CREATEDB` di panduan, jadi `npm run test:db` pertama kali membuat `koskita_test` sendiri. Kalau user tidak punya izin itu, buat manual sekali: `CREATE DATABASE koskita_test OWNER koskita;` (sebagai `postgres`).
+- **Jalur B (Docker, K136):** initdb sudah membuat `koskita_test` dari `POSTGRES_DB`, jadi tidak ada langkah tambahan.
+- Pesan ramah `P1003` di 19.5 tetap berguna untuk kasus user tanpa `CREATEDB`.
+- Versi minimum PostgreSQL untuk Jalur A: **13**, karena `init` memakai `gen_random_uuid()` bawaan. Compose memakai 17.
+
+### 21.4 Catatan untuk Indah/Bagus: port 5433 di jalur Docker
+
+`apps/backend/.env` di mesin ini memakai `DATABASE_URL=...@localhost:5433/koskita`, artinya container `koskita` milik Lead PM (compose default `POSTGRES_PORT=5433`, `restart: unless-stopped`) dipakai sebagai database utama. K136 juga menjalankan project `koskita-test` di **5433**. Akibatnya:
+
+1. Kalau container utama sedang hidup, `npm run db:test:up` gagal karena port 5433 sudah dipakai. Data tidak rusak, tapi Lead PM bingung.
+2. Kalau Lead PM menulis `DATABASE_URL_TEST=...@localhost:5433/koskita_test`, pengaman K128 meloloskannya (nama database beda). Lalu `migrate deploy` (21.3) **membuat `koskita_test` di dalam container utama** dan suite mengosongkan tabel di sana. Database `koskita` sendiri tetap aman, karena `TRUNCATE` hanya di `koskita_test`. Hanya saja servernya bukan server tes yang dimaksud, dan `down -v` tidak membersihkannya.
+
+Saran (bukan blok, keputusan di Bagus/Indah): pakai **port 5434** untuk project `koskita-test` (`POSTGRES_PORT=5434`), dan `db:test:up` mencetak `DATABASE_URL_TEST` dengan port 5434. `infra/docker-compose.yml` tetap tidak perlu diubah karena port sudah dibaca dari env.
+
+### 21.5 Yang belum teruji (butuh PostgreSQL hidup)
+
+Di sesi langkah ini perintah yang menyentuh Docker, `psql`, atau layanan PostgreSQL tidak bisa dijalankan, jadi tiga cek berikut **belum dijalankan** dan baru terbukti saat Eko/Gilang/Indah menjalankan `npm run test:db`:
+
+| Cek | Perintah (selalu ke URL tes, env K131) | Hasil yang diharapkan |
+|---|---|---|
+| Migrasi bersih | `migrate deploy` | `4 migrations found`, keempatnya diterapkan, tanpa error |
+| Status | `migrate status` | `Database schema is up to date!` |
+| Drift (K132) | `migrate diff --from-url <url tes> --to-schema-datamodel prisma/schema.prisma --exit-code` | kode keluar `0`, keluaran kosong |
+| Data acuan | `SELECT count(*) FROM wallet_categories;` | `10` |
+| CHECK ikut terpasang | `SELECT count(*) FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace;` | `12` |
+
+Contoh pemanggilan manual yang aman (PowerShell, Jalur A), hanya kalau ingin cek di luar suite:
+
+```powershell
+$env:DATABASE_URL = "postgresql://koskita:koskita@localhost:5432/koskita_test?schema=public"
+node apps/backend/node_modules/prisma/build/index.js migrate status --schema apps/backend/prisma/schema.prisma
+```
+
+Pastikan nama database berakhiran `_test` sebelum menekan Enter. Jangan pernah menjalankan perintah ini dengan `DATABASE_URL` yang menunjuk `koskita`.
+
+### 21.6 Bukti pengecekan (27 Des 2026)
+
+- `node apps/backend/node_modules/prisma/build/index.js format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!"
+- `node apps/backend/node_modules/prisma/build/index.js migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` → 7 `CREATE TYPE` + 11 `CREATE TABLE` + 25 index + 14 FK = **57**, sama dengan 20.7.
+- Hitung pernyataan DDL di folder migrasi: `init` 67 (6 enum + 11 tabel + 24 index + 14 FK + 12 CHECK), `bill_due_date` 2, `task_kind` 2, `zero_share_settled` 0 (hanya `UPDATE`). Total 71. Dikurangi 12 CHECK dan 2 `ADD COLUMN` (sudah tercakup di `CREATE TABLE` versi skema), sisa **57**, sama dengan keluaran skema.
+- Versi Prisma lokal: `apps/backend/node_modules/prisma/package.json` → 6.19.3 (rentang `package.json` `^6.16.2`).
+- `apps/backend/prisma/` tidak berubah di iterasi ini.
+
+### 21.7 Asumsi
+
+27. (1.10) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0. Kontrak tetap 1.6.0 dan arsitektur 19.5 meminta `apps/backend/prisma/` tidak berubah kecuali ada drift. Drift tidak ditemukan.
+28. (1.10) Sikap Prisma 6 yang mengabaikan CHECK constraint saat diffing dianggap benar berdasarkan perilaku Prisma yang terdokumentasi. Ini baru benar-benar terbukti saat K132 jalan di database tes (21.5).
