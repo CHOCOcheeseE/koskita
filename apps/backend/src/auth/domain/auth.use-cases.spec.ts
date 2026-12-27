@@ -192,6 +192,17 @@ describe('AuthUseCases', () => {
       expect((await attempts.get('a@b.id'))!.failures).toBe(1);
     });
 
+    it('QA-PMT-01: 10 tebakan bersamaan -> paling banyak 5 dicek bcrypt, sisanya 429', async () => {
+      const spyHasher = { hash: jest.fn(async (p: string) => `hash:${p}`), compare: jest.fn(async (p: string, h: string) => h === `hash:${p}`) };
+      const { uc } = setup({ hasher: spyHasher });
+      await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });
+      const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => uc.login({ email: 'a@b.id', password: `tebak-${i}` })));
+      const statuses = results.map((r) => (r.status === 'rejected' ? (r.reason as { status: number }).status : 200));
+      expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+      expect(spyHasher.compare).toHaveBeenCalledTimes(5);
+    });
+
     it('5 gagal -> terkunci sampai 15 menit sejak gagal pertama, lalu bisa masuk', async () => {
       const { uc, clock } = setup();
       await uc.register({ email: 'a@b.id', password: 'rahasia123', name: 'Aa' });

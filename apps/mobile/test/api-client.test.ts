@@ -1,4 +1,5 @@
 import { ApiClient } from '../src/data/api/client';
+import { classifyRefreshFailure } from '../src/data/api/refresh-outcome';
 import type { TokenStorage } from '../src/data/api/token-storage';
 
 type Tokens = { accessToken: string; refreshToken: string };
@@ -161,6 +162,11 @@ describe('ApiClient', () => {
     expect(results.every((r) => r.status === 'rejected')).toBe(true);
     expect(onExpired).toHaveBeenCalledTimes(1);
     expect(tokens.peek()).toBeNull();
+  });
+
+  it('classifyRefreshFailure (K112): hanya 400/401 expired, sisanya transient', () => {
+    expect([400, 401].map(classifyRefreshFailure)).toEqual(['expired', 'expired']);
+    expect([403, 404, 418, 422, 429, 500, 503].map(classifyRefreshFailure).every((k) => k === 'transient')).toBe(true);
   });
 
   it('401 login salah (tanpa bearer) tidak menghapus sesi', async () => {

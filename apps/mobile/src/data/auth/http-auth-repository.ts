@@ -34,11 +34,14 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async logout(): Promise<void> {
-    const tokens = await this.api.tokens.get();
     try {
-      if (tokens) {
-        const body: Schemas['RefreshRequest'] = { refreshToken: tokens.refreshToken };
-        await this.api.request<void>('POST', '/v1/auth/logout', { body });
+      if (await this.api.tokens.get()) {
+        // Dibaca saat dikirim: kalau access token habis, klien refresh dulu dan logout mengirim token hasil rotasi.
+        const bodyFrom = async (): Promise<Schemas['RefreshRequest'] | undefined> => {
+          const current = await this.api.tokens.get();
+          return current ? { refreshToken: current.refreshToken } : undefined;
+        };
+        await this.api.request<void>('POST', '/v1/auth/logout', { bodyFrom });
       }
     } finally {
       await this.api.tokens.clear();

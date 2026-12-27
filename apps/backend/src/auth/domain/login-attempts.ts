@@ -1,9 +1,6 @@
-import { LoginAttemptRecord } from './ports';
+import { LoginAttemptLimit, LoginAttemptRecord } from './ports';
 
-export interface LoginLimit {
-  maxFailures: number;
-  windowMs: number;
-}
+export type LoginLimit = LoginAttemptLimit;
 
 function windowOpen(record: LoginAttemptRecord, now: Date, limit: LoginLimit): boolean {
   return now.getTime() < record.firstFailureAt.getTime() + limit.windowMs;
@@ -18,6 +15,20 @@ export function isLocked(record: LoginAttemptRecord | null, now: Date, limit: Lo
 export function recordFailure(record: LoginAttemptRecord | null, now: Date, limit: LoginLimit): LoginAttemptRecord {
   if (!record || !windowOpen(record, now, limit)) return { firstFailureAt: new Date(now.getTime()), failures: 1 };
   return { firstFailureAt: record.firstFailureAt, failures: record.failures + 1 };
+}
+
+/**
+ * Satu langkah cek + catat: terkunci → tidak diizinkan dan rekaman tidak berubah (kunci tidak diperpanjang);
+ * selain itu percobaan langsung dihitung gagal di depan supaya request bersamaan tidak bisa melewati batas.
+ * Login yang berhasil menghapus rekaman sesudahnya.
+ */
+export function reserveAttempt(
+  record: LoginAttemptRecord | null,
+  now: Date,
+  limit: LoginLimit,
+): { allowed: boolean; record: LoginAttemptRecord | null } {
+  if (isLocked(record, now, limit)) return { allowed: false, record };
+  return { allowed: true, record: recordFailure(record, now, limit) };
 }
 
 /** Kunci = email.trim().toLowerCase(), sama dengan normalisasi login. */

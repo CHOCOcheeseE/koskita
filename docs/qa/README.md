@@ -31,3 +31,4 @@ Catatan:
 - 2026-12-22: review DPT-07 lanjut anggaran bulan lalu, ringkasannya disusulkan di bagian 7 laporan 24 Des (tes: `apps/mobile/test/qa-budget-reuse.test.ts`, `apps/backend/test/qa-budget-rollover.e2e-spec.ts`)
 - [2026-12-24: review PRB-05/06/07 bulan anggaran ikut server](./2026-12-24-review.md) (tes: `apps/mobile/test/qa-budget-month.test.ts`)
 - [2026-12-25: review DPT-08 jatah minggu ini](./2026-12-25-review.md) (tes: `apps/backend/src/wallet/domain/qa-weekly-allowance.spec.ts`, `apps/backend/test/qa-weekly-allowance.e2e-spec.ts`, `apps/mobile/test/qa-week-allowance.test.ts`)
+- [2026-12-27: review paket pengerasan keamanan 1.6.0](./2026-12-27-review.md) (tes: `apps/backend/test/qa-pmt-security.e2e-spec.ts`, `apps/backend/src/auth/domain/qa-pmt-login-attempts.spec.ts`, `apps/mobile/test/qa-refresh-pmt.test.ts`)

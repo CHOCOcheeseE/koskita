@@ -46,11 +46,22 @@ export interface LoginAttemptRecord {
   failures: number;
 }
 
+export interface LoginAttemptLimit {
+  maxFailures: number;
+  windowMs: number;
+}
+
 /** Penyimpanan hitungan gagal login per email. Berbentuk Promise supaya bisa diganti penyimpanan lain. */
 export interface LoginAttemptStore {
   get(key: string): Promise<LoginAttemptRecord | null>;
   set(key: string, record: LoginAttemptRecord): Promise<void>;
   delete(key: string): Promise<void>;
+  /**
+   * Cek kunci dan catat satu percobaan sebagai gagal secara **atomik** (lihat `reserveAttempt`).
+   * Balas `false` bila terkunci. Implementasi wajib menjamin dua panggilan bersamaan tidak sama-sama
+   * membaca hitungan lama.
+   */
+  hit(key: string, now: Date, limit: LoginAttemptLimit): Promise<boolean>;
 }
 
 export interface PasswordHasher {

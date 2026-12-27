@@ -1,6 +1,6 @@
 import { AppError, tooManyRequests, validationFailed } from '../../common/domain/app-error';
 import { Clock } from '../../common/domain/clock';
-import { isLocked, loginAttemptKey, recordFailure } from './login-attempts';
+import { loginAttemptKey } from './login-attempts';
 import {
   AccessTokenSigner,
   AuthSettings,
@@ -59,9 +59,10 @@ export class AuthUseCases {
     const key = loginAttemptKey(input.email);
     const now = this.clock.now();
     const limit = { maxFailures: this.settings.loginMaxFailures, windowMs: this.settings.loginWindowMs };
-    // Cek kunci paling awal, sebelum mencari email dan bcrypt: balasan sama untuk email terdaftar atau tidak,
-    // dan sandi benar saat terkunci tidak pernah dicek (waktu respons tidak membocorkan apa pun).
-    if (isLocked(await this.attempts.get(key), now, limit)) throw tooManyRequests();
+    // Cek kunci + catat percobaan dalam satu langkah atomik, paling awal (sebelum mencari email dan bcrypt).
+    // Percobaan dihitung gagal di depan, jadi request bersamaan tidak bisa mencoba lebih dari batas.
+    // Balasan sama untuk email terdaftar atau tidak, dan sandi saat terkunci tidak pernah dicek.
+    if (!(await this.attempts.hit(key, now, limit))) throw tooManyRequests();
 
     const found = await this.users.findByEmail(key);
     this.dummyHash ??= this.hasher.hash('akun-tidak-ada');
@@ -69,7 +70,6 @@ export class AuthUseCases {
     // bcrypt hanya membaca 72 byte pertama; sandi yang lebih panjang tidak pernah terdaftar, jadi pasti salah.
     const ok = matches && new TextEncoder().encode(input.password).length <= MAX_PASSWORD_BYTES;
     if (!found || !ok) {
-      await this.attempts.set(key, recordFailure(await this.attempts.get(key), now, limit));
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau kata sandi salah');
     }
     await this.attempts.delete(key);

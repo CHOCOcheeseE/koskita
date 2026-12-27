@@ -20,6 +20,14 @@ describe('InMemoryLoginAttemptStore', () => {
     expect((await store.get('a@b.id'))!.failures).toBe(1);
   });
 
+  it('hit bersamaan: tepat 5 diizinkan, sisanya ditolak (atomik)', async () => {
+    const store = new InMemoryLoginAttemptStore(900_000, () => T);
+    const limit = { maxFailures: 5, windowMs: 900_000 };
+    const results = await Promise.all(Array.from({ length: 10 }, () => store.hit('a@b.id', T, limit)));
+    expect(results.filter(Boolean)).toHaveLength(5);
+    expect(await store.get('a@b.id')).toEqual({ firstFailureAt: T, failures: 5 });
+  });
+
   it('melewati ambang entri -> rekaman yang jendelanya lewat dibuang, yang masih aktif tetap', async () => {
     let now = T;
     const store = new InMemoryLoginAttemptStore(900_000, () => now, 3);

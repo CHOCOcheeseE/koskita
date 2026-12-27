@@ -1,4 +1,4 @@
-import { isLocked, loginAttemptKey, recordFailure } from './login-attempts';
+import { isLocked, loginAttemptKey, recordFailure, reserveAttempt } from './login-attempts';
 
 const limit = { maxFailures: 5, windowMs: 900_000 };
 const T = new Date('2026-12-27T03:00:00Z');
@@ -29,6 +29,26 @@ describe('login-attempts', () => {
   it('recordFailure: null -> 1 gagal; dalam jendela -> +1 dengan awal jendela tetap', () => {
     expect(recordFailure(null, T, limit)).toEqual({ firstFailureAt: T, failures: 1 });
     expect(recordFailure({ firstFailureAt: T, failures: 2 }, at(5 * MIN), limit)).toEqual({ firstFailureAt: T, failures: 3 });
+  });
+
+  it('reserveAttempt: belum terkunci -> diizinkan dan langsung dihitung gagal', () => {
+    expect(reserveAttempt(null, T, limit)).toEqual({ allowed: true, record: { firstFailureAt: T, failures: 1 } });
+    expect(reserveAttempt({ firstFailureAt: T, failures: 4 }, at(MIN), limit)).toEqual({
+      allowed: true,
+      record: { firstFailureAt: T, failures: 5 },
+    });
+  });
+
+  it('reserveAttempt: terkunci -> ditolak, rekaman tidak berubah (kunci tidak diperpanjang)', () => {
+    const locked = { firstFailureAt: T, failures: 5 };
+    expect(reserveAttempt(locked, at(10 * MIN), limit)).toEqual({ allowed: false, record: locked });
+  });
+
+  it('reserveAttempt: jendela lewat -> diizinkan dengan jendela baru', () => {
+    expect(reserveAttempt({ firstFailureAt: T, failures: 5 }, at(15 * MIN), limit)).toEqual({
+      allowed: true,
+      record: { firstFailureAt: at(15 * MIN), failures: 1 },
+    });
   });
 
   it('loginAttemptKey: trim + huruf kecil', () => {

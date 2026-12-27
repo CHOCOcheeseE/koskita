@@ -1,5 +1,6 @@
 import { AppError, NETWORK_ERROR_CODE } from '@/domain/shared/errors';
 
+import { classifyRefreshFailure, type RefreshOutcome } from './refresh-outcome';
 import type { components } from './schema';
 import type { TokenStorage } from './token-storage';
 
@@ -10,6 +11,11 @@ type Query = Record<string, string | number | null | undefined>;
 
 export type RequestOptions = {
   body?: unknown;
+  /**
+   * Body yang dibaca ulang setiap kali request dikirim (termasuk pengiriman ulang setelah refresh otomatis).
+   * Dipakai logout supaya yang dikirim refresh token terbaru, bukan yang sudah dirotasi.
+   */
+  bodyFrom?: () => Promise<unknown>;
   query?: Query;
   /** `false` untuk endpoint tanpa bearer (register, login, refresh). */
   auth?: boolean;
@@ -87,7 +93,8 @@ export class ApiClient {
 
   private async send(method: Method, path: string, options: RequestOptions, auth: boolean): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    const payload = options.bodyFrom ? await options.bodyFrom() : options.body;
+    if (payload !== undefined) headers['Content-Type'] = 'application/json';
     if (auth) {
       const tokens = await this.options.tokens.get();
       if (tokens) headers.Authorization = `Bearer ${tokens.accessToken}`;
@@ -98,7 +105,7 @@ export class ApiClient {
       return await fetch(buildUrl(this.options.baseUrl, path, options.query), {
         method,
         headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: payload === undefined ? undefined : JSON.stringify(payload),
         signal: controller.signal,
       });
     } catch {
@@ -121,28 +128,38 @@ export class ApiClient {
     return this.refreshing;
   }
 
-  /**
-   * Hanya 401/400 dari /auth/refresh (token tidak sah, termasuk reuse terdeteksi) yang menghapus sesi.
-   * 429, 5xx, dan jaringan putus adalah gangguan sementara: sesi tetap, request asal gagal dengan error itu.
-   */
+  /** Jalankan refresh lalu terjemahkan hasilnya: `expired` menghapus sesi, `transient` hanya melempar error. */
   private async doRefresh(): Promise<void> {
+    const outcome = await this.attemptRefresh();
+    if (outcome === 'ok') return;
+    if (outcome === 'expired') {
+      await this.expireSession();
+      throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
+    }
+    throw outcome.error;
+  }
+
+  /** Jaringan putus tetap dilempar sebagai `NETWORK` dari `send` (sesi tetap). */
+  private async attemptRefresh(): Promise<RefreshOutcome> {
     const current = await this.options.tokens.get();
-    if (!current) return this.sessionEnded();
+    // Tanpa token berarti sesi sudah dihapus (oleh request lain); `expireSession` tidak memanggil callback lagi.
+    if (!current) return 'expired';
     const body: Schemas['RefreshRequest'] = { refreshToken: current.refreshToken };
     const res = await this.send('POST', '/v1/auth/refresh', { body }, false);
-    if (res.status === 401 || res.status === 400) return this.sessionEnded();
-    if (!res.ok) throw await toAppError(res);
+    if (!res.ok) {
+      return classifyRefreshFailure(res.status) === 'expired'
+        ? 'expired'
+        : { kind: 'transient', error: await toAppError(res) };
+    }
     const tokens = (await res.json()) as Schemas['AuthTokens'];
     await this.options.tokens.save({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
+    return 'ok';
   }
 
-  private async sessionEnded(): Promise<never> {
-    await this.expireSession();
-    throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
-  }
-
+  /** Hapus sesi; callback hanya dipanggil kalau memang masih ada sesi (pindah ke A1 sekali saja). */
   private async expireSession(): Promise<void> {
+    const hadSession = (await this.options.tokens.get()) !== null;
     await this.options.tokens.clear();
-    this.options.onSessionExpired();
+    if (hadSession) this.options.onSessionExpired();
   }
 }

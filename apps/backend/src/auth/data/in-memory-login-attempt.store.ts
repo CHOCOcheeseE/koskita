@@ -1,4 +1,5 @@
-import { LoginAttemptRecord, LoginAttemptStore } from '../domain/ports';
+import { reserveAttempt } from '../domain/login-attempts';
+import { LoginAttemptLimit, LoginAttemptRecord, LoginAttemptStore } from '../domain/ports';
 
 /** Batas jumlah entri sebelum rekaman yang jendelanya sudah lewat dibuang. */
 export const LOGIN_ATTEMPT_SWEEP_THRESHOLD = 10_000;
@@ -32,6 +33,16 @@ export class InMemoryLoginAttemptStore implements LoginAttemptStore {
 
   async delete(key: string): Promise<void> {
     this.records.delete(key);
+  }
+
+  /** Atomik: baca dan tulis terjadi sinkron tanpa `await` di antaranya (satu event loop). */
+  async hit(key: string, now: Date, limit: LoginAttemptLimit): Promise<boolean> {
+    const { allowed, record } = reserveAttempt(this.records.get(key) ?? null, now, limit);
+    if (allowed && record) {
+      this.records.set(key, { ...record });
+      if (this.records.size > this.sweepThreshold) this.sweep();
+    }
+    return allowed;
   }
 
   private sweep(): void {
