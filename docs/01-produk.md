@@ -1554,3 +1554,152 @@ Status "selesai" baru diisi setelah butirnya lolos QA, audit, review akhir, dan 
 - Alur inti dari aplikasi tidak pernah kena `429` dalam pemakaian normal, dan refresh yang kena `429`/`5xx` tidak membuat pengguna ter-logout.
 - Audit Hendra menyatakan S3, S4, S5, S6, S7, dan N1 tertutup.
 - Tes lama tetap hijau: backend unit + e2e (351 tes per review 25 Des), mobile typecheck, lint, dan 344 tes.
+
+## 21. Fase pematangan, Iterasi 2026-12-27 #2: Smoke test ke PostgreSQL asli (PMT-07 s.d. PMT-10)
+
+> Ditulis Rina, Minggu 27 Desember 2026. Iterasi kedua **fase pematangan**. **Tidak ada fitur baru**, tidak ada layar, field, atau endpoint baru, dan kontrak API tidak berubah.
+
+### 21.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 20 (iterasi #1) | Paket 1 pengerasan keamanan PMT-01 s.d. PMT-06. Backlog 20.8 menaruh smoke test PostgreSQL + D1 di urutan pertama. |
+| Review akhir Joko 27 Des (paket keamanan) | **LOLOS.** Backend 39 suite / 428 tes, mobile 20 suite / 358 tes, build hijau. Catatan non-blok: (1) QA-PMT-06 error 500 saat login ikut dihitung gagal, (2) QA-PMT-07 `onSessionExpired` bisa terpanggil 2x, (3) nit port `LoginAttemptStore.get/set` + alias `LoginLimit`, (4) H27-1 diterima. Semuanya untuk paket 3. |
+| `docs/qa/2026-12-27-review.md` | Lolos di review ulang ke-1. Dua temuan rendah terbuka: QA-PMT-06 (backend) dan QA-PMT-07 (mobile), masing-masing sudah punya tes `it.failing`. |
+| `docs/security/audit-20261227.md` | Lolos. S3, S4, S5, S6, S7, N1 **tertutup**. Terbuka: H27-1 (diterima), H27-2/3/4 (info), D1 (rantai Prisma CLI, 4 high, tidak terjangkau dari API), D2. |
+| Kode (dicek langsung) | `apps/backend/test/support/app.ts`: **semua tes e2e menimpa setiap repository dengan versi memori** (`MemoryUserRepository`, dst.) dan `PrismaService` diganti objek kosong. Artinya empat file `prisma-*.repositories.ts` (auth, wallet, split-bill, study) dan `prisma-health.checker.ts` **tidak pernah dijalankan oleh tes mana pun** ke database sungguhan. Ada 4 migrasi (`init`, `bill_due_date`, `zero_share_settled`, `task_kind`). Prisma terpasang `^6.16.2`. |
+| `infra/docker-compose.yml` | Ada layanan `db` (PostgreSQL 17, port host `5433`, healthcheck `pg_isready`) dan `backend`. |
+| `docs/cara-menjalankan.md` | Jalur utama Lead PM memang **PostgreSQL asli di Windows** (port 5432, user `koskita` dengan izin `CREATEDB`). Docker ditandai "opsional". |
+| Laptop | Saya tidak bisa memeriksa apakah Docker atau `psql` terpasang (perintahnya butuh izin yang tidak tersedia di mode otomatis). Jadi butir ini **dirancang untuk dua jalur** dan statusnya ditentukan Indah/Gilang saat menjalankan. |
+
+Kesimpulan: 428 tes hijau semuanya lewat repository memori. Query Prisma yang sungguhan (pencabutan refresh token per pengguna, agregat Dompet dan jatah minggu ini, tagihan dengan porsi nol, jenis tugas ujian) belum pernah dibuktikan jalan di PostgreSQL. Ini celah terbesar sebelum tes di HP, karena di HP aplikasi **selalu** bicara dengan PostgreSQL asli.
+
+### 21.2 Riset singkat (27 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T46 | Panduan resmi Prisma untuk uji integrasi memakai PostgreSQL di Docker Compose (port host 5433) dan `DATABASE_URL` tes yang terpisah, lalu menjalankan migrasi sebelum tes. Jalur ini cocok dengan `infra/docker-compose.yml` kita yang juga memakai 5433. | [Prisma, Integration testing (v6)](https://www.prisma.io/docs/orm/v6/prisma-client/testing/integration-testing) |
+| T47 | Jebakan umum: container sudah jalan sebelum PostgreSQL siap menerima koneksi. Solusinya tunggu healthcheck dulu, baru migrasi dan tes. | [DEV Community, Prisma + Docker Compose di NestJS](https://dev.to/robson_idongesitsamuel_b/a-complete-guide-to-using-prisma-7-with-docker-and-docker-compose-in-nestjs-80i) |
+| T48 | Prisma 7 sudah rilis (7.0 menjadikan klien tanpa Rust sebagai bawaan, lalu ada 7.3 di Januari 2026), dan tag `latest` di npm sekarang menunjuk ke Prisma 8 (RC menurut changelog). Dari 6.x ke 7 ada perubahan yang memutus kompatibilitas, dan ada panduan upgrade khusus. | [Prisma, Upgrade to v7](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7), [Prisma changelog](https://www.prisma.io/changelog), [Prisma blog 7.0.0](https://www.prisma.io/blog/announcing-prisma-orm-7-0-0) |
+
+Catatan kejujuran data: T47 dari artikel komunitas. Status final Prisma 8 tidak bisa saya pastikan. Yang jelas, perintah apa pun yang memakai `prisma@latest` bisa menarik versi major baru, jadi skrip kita **wajib** memakai Prisma lokal dari `apps/backend` (versi terkunci di lockfile).
+
+### 21.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. Smoke test saja, di Prisma 6 yang sekarang | Baseline jujur: kalau gagal, pasti karena query/migrasi kita, bukan karena upgrade. Kecil, satu putaran uji. | D1 (4 high di CLI) belum tertutup. | **Dipilih** |
+| B. Smoke test + D1 naik ke Prisma 7 sekaligus | Menutup D1. | Upgrade major (generator, konfigurasi, adapter) mengubah banyak file backend. Kalau smoke test merah, tidak jelas penyebabnya upgrade atau bug lama. Melanggar "satu paket kecil". | Ditunda |
+| C. Lompati ke paket 3 (kerapian) | Bug kecil cepat beres. | Melanggar urutan Lead PM, dan celah terbesar (DB asli) tetap terbuka. | Tidak |
+
+### 21.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10), tanpa upgrade Prisma.**
+
+1. **Urutan Lead PM.** Paket 1 sudah lolos review akhir, jadi sekarang giliran butir 2.
+2. **Celah nyata, bukan formalitas.** Tidak ada satu pun tes yang menjalankan repository Prisma. Smoke test ini adalah bukti pertama bahwa alur yang dipakai di HP jalan di database sungguhan.
+3. **D1 dikeluarkan dari paket ini** (mengubah rencana di backlog 20.8). Alasannya T48: dari 6.16 ke 7/8 itu lompatan major. Smoke test yang lolos di Prisma 6 menjadi **jaring pengaman** untuk upgrade nanti: upgrade cukup dianggap aman kalau smoke test yang sama tetap hijau. D1 tingkatnya rendah dan tidak terjangkau dari API (audit Hendra), jadi aman untuk ditunda.
+4. **Dua jalur, satu skrip.** Jalur utama Lead PM adalah PostgreSQL asli di Windows. Docker hanya opsional. Skrip smoke test cukup menerima satu `DATABASE_URL` tes, jadi jalan di keduanya.
+5. **Data Lead PM harus aman.** Smoke test mengosongkan tabel. Karena itu tes ini wajib memakai database terpisah dengan nama berakhiran `_test`, dan menolak jalan ke database lain.
+6. **Jujur soal status.** Kalau tidak ada PostgreSQL maupun Docker di mesin yang menjalankan langkah ini, butir 2 dicatat **"skrip siap, belum teruji"**, bukan "selesai".
+
+### 21.5 Daftar butir iterasi
+
+| ID | Butir | Pemilik utama |
+|---|---|---|
+| PMT-07 | Suite smoke test alur inti lewat repository Prisma asli | backend (Eko), QA (Gilang) |
+| PMT-08 | Pengaman database tes (`_test` saja) dan perintah satu langkah | devops (Indah), backend |
+| PMT-09 | Cek migrasi cocok dengan skema (tanpa drift) di database asli | database (Fitri) |
+| PMT-10 | Panduan dua jalur (PostgreSQL Windows / Docker) + catatan status jujur | devops (Indah) |
+
+Di luar lingkup: D1 (upgrade Prisma), QA-PMT-06, QA-PMT-07, nit Joko, karakter terlarang, W1/I-1, W2, skrip `lint` backend (semua masuk paket 3), panduan Expo Go (paket 4), CI/GitHub Actions (tidak dipakai, semua lokal). Tidak ada migrasi, layar, field, atau endpoint baru.
+
+#### PMT-07 · Smoke test alur inti ke PostgreSQL asli
+
+**Sebagai** Lead PM, **saya ingin** bukti bahwa alur KosKita jalan di PostgreSQL sungguhan **agar** saat tes di HP saya tidak ketemu error database yang tidak pernah muncul di tes.
+
+- Ada suite tes terpisah (misalnya proyek Jest `db`, file `*.db-spec.ts`) yang menyalakan `AppModule` **tanpa** menimpa repository dan `PrismaService`, lalu memanggil API lewat Supertest. Jam tetap boleh ditimpa (`CLOCK`) supaya hasil tanggal pasti.
+- Suite ini **tidak** ikut `npm test` / `npm run test:backend` biasa, jadi tes harian tetap jalan tanpa PostgreSQL. Dijalankan lewat perintah sendiri (PMT-08).
+- Sebelum suite jalan: `prisma migrate deploy` ke database tes. Setiap file tes mulai dari tabel kosong (truncate semua tabel aplikasi, **bukan** `_prisma_migrations`).
+- Alur minimal yang wajib lewat (memakai endpoint yang sudah ada, satu pengguna utama + satu teman):
+  1. `GET /v1/health` → database dilaporkan sehat (cek `prisma-health.checker.ts`).
+  2. Daftar → masuk → refresh (R1 → R2) → refresh lagi dengan R1 → `401`, lalu R2 juga `401` (deteksi reuse PMT-01 lewat `updateMany` asli). Keluar dengan token aktif lalu refresh → `401`.
+  3. Email dengan huruf besar/spasi masuk ke akun yang sama (normalisasi + unik di DB). Daftar dua kali dengan email yang sama → `409`.
+  4. Dompet: buat anggaran bulan ini, tambah pemasukan dan pengeluaran, ambil ringkasan bulan dan jatah minggu ini (DPT-08). Angkanya harus sama dengan hasil versi memori untuk data yang sama. Ubah dan hapus transaksi.
+  5. Patungan: buat grup, teman gabung lewat kode, buat tagihan **dengan tenggat** dan porsi nol untuk pembayar (`zero_share_settled`), tandai lunas, konfirmasi, daftar tagihan. Buat tagihan ke-21 dalam 10 menit → `429` (PMT-06 tetap jalan dengan DB asli).
+  6. Kuliah: buat jadwal, buat tugas biasa dan tugas **ujian** (`task_kind`), saring "Ujian", tandai selesai.
+  7. Akses silang: pengguna lain tidak bisa membaca atau mengubah transaksi, grup, atau tugas milik pengguna utama (`404`/`403` sesuai kontrak).
+- Uang dicek sebagai bilangan bulat rupiah sampai DB (tidak ada pecahan atau pembulatan aneh dari tipe kolom).
+- Kalau ada perbedaan perilaku antara repository Prisma dan repository memori, itu **bug**. Perbaiki di repository Prisma (Eko), tulis di laporan, dan tambahkan tesnya. Kontrak tetap acuan.
+- Target waktu: seluruh suite kurang dari 2 menit di laptop.
+
+#### PMT-08 · Pengaman database tes dan perintah satu langkah
+
+- Variabel baru `DATABASE_URL_TEST` (di `apps/backend/.env.example`, contoh `postgresql://koskita:koskita@localhost:5432/koskita_test?schema=public`).
+- Suite PMT-07 **menolak jalan** dengan pesan jelas kalau:
+  - `DATABASE_URL_TEST` kosong ("Isi DATABASE_URL_TEST, lihat docs/cara-menjalankan.md"), atau
+  - nama database tidak berakhiran `_test`, atau
+  - `DATABASE_URL_TEST` sama persis dengan `DATABASE_URL`.
+  Dalam tiga kasus ini tidak ada satu pun query yang dikirim.
+- Perintah dari root: `npm run test:db`. Isinya: cek pengaman → `migrate deploy` ke database tes memakai Prisma **lokal** (bukan `npx prisma@latest`) → jalankan suite. Kode keluar bukan nol kalau ada yang gagal.
+- Database `koskita_test` boleh dibuat otomatis kalau belum ada (user `koskita` sudah punya `CREATEDB`), atau cukup dengan satu baris SQL di panduan. Keputusan Indah, tulis di laporan.
+- Jalur Docker (opsional): `npm run db:test:up` menyalakan layanan `db` di `infra/docker-compose.yml` saja (bukan `backend`), **menunggu healthcheck sehat** (T47), lalu `test:db` diarahkan ke port `5433`. `npm run db:test:down` mematikannya. Kalau Docker tidak terpasang, perintah ini berhenti dengan pesan ramah, bukan stack trace.
+- Tidak ada layanan berbayar dan tidak ada CI cloud.
+
+#### PMT-09 · Migrasi cocok dengan skema (tanpa drift)
+
+- Di database tes yang masih kosong, `prisma migrate deploy` menerapkan keempat migrasi tanpa error.
+- `prisma migrate diff` dari folder migrasi ke `schema.prisma` hasilnya **kosong**. Kalau tidak kosong, berarti ada perubahan skema yang tidak punya migrasi. Ini bug yang harus dilaporkan dan diperbaiki dengan migrasi baru (Fitri), dan alasannya ditulis.
+- `prisma migrate status` ke database tes: "Database schema is up to date!".
+- Hasil ketiga cek ini (potongan keluaran) ditulis di `docs/04-database.md`.
+
+#### PMT-10 · Panduan dua jalur dan status jujur
+
+- `docs/cara-menjalankan.md` punya bagian **"Smoke test ke PostgreSQL asli"**:
+  - Jalur A (PostgreSQL Windows yang sudah dipasang di langkah 1): satu baris SQL membuat `koskita_test` (kalau tidak otomatis), isi `DATABASE_URL_TEST`, lalu `npm run test:db`.
+  - Jalur B (Docker Desktop): `npm run db:test:up` → `npm run test:db` → `npm run db:test:down`.
+  - Contoh keluaran kalau lolos dan tiga pesan pengaman PMT-08.
+  - Kalimat jelas bahwa tes ini **mengosongkan** database `koskita_test` dan tidak pernah menyentuh `koskita`.
+- Siapa pun yang menjalankan (Indah saat build, Gilang saat QA, Joko saat review) menulis di laporan: jalur yang dipakai, versi PostgreSQL, dan hasilnya. Kalau tidak ada PostgreSQL maupun Docker di mesin itu, tulis **"belum teruji: skrip dan langkah siap, menunggu dijalankan Lead PM"**, dan Lead PM menjalankannya dengan Jalur A.
+
+### 21.6 Catatan untuk peran lain (kontrak tidak berubah)
+
+- **Bagus (Arsitek):** kontrak **tidak berubah** (tetap 1.6.0). Mohon catat di arsitektur: (a) lapisan tes ketiga "smoke test DB asli" di samping unit dan e2e memori, (b) aturan `DATABASE_URL_TEST` wajib berakhiran `_test`, (c) Prisma dipanggil dari biner lokal yang terkunci, bukan `@latest` (T48), (d) D1 ditunda sampai ada baseline ini.
+- **Fitri (Database):** PMT-09. Tidak ada perubahan skema kecuali drift yang ditemukan. Bantu Eko dengan urutan truncate yang aman terhadap foreign key (atau `TRUNCATE ... CASCADE` untuk semua tabel aplikasi).
+- **Eko (Backend):** PMT-07 dan bagian backend PMT-08 (proyek Jest `db`, helper app tanpa override, pengaman URL sebagai fungsi murni + unit tesnya). Perbaiki repository Prisma kalau smoke test menemukan beda perilaku. Jangan ubah perilaku API.
+- **Dimas (Mobile):** tidak ada pekerjaan. Cukup tulis "tidak ada perubahan" di laporan.
+- **Citra (Desain):** tidak ada layar atau teks baru. Cukup tulis "tidak ada perubahan" di laporan.
+- **Gilang (QA):** jalankan `npm run test:db` (jalur mana pun yang tersedia), cek tiga pesan pengaman benar-benar mencegah query, dan pastikan `npm run test:backend` biasa tetap hijau **tanpa** PostgreSQL. Tambahkan kasus kalau ada alur 21.5 yang terlewat.
+- **Hendra (Keamanan):** pastikan tidak ada jalur skrip yang bisa mengosongkan database `koskita` (cek perbandingan nama, URL dengan parameter tambahan, huruf besar/kecil), dan tidak ada sandi asli ter-commit di `.env.example` atau compose.
+- **Indah (DevOps):** PMT-08 bagian root script (`test:db`, `db:test:up`, `db:test:down`), `.env.example`, dan PMT-10. Laporkan jalur dan hasil sebenarnya.
+
+### 21.7 Checklist fase pematangan (status 27 Desember 2026, setelah iterasi #2 direncanakan)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3, S4, S5, S6, S7, N1 (PMT-01 s.d. PMT-06) | **Selesai.** Lolos QA (review ulang ke-1), audit Hendra 27 Des, review akhir Joko, dan build lokal. |
+| 2 | Smoke test Prisma ke PostgreSQL asli | **Dikerjakan di iterasi ini** (PMT-07 s.d. PMT-10). Selesai kalau `npm run test:db` lolos di salah satu jalur. Kalau tidak ada PostgreSQL/Docker di mesin tim: "skrip siap, belum teruji". |
+| 2b | D1 naikkan Prisma | **Ditunda** (lihat 21.4 no. 3). Dikerjakan sesudah butir 2 lolos, memakai smoke test sebagai jaring pengaman. |
+| 3a | Paket Beranda/Dompet ikut tanggal server (QA-PRB-01, QA-PRB-02, `slice(0, 7)`, H1/I-1, toast 6 detik, label Hari ini/Kemarin, batas tanggal transaksi, D2 Ringkasan) | Belum |
+| 3b | Nit Joko dan temuan rendah: QA-PMT-06, QA-PMT-07, port `LoginAttemptStore.get/set` + alias `LoginLimit`, `WeekRow`, W1 (keputusan Bagus), W2 `maxWorkers`, skrip `lint` backend | Belum |
+| 3c | Keputusan karakter terlarang (U+061C, U+200B, U+2060, U+FEFF) | Belum, butuh keputusan Bagus/Hendra |
+| 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM (termasuk skenario 18.8) | Belum |
+
+**KosKita belum siap untuk tes di HP**: butir 3 dan 4 belum dikerjakan, dan butir 2 baru dikerjakan di iterasi ini.
+
+### 21.8 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Pematangan 3:** 3b dulu (QA-PMT-06 dan QA-PMT-07 sudah punya tes `it.failing`, jadi paling cepat), lalu 3a, lalu 3c setelah diputuskan Bagus/Hendra. Boleh dua iterasi.
+2. **Pematangan 4:** panduan Expo Go dan daftar cek manual di HP.
+3. **D1** upgrade Prisma (6 → 7, jangan langsung ke 8 RC), hanya kalau smoke test PMT-07 tetap hijau sesudahnya.
+4. Sisa rendah/info: D2, S9, R2–R4, H27-2/3/4.
+5. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 21.9 Selesai jika
+
+- `npm run test:db` ada dan, di mesin yang punya PostgreSQL (Windows atau Docker), lolos semua alur 21.5 PMT-07 dalam waktu kurang dari 2 menit. Kalau tidak ada mesin seperti itu, status ditulis jujur "belum teruji" di laporan Indah dan di checklist berikutnya.
+- Tiga kondisi pengaman PMT-08 menolak jalan tanpa mengirim query (dibuktikan unit tes).
+- `migrate deploy` bersih, `migrate diff` kosong, `migrate status` up to date (PMT-09), dicatat di `docs/04-database.md`.
+- `docs/cara-menjalankan.md` punya panduan Jalur A dan Jalur B.
+- Kontrak tetap 1.6.0, tanpa migrasi baru (kecuali perbaikan drift yang beralasan), tanpa perubahan mobile.
+- Tes lama tetap hijau tanpa PostgreSQL: backend 428 tes, mobile 358 tes, typecheck keduanya.
