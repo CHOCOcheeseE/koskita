@@ -88,7 +88,12 @@ Isi `apps/backend/.env` yang penting:
 | `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS` | Umur token | `900`, `30` |
 | `BCRYPT_ROUNDS` | Cost hash sandi (4 sampai 15) | `10` |
 | `AUTH_THROTTLE_*`, `JOIN_THROTTLE_*` | Batas percobaan login/daftar dan gabung grup per IP | `10` per `60000` ms |
-| `CORS_ORIGINS` | Origin browser yang diizinkan, pisahkan koma. Kosong = semua | kosong |
+| `REFRESH_THROTTLE_*` | Batas `POST /v1/auth/refresh` per IP | `30` per `60000` ms |
+| `BILL_THROTTLE_*` | Batas buat tagihan Patungan per pengguna | `20` per `600000` ms (10 menit) |
+| `LOGIN_EMAIL_MAX_FAILURES`, `LOGIN_EMAIL_WINDOW_MS` | Batas salah sandi per email sebelum login email itu dikunci sementara | `5` dalam `900000` ms (15 menit) |
+| `CORS_ORIGINS` | Origin browser yang diizinkan, pisahkan koma. Kosong = hanya Expo web lokal (`http://localhost:8081`, `http://127.0.0.1:8081`). `*` ditolak | kosong |
+
+Semua angka batas di atas harus bilangan positif. Kalau tidak, backend menolak start dengan pesan yang menyebut nama variabelnya.
 
 Lalu buat tabel:
 
@@ -309,6 +314,42 @@ Mau melihat angka mentahnya? Setelah masuk, buka `GET http://localhost:3000/v1/h
 
 Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:backend` (`src/wallet/domain/weekly-allowance.spec.ts`, `qa-weekly-allowance.spec.ts`, `test/weekly-allowance.e2e-spec.ts`, `test/qa-weekly-allowance.e2e-spec.ts`, termasuk pergantian Minggu 23.59 ke Senin 00.00 WIB) dan `npm run test:mobile` (`week-allowance.test.ts`, `qa-week-allowance.test.ts`).
 
+### Update iterasi 2026-12-27 (pematangan paket 1: pengerasan keamanan, PMT-01 s.d. PMT-06)
+
+Iterasi ini bukan fitur baru. Yang berubah: backend (deteksi pemakaian ulang refresh token, batas laju baru, kunci login per email, CORS default lokal, header keamanan `helmet`), mobile (penanganan 429 dan sesi habis), dan kontrak API 1.6.0 (hanya menambah respons 429, tetap kompatibel). **Tidak ada migrasi.** Ada **satu dependensi backend baru** (`helmet`, gratis) dan **variabel `.env` baru yang opsional**. Langkahnya:
+
+```powershell
+git pull                                       # ambil kode terbaru (dilakukan sendiri)
+npm run setup                                  # wajib: memasang helmet di backend
+npm run doctor                                 # cek kesiapan (migrasi tetap "sudah diterapkan")
+npm run dev:backend                            # restart backend (Ctrl+C dulu kalau sedang jalan)
+npm --prefix apps/mobile run start -- -c       # buka ulang Expo dengan cache bersih
+```
+
+Lupa `npm run setup`? Backend gagal start dengan `Cannot find module 'helmet'`.
+
+**Variabel `.env` baru** (`REFRESH_THROTTLE_*`, `BILL_THROTTLE_*`, `LOGIN_EMAIL_*`, lihat tabel di langkah 3) semuanya punya nilai bawaan di kode, jadi `apps/backend/.env` yang lama **tetap jalan tanpa diubah**. `npm run setup:env` tidak menimpa `.env` yang sudah ada; kalau mau mengatur angkanya, salin barisnya dari `apps/backend/.env.example`.
+
+**CORS sekarang default lokal.** Dulu `CORS_ORIGINS` kosong berarti semua origin boleh. Sekarang kosong berarti hanya `http://localhost:8081` dan `http://127.0.0.1:8081` (Expo web di laptop). Ini tidak memengaruhi Expo Go di HP, emulator, `curl`, Postman, atau Thunder Client, karena CORS hanya berlaku di browser. Kalau kamu membuka aplikasi lewat Expo web di port lain (misal Metro pindah ke `8082` karena `8081` terpakai) atau dari IP laptop di browser, tambahkan origin itu, misalnya:
+
+```
+CORS_ORIGINS=http://localhost:8082,http://192.168.1.10:8081
+```
+
+Tulis origin satu per satu dipisah koma (tanpa garis miring di akhir), lalu restart backend. Tanda `*` ditolak: backend berhenti dengan pesan "CORS_ORIGINS tidak boleh berisi *; tulis origin satu per satu, pisahkan koma".
+
+Cara cepat mengecek di laptop/HP (pakai akun uji):
+
+1. **Header keamanan (PMT-05):** buka http://localhost:3000/v1/health di browser, lalu lihat tab Network di DevTools. Respons punya header seperti `X-Content-Type-Options: nosniff` dan `Strict-Transport-Security`, dan tidak ada `X-Powered-By`.
+2. **Kunci login per email (PMT-03):** di Expo Go, masuk dengan email akun uji dan sandi salah **5 kali**. Percobaan ke-6 ditolak dengan pesan terlalu banyak percobaan, **walau sandinya benar**. Tunggu 15 menit (atau restart backend, karena hitungannya disimpan di memori backend), lalu masuk normal. Email yang tidak terdaftar diperlakukan sama.
+3. **Batas buat tagihan (PMT-06):** buat tagihan Patungan lebih dari 20 kali dalam 10 menit. Tagihan ke-21 ditolak dengan pesan terlalu banyak percobaan, dan isi form tidak hilang.
+4. **Sesi tetap saat dibatasi (PMT-02):** kalau refresh token kena 429 (jarang terjadi dalam pemakaian biasa), aplikasi tidak mengeluarkanmu ke layar masuk.
+5. **Reuse refresh token (PMT-01):** tidak bisa dicek lewat HP biasa. Ini dikunci tes otomatis: memakai refresh token lama yang sudah ditukar mencabut **semua** sesi pengguna itu, jadi semua HP yang masuk dengan akun itu harus masuk lagi.
+
+Catatan: hitungan batas laju dan kunci per email disimpan di memori backend. Restart backend = semua hitungan kembali nol. Ini disengaja untuk jalan lokal satu proses.
+
+Tes otomatis yang mengunci perilaku ini (tanpa database): `npm run test:backend` (termasuk `test/qa-pmt-security.e2e-spec.ts`) dan `npm run test:mobile`.
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -320,6 +361,8 @@ Tunggu sampai muncul `KosKita API jalan di http://localhost:3000/v1`. Cek di bro
 Backend mendengarkan di `0.0.0.0`, jadi bisa dibuka dari HP di Wi-Fi yang sama.
 
 Mode build (tanpa pantau perubahan): `npm run build` lalu `npm run start:backend`.
+
+CORS hanya berlaku untuk browser. Expo Go di HP tidak butuh pengaturan CORS. Kalau membuka Expo web di port selain `8081` atau dari IP laptop di browser, tambahkan origin itu ke `CORS_ORIGINS` di `apps/backend/.env` (lihat bagian update iterasi 2026-12-27).
 
 ## 5. Buka aplikasi di HP dengan Expo Go
 
@@ -392,6 +435,11 @@ Aplikasi mobile tidak di-build jadi APK di sini. Selama pengembangan cukup Expo 
 | Simpan anggaran muncul toast "Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya." (422 `MONTH_NOT_EDITABLE`) | Bulan server (WIB) memang sudah maju sejak form dibuka, misal form dibuka 31 Desember dan disimpan 1 Januari. Tutup form, tarik untuk muat ulang, lalu atur lagi. Server selalu memakai kalender WIB. |
 | Simpan anggaran muncul toast "Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya." | Tanggal/zona waktu HP tidak cocok dengan WIB, atau server tidak bisa dicek saat itu. Nyalakan tanggal otomatis di HP, pastikan backend jalan (`npm run doctor`), lalu coba lagi. |
 | Baris **Minggu ini** tidak muncul di Dompet/Beranda | Backend yang jalan masih versi lama (belum mengirim `week`, jadi barisnya disembunyikan tanpa error), Expo masih memakai bundel lama, atau yang dibuka bulan lampau / bulan tanpa anggaran. Restart backend (`npm run dev:backend`), lalu `npm --prefix apps/mobile run start -- -c`. |
+| Backend gagal start: `Cannot find module 'helmet'` | Dependensi baru iterasi 2026-12-27 belum terpasang. Jalankan `npm run setup`, lalu `npm run dev:backend`. |
+| Backend berhenti: `CORS_ORIGINS tidak boleh berisi *` | Ganti `*` di `apps/backend/.env` dengan daftar origin dipisah koma, atau kosongkan untuk default lokal. |
+| Expo web di browser: error CORS / "blocked by CORS policy" | Origin browser belum diizinkan. Kosong hanya mengizinkan `http://localhost:8081` dan `http://127.0.0.1:8081`. Tambahkan origin yang dipakai ke `CORS_ORIGINS`, lalu restart backend. Expo Go di HP tidak terpengaruh. |
+| Masuk ditolak "terlalu banyak percobaan" walau sandi benar | Kunci per email aktif setelah 5 kali salah sandi dalam 15 menit (PMT-03). Tunggu 15 menit sejak gagal pertama, atau restart backend saat uji lokal. |
+| Buat tagihan ditolak "terlalu banyak percobaan" | Batas 20 tagihan per 10 menit per pengguna (PMT-06). Tunggu sebentar, atau naikkan `BILL_THROTTLE_LIMIT` di `.env` saat uji lokal. |
 | Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
 
 ## Docker (opsional, untuk nanti)
