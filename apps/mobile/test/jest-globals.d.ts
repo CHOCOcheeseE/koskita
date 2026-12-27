@@ -26,4 +26,8 @@ declare namespace it {
 declare function beforeEach(fn: () => unknown): void;
 declare function afterEach(fn: () => unknown): void;
 declare function expect(actual: unknown): QaMatchers;
-declare const jest: { fn(impl?: (...args: never[]) => unknown): QaMock };
+declare const jest: {
+  fn(impl?: (...args: never[]) => unknown): QaMock;
+  /** Ganti modul untuk satu berkas tes (dipakai pengganti React kecil di qa-pmt26-server-date). */
+  mock(moduleName: string, factory: () => unknown): void;
+};
