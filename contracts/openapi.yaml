@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: KosKita API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     Kontrak API KosKita, satu-satunya acuan untuk apps/mobile dan apps/backend.
 
@@ -19,10 +19,12 @@ info:
     - 400 = bentuk/isi request tidak valid (validasi field). 422 = request valid tapi melanggar aturan bisnis.
     - Teks satu baris (PRB-02): `CreateBillRequest.title`, `CreateGroupRequest.name`, `RegisterRequest.name`,
       dan `UpdateProfileRequest.name` tidak boleh berisi baris baru, tab, U+2028/U+2029, karakter kontrol
-      C0 (U+0000–U+001F) dan C1 (U+007F–U+009F), atau karakter arah teks (U+200E, U+200F, U+202A–U+202E,
-      U+2066–U+2069). Dicek setelah spasi di awal/akhir dibuang. Pelanggaran → `400 VALIDATION_FAILED`
+      C0 (U+0000–U+001F) dan C1 (U+007F–U+009F), karakter arah teks (U+061C, U+200E, U+200F,
+      U+202A–U+202E, U+2066–U+2069), atau karakter tak terlihat U+200B, U+2060, U+FEFF (sejak 1.7.0).
+      Dicek setelah spasi di awal/akhir dibuang. Pelanggaran → `400 VALIDATION_FAILED`
       dengan `details.<field>` = "Tidak boleh berisi baris baru atau karakter tersembunyi".
-      Emoji dan huruf non-Latin tetap boleh. Aturan ini hanya untuk request; data lama di respons
+      Emoji (termasuk emoji gabungan dengan ZWJ U+200D), ZWNJ U+200C, dan huruf non-Latin tetap boleh.
+      Aturan ini hanya untuk request; data lama di respons
       (`Bill.title`, `User.name`, `MemberRef.name`, nama grup) bisa saja masih berisi karakter itu,
       jadi klien yang menyalin teks ke luar aplikasi tetap wajib menetralkannya.
 
@@ -34,6 +36,11 @@ info:
     Klien tidak boleh menganggap `429` sebagai sesi habis. Hanya `401` yang berarti harus masuk lagi.
 
     Riwayat versi (semua perubahan sejak 1.0.0 kompatibel, bentuk request/respons klien lama tetap jalan):
+    - 1.7.0 (27 Des 2026, fase pematangan, PMT-20 / keputusan K154): tidak ada field, skema, endpoint, status,
+      atau kode error baru, dan bentuk request/respons tidak berubah. Hanya pengetatan `pattern` teks satu
+      baris di empat field yang sama dengan 1.3.0: U+061C, U+200B, U+2060, dan U+FEFF sekarang ikut ditolak
+      `400 VALIDATION_FAILED` dengan pesan yang sama. ZWJ (U+200D) dan ZWNJ (U+200C) tetap boleh.
+      Data lama tidak dimigrasi.
     - 1.6.0 (27 Des 2026, fase pematangan, paket pengerasan keamanan PMT-01 s.d. PMT-06): tidak ada field,
       skema, endpoint, request, atau kode error baru. Perilaku keamanan baru: respons `429` (skema
       `TooManyRequests` yang sudah ada) di `refreshTokens` dan `createBill`; `login` membalas `429` setelah
@@ -1304,7 +1311,7 @@ components:
           type: string
           minLength: 2
           maxLength: 50
-          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069\uFEFF]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
@@ -1373,7 +1380,7 @@ components:
           type: string
           minLength: 2
           maxLength: 50
-          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069\uFEFF]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
@@ -1787,7 +1794,7 @@ components:
           type: string
           minLength: 3
           maxLength: 40
-          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069\uFEFF]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).
@@ -1889,7 +1896,7 @@ components:
           type: string
           minLength: 3
           maxLength: 60
-          pattern: '^[^\u0000-\u001F\u007F-\u009F\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]*$'
+          pattern: '^[^\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060\u2066-\u2069\uFEFF]*$'
           description: |
             Spasi di awal/akhir dibuang sebelum dicek panjang dan karakternya.
             PRB-02: tanpa baris baru atau karakter tersembunyi (lihat aturan umum di `info`).

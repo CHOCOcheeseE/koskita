@@ -2321,7 +2321,7 @@ Pesan (dikunci di sini, tanpa sandi, tanpa URL):
 | 3 | `hasher.compare` melempar error | `500`, rekaman kembali seperti sebelum percobaan |
 | 4 | Sandi benar, `issueTokens` melempar error | `500`, rekaman sudah terhapus (tidak ada `release`, K141) |
 | 5 | `release` melempar error saat `findByEmail` melempar | Klien tetap menerima error asli `500`, bukan error `release` (K142) |
-| 6 | Paralel: 1 permintaan `500` + 5 permintaan sandi salah di akun yang hitungannya 0 | Sesudahnya hitungan = 5 (terkunci). Tidak ada permintaan yang lolos melewati batas |
+| 6 | Paralel: 1 permintaan `500` + 5 permintaan sandi salah di akun yang hitungannya 0 | Sesudahnya hitungan **≤ 5**, dan tidak ada percobaan yang lolos melewati batas (ralat PMT-22, lihat 21.2 K160: urutan `hit`/`release` paralel tidak tetap, jadi hitungan tepat 5 tidak dijamin) |
 | 7 | Semua contoh uji PMT-03 (produk 20.5) | Tetap lolos |
 | 8 | `hasher.hash` (pembuat `dummyHash`) ditolak sekali, lalu pulih; login email tak terdaftar dua kali | Pertama `500` dan jatah dikembalikan; kedua `401 INVALID_CREDENTIALS` (cache dibuat ulang, K155) |
 
@@ -2379,3 +2379,274 @@ Pesan (dikunci di sini, tanpa sandi, tanpa URL):
 2. Store di memori tetap satu-satunya implementasi `LoginAttemptStore` (`auth.module.ts`), jadi menghapus `get`/`set` dari port hanya menyentuh satu kelas dan tesnya.
 3. Jest 29 tetap dipakai (`^29.7.0`). Kalau nanti naik ke versi yang mendukung pengaturan worker per proyek, K152 boleh dikembalikan ke satu perintah `jest`.
 4. ESLint 9 masih menerima flat config dengan paket `typescript-eslint` ^8. Versi pastinya dikunci di `package-lock.json` oleh Eko.
+
+## 21. Pematangan 2026-12-27 #3: Sesi dan teks aman
+
+> Acuan produk: `docs/01-produk.md` bagian 23 (PMT-17 s.d. PMT-22). **Fase pematangan: tidak ada fitur baru.** Tidak ada endpoint, skema, field, status, kode error, layar, teks layar, modul, atau migrasi baru. Kontrak naik ke **1.7.0** hanya untuk menerapkan K154.
+
+**Tujuan:** menutup bug sedang QA-PMT12-02 (401 basi menghapus sesi baru) dan QA-PMT12-01 (error penyimpanan menutupi `UNAUTHENTICATED`) di klien API mobile, mencegah `dummyHash` jadi *unhandled rejection* di backend (H27-9), menerapkan K154 di tiga lapis, dan merapikan filter tes, D3, serta satu ralat contoh uji.
+
+**Arsitektur singkat:** semua perubahan tetap di lapisan yang sudah ada. Aturan "hapus sesi hanya kalau sesi yang tersimpan masih sesi yang dipakai request" hidup di `apps/mobile/src/data/api/` (klien HTTP), dibantu satu fungsi murni baru. Domain mobile tidak berubah. Di backend, pembuatan `dummyHash` dipindah ke satu metode privat di use case `auth/domain`, tetap tanpa import framework. K154 cukup mengganti satu kelas karakter di kontrak dan dua `text.ts`.
+
+### 21.1 Kontrak 1.6.0 → 1.7.0
+
+| Hal | Status |
+|---|---|
+| `info.version` | **1.7.0** |
+| Empat `pattern` (`RegisterRequest.name`, `UpdateProfileRequest.name`, `CreateGroupRequest.name`, `CreateBillRequest.title`) | Diganti ke pola K154: `'^[^\u0000-\u001F\u007F-\u009F؜​‎‏  ‪-‮⁠⁦-⁩﻿]*$'`. Keempatnya identik. |
+| `info.description` | Teks saja: daftar karakter di aturan umum "Teks satu baris" ditambah empat karakter baru dan penegasan ZWJ/ZWNJ tetap boleh, plus entri riwayat versi 1.7.0. Bukan perubahan bentuk. |
+| Path, skema, field, `required`, status, kode error, pesan `details` | **Tidak berubah.** Pesan tetap "Tidak boleh berisi baris baru atau karakter tersembunyi". |
+| Kompatibilitas | Bentuk request dan respons sama. Request yang dulu lolos dan berisi salah satu dari empat karakter itu sekarang `400 VALIDATION_FAILED`; mobile dan backend diubah di iterasi yang sama, jadi tidak ada klien yang tertinggal. Respons tetap tanpa `pattern`, jadi data lama tetap lolos tes kontrak. |
+
+Sudah dicek dengan `js-yaml` + `RegExp(..., 'u')`: YAML terbaca, empat pattern sama, `Wifi​Des`, `﻿Nadia`, `a⁠b`, `a؜b` ditolak; `Kos 👨‍👩‍👧 Melati` (ZWJ) dan kata Persia dengan ZWNJ diterima.
+
+### 21.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K156 | **K154 diterapkan sekarang**, bukan di iterasi 3a. Kontrak 1.7.0 hanya menyentuh `version`, empat `pattern`, dan teks `info.description` (21.1) | Produk 23.4 no. 2. Isinya murni validasi, bukan tata letak layar, jadi lebih cocok bareng urusan keamanan. Teks aturan umum harus ikut diperbarui supaya kontrak tidak bertentangan dengan dirinya sendiri. |
+| K157 | **PMT-17: sesi hanya dihapus kalau sesi yang tersimpan masih sesi yang dipakai request.** `send` mengembalikan token akses yang benar-benar dikirim. Jalur 401 (bukan `TOKEN_EXPIRED`) dan jalur 401 setelah request diulang memanggil `expireSession({ accessToken: sent })`. Jalur refresh `expired` memanggil `expireSession({ refreshToken: sent })` dengan refresh token yang dikirim ke `/v1/auth/refresh`. Request yang dikirim tanpa token memanggil `expireSession(null)` = tidak melakukan apa-apa | 401 untuk token lama tidak membuktikan token baru tidak sah (produk T52). Pembanding dibuat dari data yang memang dikirim, bukan dibaca ulang setelah balasan datang. |
+| K158 | **Pemeriksaan dua tahap.** (1) Di `expireSession`, **sebelum** ikut atau memulai penghapusan bersama: baca token tersimpan, bandingkan dengan `isSameSession` (21.4). Beda atau kosong = pulang tanpa menghapus dan tanpa callback. (2) Penghapusan bersama (`doExpireSession`) tetap satu kali jalan untuk semua pemanggil (K147) dan tetap memanggil callback hanya kalau masih ada sesi | Tahap (1) membuat 401 basi tidak pernah memulai penghapusan, jadi 401 basi dan 401 baru yang datang bersamaan tidak saling ganggu: hanya 401 baru yang menghapus, callback tetap tepat 1 kali (kasus tepi Gilang). Pola PMT-12 tidak berubah karena semua 401 dari sesi yang sama lolos tahap (1) lalu bergabung ke satu penghapusan. |
+| K159 | **PMT-18: `expireSession` tidak pernah melempar.** Seluruh isi `doExpireSession` (`get`, `clear`, `onSessionExpired`) dibungkus `try/catch` yang menelan error **tanpa mencetak apa pun** (token tidak boleh masuk log). Kalau `tokens.get()` gagal di tahap (1), anggap "tidak bisa memastikan sesi" → **tidak dihapus**. Error yang dilempar ke pemanggil selalu error API aslinya (`UNAUTHENTICATED`, atau `SESSION_EXPIRED` dari jalur refresh) | Pesan "Sesi berakhir" yang benar lebih penting daripada pesan penyimpanan. Perilaku yang sudah dites tetap: `clear()` gagal = callback tidak terpanggil dan sesi masih ada, 401 berikutnya masih bisa menghapus (tes Gilang no. 1); listener melempar = flag tetap dikosongkan (tes no. 3). Tidak menghapus saat penyimpanan tidak terbaca lebih aman daripada menghapus sesi yang mungkin baru. |
+| K160 | **Ralat contoh uji 20.7 B no. 6 (PMT-22):** hasilnya "hitungan akhir **≤ 5** dan tidak ada percobaan yang lolos melewati batas", bukan "tepat 5" | Catatan Gilang. Kalau permintaan `500` memesan jatah lebih dulu, empat sandi salah ikut masuk, yang kelima kena `429`, lalu `release` mengembalikan satu jatah → hitungan 4. Yang dijamin PMT-03 adalah batasnya, bukan angka tepatnya. Baris 20.7 B no. 6 sudah diralat di tempat. |
+| K161 | **PMT-19: `dummyHash` dibuat lewat satu metode privat `dummyHashOnce()`** di `auth.use-cases.ts`. Saat promise dibuat, langsung dipasang penangkap: `p.catch(() => { if (this.dummyHash === p) this.dummyHash = undefined; })`, baru disimpan. Login memakai `await` hanya bila email tidak terdaftar, sama seperti sekarang | Sekarang, untuk email **terdaftar**, promise dibuat tapi tidak pernah di-`await` (`found.passwordHash ?? ...` berhenti di kiri). Kalau promise itu ditolak, Node 15+ mematikan proses (produk T54). Penangkap yang dipasang saat dibuat menutup semua jalur. Syarat `this.dummyHash === p` mencegah penangkap lama mengosongkan promise baru yang sehat. |
+| K162 | K155 **tetap**: `this.dummyHash = undefined` di `catch` fase vonis tidak dihapus | Dua pengaman searah: penangkap K161 menangani promise yang ditolak tanpa ditunggu, `catch` fase vonis menangani yang ditunggu. Contoh uji 20.7 B no. 8 tetap lolos. |
+| K163 | Fungsi pembanding `isSameSession` ditaruh di `apps/mobile/src/data/api/session-match.ts`, bukan `domain/` | Isinya aturan teknis klien HTTP (bentuk token yang disimpan), bukan aturan bisnis. Produk 23.6 meminta domain mobile tidak berubah. Tetap fungsi murni, jadi bisa dites tanpa `fetch`. |
+| K164 | PMT-21 dan D3 tidak mengubah arsitektur. Skrip root dan `docs/cara-menjalankan.md` milik Indah; `audit fix` tanpa `--force` milik Eko, dibatalkan kalau butuh naik versi besar | Produk PMT-21, PMT-22. Arsitektur hanya mencatat batasnya. |
+
+### 21.3 Alur 401 setelah PMT-17 dan PMT-18
+
+```mermaid
+flowchart TD
+  S["send(): kirim request<br/>ingat sentAccess (token yang dikirim, atau null)"] --> R{"status 401?"}
+  R -->|"bukan"| OK["lanjut seperti biasa"]
+  R -->|"401, kode bukan TOKEN_EXPIRED"| E1["expireSession({ accessToken: sentAccess })"]
+  R -->|"401 TOKEN_EXPIRED"| F["refreshOnce()<br/>kirim refresh token r yang tersimpan"]
+  F -->|"ok"| RE["kirim ulang, ingat sentAccess baru"]
+  RE -->|"401"| E2["expireSession({ accessToken: sentAccess baru })"]
+  F -->|"expired"| E3["expireSession({ refreshToken: r })<br/>lalu lempar SESSION_EXPIRED"]
+  F -->|"transient (429/5xx/jaringan)"| T["lempar error, sesi tetap (PMT-02b)"]
+  E1 --> C{"tahap (1) K158:<br/>token tersimpan sama dengan yang dikirim?"}
+  E2 --> C
+  E3 --> C
+  C -->|"beda / kosong / gagal dibaca"| N["tidak menghapus, tidak ada callback"]
+  C -->|"sama"| D["doExpireSession bersama (K147)<br/>try: get → clear → callback bila ada sesi<br/>catch: telan, tanpa log (K159)"]
+  N --> X["lempar error API asli<br/>(UNAUTHENTICATED / SESSION_EXPIRED)"]
+  D --> X
+```
+
+### 21.4 Antarmuka (TS murni, tanpa import framework)
+
+```ts
+// apps/mobile/src/data/api/session-match.ts (baru)
+import type { StoredTokens } from './token-storage';
+
+/** Token yang benar-benar dikirim satu request. null = request dikirim tanpa sesi. */
+export type SentWith = { accessToken: string } | { refreshToken: string } | null;
+
+/**
+ * Murni. true hanya kalau `current` ada dan token sejenis sama persis dengan `sent`.
+ * - current null → false
+ * - sent null → false
+ * - { accessToken } → current.accessToken === sent.accessToken
+ * - { refreshToken } → current.refreshToken === sent.refreshToken
+ */
+export function isSameSession(current: StoredTokens | null, sent: SentWith): boolean;
+```
+
+```ts
+// apps/mobile/src/data/api/client.ts (perubahan, kerangka)
+type Sent = { res: Response; sentAccess: string | null };
+
+private async send(method, path, options, auth): Promise<Sent>;
+// auth = false → sentAccess selalu null. Token dibaca sekali dan dipakai untuk header dan sentAccess.
+
+async request<T>(method, path, options = {}): Promise<T> {
+  const auth = options.auth ?? true;
+  let { res, sentAccess } = await this.send(method, path, options, auth);
+  if (auth && res.status === 401) {
+    const error = await toAppError(res);
+    if (error.code !== 'TOKEN_EXPIRED') {
+      await this.expireSession(sentAccess ? { accessToken: sentAccess } : null);
+      throw error;
+    }
+    await this.refreshOnce();
+    ({ res, sentAccess } = await this.send(method, path, options, auth));
+    if (res.status === 401) {
+      const retryError = await toAppError(res);
+      await this.expireSession(sentAccess ? { accessToken: sentAccess } : null);
+      throw retryError;
+    }
+  }
+  // ... sama seperti sekarang ...
+}
+
+private async doRefresh(): Promise<void> {
+  const current = await this.options.tokens.get();
+  const outcome = await this.attemptRefresh(current); // attemptRefresh tidak lagi membaca token sendiri
+  if (outcome === 'ok') return;
+  if (outcome === 'expired') {
+    await this.expireSession(current ? { refreshToken: current.refreshToken } : null);
+    throw new AppError(401, 'SESSION_EXPIRED', 'Sesi berakhir, silakan masuk lagi');
+  }
+  throw outcome.error;
+}
+
+/** Tidak pernah melempar (K159). */
+private async expireSession(sent: SentWith): Promise<void> {
+  try {
+    if (!isSameSession(await this.options.tokens.get(), sent)) return; // K158 tahap (1)
+  } catch {
+    return; // penyimpanan tidak terbaca: jangan hapus apa pun
+  }
+  if (!this.expiring) {
+    this.expiring = this.doExpireSession().finally(() => {
+      this.expiring = null;
+    });
+  }
+  return this.expiring;
+}
+
+private async doExpireSession(): Promise<void> {
+  try {
+    const hadSession = (await this.options.tokens.get()) !== null;
+    await this.options.tokens.clear();
+    if (hadSession) this.options.onSessionExpired();
+  } catch {
+    // K159: telan tanpa log; error API asli tetap dilempar pemanggil.
+  }
+}
+```
+
+`RefreshOutcome` dan `classifyRefreshFailure` tidak berubah. `attemptRefresh(current: StoredTokens | null)`: `current` null tetap berarti `'expired'` (sesi sudah dihapus request lain), dan karena `sent` ikut null, `expireSession` tidak memanggil callback lagi, sama dengan perilaku sekarang.
+
+```ts
+// apps/backend/src/auth/domain/auth.use-cases.ts (perubahan, K161)
+private dummyHash?: Promise<string>;
+
+/** Hash tiruan untuk email tak terdaftar. Promise yang ditolak tidak pernah jadi unhandled rejection. */
+private dummyHashOnce(): Promise<string> {
+  if (!this.dummyHash) {
+    const p = this.hasher.hash('akun-tidak-ada');
+    p.catch(() => {
+      if (this.dummyHash === p) this.dummyHash = undefined;
+    });
+    this.dummyHash = p;
+  }
+  return this.dummyHash;
+}
+
+// di fase vonis login (pengganti dua baris lama):
+found = await this.users.findByEmail(key);
+const pending = this.dummyHashOnce();
+const matches = await this.hasher.compare(input.password, found?.passwordHash ?? (await pending));
+// catch fase vonis tetap: this.dummyHash = undefined (K162), release, throw.
+```
+
+### 21.5 Rincian berkas
+
+| App | Area | Berkas | Pemilik | Perubahan |
+|---|---|---|---|---|
+| contract | | `contracts/openapi.yaml` | Bagus | **Sudah dikerjakan:** 1.7.0, empat `pattern` K154, teks aturan umum, riwayat versi (21.1). |
+| backend | domain | `src/common/domain/text.ts` + spec | Eko | Kelas karakter K154 (sama persis dengan kontrak). Contoh uji 21.6 A. |
+| backend | domain | `src/auth/domain/auth.use-cases.ts` + spec | Eko | K161, K162. Contoh uji 21.6 C. |
+| backend | tes | tes kontrak (pattern) dan e2e daftar/profil/grup/tagihan | Eko | Tes kontrak: keempat `pattern` = pola K154. E2e: satu field per endpoint dengan U+200B → `400 VALIDATION_FAILED`. |
+| backend | tes | `login-release.spec.ts` | Eko | Nit Joko no. 6 (PMT-22), jumlah tes tetap. |
+| backend | alat | `package-lock.json`, `src/contract/schema.d.ts` | Eko | D3 `audit fix` tanpa `--force` (K164). `gen:contract` ulang dari kontrak 1.7.0. |
+| mobile | data | `src/data/api/session-match.ts` (baru) + tes | Dimas | K163, contoh uji 21.6 B. |
+| mobile | data | `src/data/api/client.ts` | Dimas | K157, K158, K159 sesuai kerangka 21.4. |
+| mobile | data | `src/data/api/schema.ts` | Dimas | `gen:api` ulang dari kontrak 1.7.0 (bentuk tipe tidak berubah). |
+| mobile | domain | `src/domain/shared/text.ts` + tes | Dimas | Kelas karakter K154. Contoh uji 21.6 A. Ini satu-satunya perubahan di domain mobile (konstanta, bukan logika baru). |
+| mobile | tes | `test/qa-expire-session-pmt12.test.ts` | Dimas | Dua `it.failing` (QA-PMT12-01/02) → `it`. Tambah contoh uji 21.6 D. |
+| root, docs | devops | `package.json` root, `docs/cara-menjalankan.md` | Indah | PMT-21. |
+| prisma | | `apps/backend/prisma/` | | **Tidak berubah.** |
+
+### 21.6 Contoh uji bersama
+
+**A. Tambahan daftar contoh 13.7 (dipakai backend dan mobile, `hasControlChars` / `safeText`)**
+
+| Masukan | `hasControlChars` | `safeText` |
+|---|---|---|
+| `Wifi​Desember` | true | `Wifi Desember` |
+| `﻿Nadia` (bentuk BOM di awal) | true | `Nadia` |
+| `Kos⁠Melati` | true | `Kos Melati` |
+| `Kos؜X` | true | `Kos X` |
+| `Kos 👨‍👩‍👧 Melati` (ZWJ) | false | sama persis |
+| `می‌خواهم` (ZWNJ U+200C) | false | sama persis |
+
+Plus tes backend yang membandingkan kelas karakter `text.ts` dengan keempat `pattern` kontrak (baca YAML). Mobile cukup memakai contoh di atas.
+
+**B. `isSameSession` (unit, murni)**
+
+| # | `current` | `sent` | Hasil |
+|---|---|---|---|
+| 1 | `null` | `{ accessToken: 'akses-1' }` | false |
+| 2 | `{ akses-1, r1 }` | `null` | false |
+| 3 | `{ akses-1, r1 }` | `{ accessToken: 'akses-1' }` | true |
+| 4 | `{ akses-2, r2 }` | `{ accessToken: 'akses-1' }` | false |
+| 5 | `{ akses-2, r2 }` | `{ refreshToken: 'r1' }` | false |
+| 6 | `{ akses-1, r1 }` | `{ refreshToken: 'r1' }` | true |
+
+**C. `dummyHash` (use case, memori)**
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 1 | `hasher.hash` menolak, login email **terdaftar** sandi benar, pendengar `process.on('unhandledRejection')` dipasang sementara | `200`, pendengar **tidak** terpanggil (tunggu satu putaran `setImmediate` sebelum cek) |
+| 2 | Lanjutan no. 1, `hasher.hash` pulih, login email tak terdaftar | `401 INVALID_CREDENTIALS`, `hash` dipanggil lagi (cache dibuat ulang) |
+| 3 | Contoh uji 20.7 B no. 8 | Tetap lolos |
+| 4 | `hasher.hash` sehat, dua login email tak terdaftar | `hash` hanya dipanggil 1 kali (cache tetap dipakai) |
+
+**D. Klien API (mobile, `fetch` tiruan)**
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 1 | QA-PMT12-02 (tes Gilang, `it.failing` → `it`) | Sesi `akses-2` tetap, callback total 1 |
+| 2 | Refresh `r1` dibalas 401 (`expired`) setelah pengguna masuk lagi dengan `{ akses-2, r2 }` | Sesi `r2` tetap, tidak ada callback dari refresh basi itu, request asal ditolak `SESSION_EXPIRED` |
+| 3 | 401 dari sesi yang sama (`akses-1` tersimpan dan terkirim) | Sesi terhapus, callback 1 |
+| 4 | 401 basi `akses-1` dan 401 baru `akses-2` bersamaan, tersimpan `akses-2` | Sesi terhapus (oleh 401 baru), callback tepat 1 |
+| 5 | 401 basi datang setelah pengguna keluar manual (tersimpan `null`) | Tidak ada callback, request ditolak `UNAUTHENTICATED` |
+| 6 | QA-PMT12-01 (`clear()` gagal sekali, dua 401) | Keduanya `AppError` kode `UNAUTHENTICATED` |
+| 7 | `tokens.get()` melempar saat tahap (1) | Request ditolak `UNAUTHENTICATED`, `clear` tidak dipanggil, callback 0 |
+| 8 | Semua tes PMT-12, PMT-02b, dan tes Gilang no. 1, 3, 5 | Tetap lolos |
+
+### 21.7 Rencana per peran (urut, mengikuti produk 23.7)
+
+**Langkah A: Bagus (sudah), Citra, Fitri**
+- [x] Bagus: kontrak 1.7.0 (21.1), keputusan K156–K164, ralat 20.7 B no. 6.
+- [ ] Citra: konfirmasi pesan validasi yang sudah ada dipakai untuk empat karakter baru, tidak ada layar baru.
+- [ ] Fitri: tulis "tidak ada perubahan skema".
+
+**Langkah B: Dimas (Mobile) dan Eko (Backend), boleh paralel, TDD**
+- [ ] Dimas: dua `it.failing` → `it` (merah), tes 21.6 B dan D (merah), lalu K157–K159, K163 (hijau). Lalu `text.ts` K154 + 21.6 A, lalu `gen:api`. Bukti: tes (≥ 368), typecheck, lint.
+- [ ] Eko: tes 21.6 C (merah), K161 (hijau). Lalu `text.ts` K154 + 21.6 A, tes kontrak dan e2e U+200B. Lalu nit `login-release.spec.ts`, D3 paling akhir. Bukti: `npm --prefix apps/backend test` (≥ 42 suite / 517 tes), `lint`, `typecheck`, `audit` sebelum/sesudah.
+
+**Langkah C: Gilang, Hendra, Indah, Joko**
+- [ ] Gilang: tidak ada `it.failing` QA-PMT12-01/02; kasus tepi produk 23.6; `git diff apps/backend/prisma/` kosong; `git diff contracts/` hanya `version`, empat `pattern`, dan teks `info.description` (21.1).
+- [ ] Hendra: konfirmasi K154; cek titik rawan 21.8 no. 1–3; H27-9 tertutup; hasil `audit` D3.
+- [ ] Indah: PMT-21, coba lagi PostgreSQL/Docker untuk `npm run test:db`.
+- [ ] Joko: kerangka 21.4 diikuti; tidak ada teks layar baru; logika domain mobile tidak tersentuh.
+
+### 21.8 Titik rawan untuk direview
+
+1. **Token lama tetap ditolak.** PMT-17 hanya mencegah penghapusan sesi baru. Request lama tetap gagal dengan error aslinya; tidak ada pengiriman ulang otomatis dengan token baru untuk 401 selain `TOKEN_EXPIRED`. Reviewer cek tidak ada *retry* baru di jalur 401 biasa.
+2. **Token yang dibandingkan harus token yang dikirim.** `sentAccess` diambil dari variabel yang sama dengan header `Authorization` di `send`, bukan dari `tokens.get()` kedua setelah balasan datang. Kalau dibaca ulang, pembandingnya selalu sama dan bug kembali.
+3. **Tidak ada token di log.** `catch` di `expireSession`/`doExpireSession` kosong; tidak ada `console.*` yang memuat token atau error penyimpanan.
+4. **Penangkap `dummyHash` lama** (K161): tanpa syarat `this.dummyHash === p`, penangkap promise lama yang ditolak belakangan bisa mengosongkan promise baru yang sehat. Akibatnya cuma satu bcrypt ekstra, tapi syaratnya tetap wajib.
+5. **Celah sempit yang diterima:** kalau pengguna masuk lagi tepat di antara tahap (1) dan `clear()` di `doExpireSession` (selisih beberapa milidetik), sesi baru bisa ikut terhapus. Butuh login selesai dalam waktu sesingkat itu setelah 401, jadi praktis tidak terjadi di HP. Dicatat dan diterima.
+6. **Pola tiga lapis identik** (13.8 no. 2): kontrak, backend `text.ts`, mobile `text.ts`. Regex tanpa flag `g` untuk `.test()`.
+
+### 21.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Paket 3a (Beranda/Dompet ikut tanggal server) dan nit layar lama | Produk 23.3 pilihan B; iterasi berikutnya, kontrak tidak perlu berubah lagi. |
+| Migrasi data lama yang berisi empat karakter baru | K154: tidak dimigrasi, `safeText` membersihkan saat tampil. |
+| Memindah aturan sesi ke `domain/` mobile | K163: aturan teknis klien HTTP. |
+| D1 upgrade Prisma, sisa D3 yang butuh naik versi besar | Produk 23.9 no. 3. |
+| Paket 4 (Expo Go) | Checklist produk 23.8. |
+
+### 21.10 Asumsi iterasi
+
+1. `TokenStorage.get()` mengembalikan `StoredTokens` yang bisa dibandingkan per string; tidak ada token kosong `''` yang dipakai sebagai "tidak ada sesi".
+2. `toAppError` tidak pernah melempar (sudah punya `try/catch` sendiri), jadi error API asli selalu tersedia sebelum `expireSession`.
+3. Hasher bcrypt backend mengembalikan `Promise` biasa, jadi `.catch` yang dipasang saat dibuat cukup menandainya sudah ditangani.
