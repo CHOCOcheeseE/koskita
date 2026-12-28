@@ -2228,3 +2228,185 @@ Di luar lingkup iterasi ini: QA-03 dan urutan validasi `dueDate` (diterima, hany
 - `npm run test:mobile`, typecheck, dan lint mobile hijau; jumlah tes mobile tidak turun dari 392. Backend tetap 44 suite / 534 tes hijau.
 - Pesan "worker failed to exit" hilang, atau penyebabnya dicatat.
 - Tidak ada layar, field, endpoint, atau teks baru. `docs/01-produk.md` bersih dari karakter tak terlihat mentah.
+
+---
+
+## 25. Fase pematangan, Iterasi 2026-12-28 #5: Siap tes di HP (PMT-30 s.d. PMT-34)
+
+> Ditulis Rina, Senin 28 Desember 2026. Iterasi keenam **fase pematangan**, butir 4 dari Lead PM. **Tidak ada fitur baru**: tidak ada layar, field, endpoint, teks aplikasi, status, atau migrasi baru. **Kontrak tetap 1.7.0.** Hasil utama iterasi ini berupa **dokumen** (panduan dan daftar cek), ditambah satu kerapian kecil di mobile.
+
+### 25.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 24 (iterasi #4) | Paket PMT-23 s.d. PMT-29. Backlog 24.9 menaruh **butir 4** (panduan Expo Go + daftar cek manual) di urutan pertama. |
+| Review akhir Joko iterasi #4 (ulang ke-1, 28 Des) | **LOLOS.** QA-PMT26-01 dan QA-PMT27-01 **beres** di revisi v2 Dimas (`usableServerDate` di `domain/wallet/wallet.ts`, `createToastTimer` + tes timer palsu). Mobile 26 suite / 452 tes, backend e2e 21 suite / 253 tes, typecheck dan lint hijau, `git diff` kontrak dan backend kosong, tidak ada `it.failing`. Catatan non-blok: **N-a** D3 `budget-screen.tsx:39` masih membaca tanggal lewat `qc.getQueryData`, bukan `useServerMonth` + `usableServerDate`; **N-b** `slice` berlebih backend tetap pasca-pematangan (K178). Joko belum menulis "siap tes di HP" karena butir 2 dan 4. |
+| `docs/qa/2026-12-28-review.md` (Gilang) | Lolos. QA-PMT26-01 (sedang) dan QA-PMT27-01 (rendah), keduanya sudah ditutup di revisi v2. |
+| `docs/security/audit-20261228-pmt23.md` (Hendra) | Lolos. H28-3 info (token yatim saat `superseded`, diterima, opsional pasca-pematangan). D1/D2 lama. S3–S7 dan N1 tetap tutup. Smoke test PostgreSQL asli tetap **belum teruji**. |
+| `docs/cara-menjalankan.md` | Sudah ada **langkah 5** "Buka aplikasi di HP dengan Expo Go" (Wi-Fi sama, `EXPO_PUBLIC_API_URL` = IP laptop, cek `/v1/health` dari browser HP, pindai QR, opsi hotspot) dan langkah 6 smoke test (Jalur A PostgreSQL Windows, Jalur B Docker `infra/docker-compose.yml`). Yang **belum ada**: urutan lengkap dari nol sampai bisa dicoba di HP dalam satu tempat, cara membuka firewall Windows yang aman, cek versi Expo Go terhadap SDK 58, dan daftar cek manual untuk Lead PM. |
+| Kode dan skrip (dicek 28 Des) | Expo `~58.0.26`, React Native 0.88.1. `npm run doctor` sudah memperingatkan `EXPO_PUBLIC_API_URL` berisi `localhost`/`127.0.0.1` dan IP yang tidak cocok dengan IP laptop, serta mengecek `/v1/health` di `127.0.0.1`. Rute aplikasi: Masuk, Daftar, Profil, tab Beranda/Dompet/Patungan/Kuliah, Transaksi baru/detail, Anggaran (D3), Ringkasan, Grup baru/gabung/detail, Tagihan baru/detail, Jadwal baru/detail, Tugas baru/detail. |
+
+Kesimpulan: butir 1 dan 3 sudah selesai (3 tinggal satu nit kecil N-a), butir 2 selesai sebatas yang diminta Lead PM (skrip dan langkah siap, belum teruji karena mesin tim tidak punya PostgreSQL/Docker). Yang tersisa: **butir 4**.
+
+Catatan: di langkah ini aku tidak bisa mengecek sendiri apakah Docker/PostgreSQL ada di mesin build (perintahnya diblokir izin sesi). Status butir 2 tetap seperti laporan terakhir Indah dan Hendra: belum teruji.
+
+### 25.2 Riset singkat (28 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T57 | Expo Go tersambung ke laptop lewat jaringan lokal. Kalau gagal, penyebab paling umum adalah firewall/proxy yang memblokir koneksi masuk, HP dan laptop beda jaringan, dan di iPhone izin **Jaringan Lokal** untuk Expo Go mati. Pesan error membedakan masalahnya: "timed out" = HP tidak dapat balasan dari laptop (firewall/jaringan); "could not connect" = laptop terjangkau tapi server Expo tidak menerima. Di Windows, solusi yang sering dipakai adalah aturan masuk untuk port Metro (8081) dan port API. Mode tunnel ada, tapi lebih lambat dan tidak membantu koneksi ke API lokal. | [Expo docs, development server connection](https://docs.expo.dev/troubleshooting/development-server-connection/), [Expo Forums, LAN di Windows 10](https://forums.expo.io/t/expo-lan-while-development-not-working-on-windows10-how-to-resolve-the-following/54743), [Medium, Expo Go vs Wi-Fi](https://medium.com/wereform/when-expo-go-refuses-to-load-my-unexpected-war-with-wi-fi-afb5c7ce8737), [blog, Expo Go gagal tersambung di Windows](https://friendlydevbug.blogspot.com/2023/12/why-expo-go-app-fails-to-connect-with.html) |
+| T58 | Daftar cek manual aplikasi HP yang baik selalu memuat skenario **gangguan**: jaringan putus lalu tersambung lagi **di tengah request**, aplikasi ke latar belakang lalu dibuka lagi, layar dikunci, ganti Wi-Fi ke data seluler. Yang dicek bukan cuma gangguannya, tapi **pemulihannya**: data tidak hilang, tidak ada kiriman ganda, pesan error jelas. | [TechTarget, checklist mobile app testing](https://www.techtarget.com/it-infrastructure/tip/Checklist-for-mobile-app-testing-15-gaps-to-look-for), [DZone, interrupt testing](https://dzone.com/articles/interrupt-testing-bulletproof-app-real-world), [Ministry of Testing, iOS lifecycle](https://www.ministryoftesting.com/insights/10-ways-to-test-ios-apps-across-different-states-and-lifecycle-stages), [Perforce, interruption testing](https://www.perforce.com/blog/perfecto/interruption-testing) |
+
+Catatan kejujuran data: saran firewall Windows berasal dari forum dan blog lama (2021–2023), bukan dokumen resmi Expo terbaru, jadi Indah perlu mencobanya di mesin sendiri sebelum ditulis sebagai langkah pasti. Sumber T58 kebanyakan blog vendor QA, bukan standar; isinya saling sejalan dan cocok dengan bug yang memang pernah kita temukan (PMT-17, PMT-23, QA-PMT26-01 semuanya soal sinyal lambat, latar belakang, dan jam).
+
+### 25.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. **Butir 4 lengkap (panduan + daftar cek) + nit N-a** | Menutup checklist pematangan. N-a kecil, satu berkas mobile, dan memang "nit Joko" yang disebut butir 3. Sesudah lolos, KosKita bisa dinyatakan siap tes di HP. | Mobile tetap ikut berubah sedikit, jadi QA tetap menjalankan tes mobile. | **Dipilih** |
+| B. Butir 4 saja, N-a ke pasca-pematangan | Murni dokumen, paling aman. | D3 tetap satu-satunya layar Dompet yang bisa memakai tanggal server basi saat refetch gagal (pola QA-PMT26-01), dan itu bisa terlihat saat Lead PM mencoba skenario jam HP salah. | Tidak dipilih |
+| C. Butir 4 + seed data uji (dua akun, grup, tagihan) | Lead PM lebih cepat mencoba Patungan. | Skrip baru di backend/infra, menyentuh database, dan cenderung jadi "fitur". Dua akun bisa dibuat sendiri lewat layar Daftar dalam 2 menit. | Tidak dipilih |
+| D. Butir 4 + H28-3 (cabut token yatim) | Sesi yatim di DB hilang. | Info saja, tidak terasa di HP, menambah request saat sinyal buruk. | Tidak dipilih (tetap diterima, pasca-pematangan) |
+
+### 25.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: "Siap tes di HP" (PMT-30 s.d. PMT-34).**
+
+1. **Butir 4 sekarang, karena hanya itu yang tersisa.** Butir 1 dan 3 sudah lolos review Joko. Butir 2 sudah selesai sebatas yang diminta Lead PM (kalau tidak ada Docker: skrip dan langkah ditulis, dicatat belum teruji).
+2. **Satu tempat untuk tes di HP.** Langkah 5 yang ada sudah benar, tapi tersebar di antara catatan update per iterasi. Lead PM butuh satu bagian yang bisa diikuti dari atas ke bawah tanpa membaca riwayat iterasi.
+3. **Daftar cek ditulis dari sisi pengguna, bukan dari sisi kode.** Tiap butir berisi langkah di HP, hasil yang diharapkan (teks persis dari aplikasi), dan kolom hasil. Skenario gangguan (T58) dimasukkan karena justru di situlah bug kita selama ini muncul.
+4. **N-a ikut, karena kecil dan terlihat.** Lead PM akan mencoba skenario jam HP salah (PMT-26). D3 sebaiknya memakai sumber tanggal yang sama dengan D1/D2/D4 supaya hasilnya konsisten.
+5. **Firewall dibuka seperlunya.** Panduan hanya boleh menyuruh membuka port 3000 dan 8081 untuk profil jaringan **Private**, bukan mematikan firewall dan bukan untuk profil Public (Wi-Fi kampus/kafe).
+6. **Tidak ada layanan berbayar atau cloud.** Mode tunnel Expo tidak dijadikan jalan utama (lewat server luar, dan API lokal tetap butuh LAN). Cadangan saat Wi-Fi kos memblokir antar perangkat: hotspot dari HP, seperti yang sudah tertulis.
+7. **Kompatibilitas kontrak.** Kontrak tetap **1.7.0** tanpa perubahan. Backend dan skema tidak berubah.
+
+### 25.5 Daftar butir iterasi
+
+| ID | Butir | Asal | Pemilik utama |
+|---|---|---|---|
+| PMT-30 | Bagian "Tes di HP sungguhan" di `docs/cara-menjalankan.md`: dari nol sampai bisa masuk di Expo Go, plus penanganan masalah koneksi | butir 4 | devops |
+| PMT-31 | Daftar cek manual di HP untuk Lead PM: `docs/qa/cek-manual-hp.md` | butir 4 | QA (isi), desain (teks yang diharapkan) |
+| PMT-32 | Peta "layar → butir cek" dan daftar teks yang diharapkan untuk daftar cek | butir 4 | desain |
+| PMT-33 | D3 Anggaran memakai sumber tanggal server yang sama dengan D1/D2/D4 (`useServerMonth` + `usableServerDate`) | nit Joko N-a | mobile |
+| PMT-34 | Status checklist pematangan dan pernyataan siap tes di HP | butir 1–4 | PM, tech lead |
+
+Di luar lingkup: seed data uji, H28-3, D1 upgrade Prisma (+ sisa D3), D2, N-b `slice` backend, QA-03, urutan validasi `dueDate`, H28-1, H28-2, dan semua butir di backlog pasca-pematangan 24.9 no. 3. Fitur beku tetap beku (KLH-03, DPT-06, DPT-05).
+
+#### PMT-30 · Panduan "Tes di HP sungguhan" (Indah)
+
+**Sebagai** Lead PM yang mau mencoba KosKita di HP sendiri, **saya ingin** satu panduan yang bisa diikuti dari atas ke bawah **agar** dalam sekali duduk aplikasi sudah jalan di HP tanpa harus bertanya ke tim.
+
+- Bagian baru (misalnya **"7. Tes di HP sungguhan"**) di `docs/cara-menjalankan.md`, ditautkan dari "Ringkasan cepat" di atas. Isi bagian lama tidak dihapus; boleh merujuk ke langkah 1–5.
+- Urutan minimal:
+  1. **Siapkan HP:** pasang **Expo Go** dari Play Store/App Store, dan pastikan Expo Go mendukung **SDK 58** (cara mengeceknya ditulis; kalau Expo Go di toko sudah pindah ke SDK lain, tulis gejalanya dan langkah yang bisa dilakukan, tanpa EAS Build).
+  2. **Siapkan laptop:** `npm run setup`, `npm run setup:env`, `npm run db:migrate` (rujuk langkah 1–3), lalu `npm run doctor` sampai tidak ada baris gagal.
+  3. **Satu jaringan:** HP dan laptop di Wi-Fi yang sama, atau hotspot dari HP.
+  4. **Firewall Windows:** perintah yang bisa disalin untuk membuka port **3000** (API) dan **8081** (Metro) **hanya untuk profil Private**, cara memastikan jaringan Wi-Fi kos diset Private, dan cara menghapus aturannya lagi. Dilarang menyarankan mematikan firewall.
+  5. **Jalankan:** `npm run dev:backend` di terminal 1, `npm run dev:mobile` di terminal 2, buka `http://IP-laptop:3000/v1/health` di browser HP, lalu pindai QR.
+  6. **Buat dua akun uji** lewat layar Daftar (misalnya `uji1@koskita.local` dan `uji2@koskita.local`, sandi bebas), karena beberapa butir cek Patungan butuh dua akun. Tidak ada seed atau data asli.
+  7. **Selesai tes:** hentikan backend dan Expo, kembalikan tanggal/jam HP ke otomatis, dan (opsional) hapus aturan firewall.
+- **Tabel masalah umum**, minimal: "timed out" saat membuka QR (firewall/jaringan beda), "could not connect" (Expo belum jalan atau port berubah), iPhone tidak bisa tersambung (izin Jaringan Lokal untuk Expo Go), aplikasi terbuka tapi semua layar error jaringan (`EXPO_PUBLIC_API_URL` salah atau port 3000 terblokir; jalankan `npm run doctor`), IP laptop berubah setelah ganti Wi-Fi (ubah `.env` mobile lalu `start -- -c`), Wi-Fi kampus/kos memblokir antar perangkat (pakai hotspot).
+- Semua perintah memakai pola repo (`npm run ...`, `npm --prefix apps/<app> run ...`), gratis, tanpa layanan cloud, tanpa API key, tanpa EAS Build.
+- Kriteria terima: Indah menjalankan sendiri langkah yang bisa dijalankan di mesin build (setup, doctor, backend, Expo sampai QR muncul) dan menuliskan hasilnya di laporan. Langkah yang butuh HP sungguhan ditandai **"dicoba Lead PM"**, bukan diklaim sudah teruji.
+
+#### PMT-31 · Daftar cek manual di HP (Gilang, dibantu Citra)
+
+**Sebagai** Lead PM, **saya ingin** daftar cek yang bisa dicentang satu per satu di HP **agar** aku tahu persis apa yang harus dicoba, hasil apa yang benar, dan bisa melaporkan yang salah dengan jelas.
+
+- Berkas baru `docs/qa/cek-manual-hp.md`, ditautkan dari bagian PMT-30.
+- Format tiap butir: **ID** (`HP-01`, `HP-02`, ...), **langkah di HP**, **hasil yang diharapkan** (teks persis dari aplikasi bila ada), kolom **hasil** (`[ ] lolos  [ ] gagal`) dan **catatan**. Di akhir ada cara melapor kalau gagal: ID butir, merek/OS HP, langkah, foto layar.
+- Bisa diselesaikan dalam **±45 menit** dengan satu HP (dua akun dipakai bergantian). Butir yang butuh dua HP ditandai opsional.
+- Butir **wajib** (minimal, boleh ditambah Gilang):
+  1. **Akun (AKN-01/02/03):** daftar, keluar, masuk lagi, ubah profil; sandi salah menampilkan pesan yang benar.
+  2. **Beranda (BRD-01):** ringkasan hari ini tampil, ajakan anggaran saat belum ada anggaran.
+  3. **Dompet (DPT-01 s.d. DPT-04, DPT-07, DPT-08):** catat pemasukan dan pengeluaran, label "Hari ini/Kemarin", atur anggaran, jatah harian dan "Minggu ini", ringkasan per kategori, buka bulan lalu.
+  4. **Patungan (PTG-01 s.d. PTG-04, PTG-06 s.d. PTG-08):** akun 1 buat grup dan bagikan kode, akun 2 gabung, buat tagihan dengan tenggat, tandai lunas, saldo grup, "Buat lagi", pesan tagih lewat menu bagikan.
+  5. **Kuliah (KLH-01, KLH-02, KLH-04):** jadwal mingguan, tugas dengan deadline, tandai ujian.
+  6. **Teks aman (PMT-20, PRB-01):** tempel nama dengan karakter tersembunyi → ditolak dengan pesan "Tidak boleh berisi baris baru atau karakter tersembunyi"; emoji gabungan tetap boleh.
+  7. **Gangguan jaringan (T58, PMT-17/PMT-23):** matikan Wi-Fi HP saat menyimpan transaksi → pesan error jelas, isi form tidak hilang, tidak ada transaksi ganda setelah Wi-Fi nyala dan disimpan ulang; matikan backend sebentar lalu nyalakan → aplikasi pulih dengan tarik-untuk-muat-ulang tanpa keluar akun.
+  8. **Latar belakang dan kunci layar (T58):** taruh aplikasi di latar belakang ±1 menit di tengah mengisi form, kunci lalu buka layar → kembali ke layar yang sama.
+  9. **Sesi (PMT-17, PMT-23):** tekan Keluar saat sinyal lambat (misal Wi-Fi dimatikan sesaat lalu dinyalakan) → tetap keluar; masuk sebagai akun 2 → yang tampil data akun 2, bukan akun 1.
+  10. **Jam HP salah (PMT-26, PMT-33):** matikan tanggal otomatis, majukan dan mundurkan tanggal HP → Dompet, form transaksi, Ringkasan, dan Anggaran tetap memakai tanggal server; saat backend dimatikan, layar memakai jam HP tanpa layar error. Kembalikan ke otomatis.
+  11. **Batas percobaan (PMT-03):** sandi salah 5 kali → percobaan ke-6 ditolak walau sandi benar (cara reset: restart backend).
+  12. **Tampilan:** ukuran huruf HP diperbesar dan mode gelap/terang sistem (kalau didukung desain) → teks tidak terpotong dan tombol tetap bisa diketuk.
+- Kriteria terima: tiap butir menunjuk ke ID fitur/PMT asalnya, hasil yang diharapkan cocok dengan perilaku sekarang (Gilang mengecek terhadap kode dan tes, Citra terhadap teks desain), dan tidak ada butir yang meminta perubahan kode.
+
+#### PMT-32 · Peta layar dan teks yang diharapkan (Citra)
+
+- Bagian baru di `docs/03-desain.md`: tabel **layar → rute → butir cek HP** (pakai daftar rute di 25.1) dan daftar **teks persis** yang dipakai sebagai "hasil yang diharapkan" di PMT-31 (pesan error, toast 422, label Hari ini/Kemarin, pesan sesi berakhir, pesan terlalu banyak percobaan).
+- Tidak ada teks atau layar baru. Kalau Citra menemukan teks di aplikasi yang beda dengan desain, **dicatat di laporan**, tidak diubah di iterasi ini.
+
+#### PMT-33 · D3 Anggaran memakai sumber tanggal server yang sama (nit Joko N-a)
+
+**Sebagai** pengguna yang jam HP-nya salah dan server sedang tidak terjangkau, **saya ingin** layar Anggaran memilih bulan dengan aturan yang sama dengan layar Dompet lain **agar** bulan yang tampil di Dompet dan di form Anggaran tidak berbeda.
+
+- `budget-screen.tsx` mengambil tanggal server lewat `useServerMonth()` + `usableServerDate(...)`, bukan `qc.getQueryData(queryKeys.home)`. Bulan tetap **dikunci saat form dibuka** (PRB-05), dan urutan pemilihannya tetap: param `month` yang sah (±1 dari bulan server, PMT-27) → bulan server yang masih sah → jam HP.
+- Tidak ada perubahan teks, layar, atau request.
+- Contoh uji wajib:
+  1. Data Beranda `2026-12-28` lalu refetch gagal, jam HP `2027-01-02`, tanpa param → D3 membuka **Januari 2027** (jam HP), sama dengan D1.
+  2. Data Beranda `2026-12-28` dan sah, jam HP `2027-01-02`, tanpa param → D3 membuka **Desember 2026**.
+  3. Param `2026-11` dengan bulan server `2026-12` → **November 2026**; param `2026-10` → **Desember 2026** (PMT-27 tetap).
+  4. Bulan yang sudah terkunci tidak berubah walau data Beranda berganti saat form terbuka.
+
+#### PMT-34 · Status checklist dan pernyataan siap tes di HP
+
+- Setelah PMT-30 s.d. PMT-33 lolos QA, audit, dan review akhir Joko, checklist 25.7 diperbarui: butir 3 dan 4 **selesai**, butir 2 tetap **"selesai sebatas yang diminta, belum teruji ke PostgreSQL asli"** (kecuali Indah berhasil menjalankan `npm run test:db`).
+- Joko di review akhir menulis **"KosKita siap untuk tes di HP"** bila semua di atas terpenuhi. Sesudah itu **tidak ada iterasi baru tanpa arahan Lead PM.**
+
+### 25.6 Catatan untuk peran lain (kontrak tetap 1.7.0)
+
+- **Bagus (Arsitek):** kontrak **tidak berubah**. Cukup catat di `docs/02-arsitektur.md` bahwa D3 sekarang memakai jalur `useServerMonth` + `usableServerDate` (PMT-33), dan N-b/H28-3 tetap diterima sampai pasca-pematangan.
+- **Citra (Desain):** PMT-32. Bantu Gilang memastikan "hasil yang diharapkan" di daftar cek memakai teks persis.
+- **Fitri (Database):** **tidak ada perubahan skema atau migrasi.** Tulis "tidak ada perubahan skema" di laporan.
+- **Dimas (Mobile):** PMT-33 saja, pola TDD (tes dulu, pastikan merah, perbaiki). Typecheck, lint, dan tes mobile hijau; jumlah tes tidak turun dari 452.
+- **Eko (Backend):** **tidak ada perubahan kode backend.** Jalankan `npm --prefix apps/backend test`, `lint`, `typecheck` sebagai pembanding (acuan unit 23 suite / 281 tes, e2e 21 suite / 253 tes) dan tulis hasilnya.
+- **Gilang (QA):** PMT-31, plus cek PMT-33 (termasuk lewat tahun 31 Des/1 Jan). Coba sendiri butir daftar cek yang bisa dicoba tanpa HP (misalnya lewat Expo web atau tes), dan tandai jujur mana yang hanya bisa dicoba Lead PM di HP.
+- **Hendra (Keamanan):** periksa panduan PMT-30: firewall hanya port 3000 dan 8081, profil Private, tidak menyuruh mematikan firewall, tidak menyarankan tunnel/layanan luar sebagai jalan utama, tidak menyuruh membagikan `.env` atau `JWT_ACCESS_SECRET`, akun uji tidak memakai email/sandi asli. Pastikan PMT-33 hanya tampilan (server tetap menolak bulan yang tidak bisa diubah dengan 422).
+- **Indah (DevOps):** PMT-30. Coba sekali lagi apakah ada Docker atau PostgreSQL di mesin build; kalau ada, jalankan `npm run test:db` (Jalur A atau B) dan laporkan. Kalau tidak, butir 2 tetap "belum teruji".
+- **Joko (Tech Lead):** PMT-34 di review akhir.
+
+### 25.7 Checklist fase pematangan (status 28 Desember 2026, setelah iterasi ini direncanakan)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3, S4, S5, S6, S7, N1 (PMT-01 s.d. PMT-06) | **Selesai.** |
+| 2 | Smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10) | **Selesai sebatas yang diminta Lead PM: skrip (`npm run test:db`, `db:test:up/down`, `infra/docker-compose.yml`) dan langkah di `docs/cara-menjalankan.md` langkah 6 siap, belum teruji ke PostgreSQL asli** (mesin tim tidak punya PostgreSQL/Docker). Menunggu Lead PM menjalankan Jalur A atau B. |
+| 2b | D1 naikkan Prisma (+ sisa D3) | Ditunda sampai `test:db` hijau di PostgreSQL asli. |
+| 3a | Beranda/Dompet ikut tanggal server (PMT-24 s.d. PMT-27), termasuk QA-PMT26-01 | **Selesai.** Lolos review akhir Joko ulang ke-1, 28 Des. |
+| 3b | Temuan rendah dan nit (PMT-11 s.d. PMT-16) | **Selesai.** |
+| 3c | Karakter terlarang K154 (PMT-20) | **Selesai.** |
+| 3d | Sisa bug paket 3b (PMT-17, 18, 19, 21, 22) | **Selesai.** |
+| 3e | QA-PMT17-01 refresh lama yang berhasil (PMT-23) | **Selesai.** |
+| 3f | Nit layar lama, tipe `DueShare`, kebersihan tes (PMT-28, PMT-29), QA-PMT27-01 | **Selesai.** |
+| 3g | Nit Joko N-a: D3 memakai sumber tanggal server yang sama (PMT-33) | **Dikerjakan di iterasi ini.** |
+| 3-x | QA-03, urutan validasi `dueDate`, N-b `slice` berlebih backend, H28-1, H28-2, H28-3 | **Diterima** (hanya lewat API, tanpa efek perilaku, atau info), backlog pasca-pematangan. |
+| 4 | Panduan Expo Go + daftar cek manual di HP untuk Lead PM (PMT-30 s.d. PMT-32) | **Dikerjakan di iterasi ini.** |
+
+**KosKita belum siap untuk tes di HP**: butir 4 dan nit 3g sedang dikerjakan. Kalau iterasi ini lolos review akhir, KosKita dinyatakan siap untuk tes di HP (PMT-34), dengan catatan butir 2 belum teruji ke PostgreSQL asli.
+
+### 25.8 Urutan pengerjaan dalam iterasi
+
+| Urutan | Pekerjaan | Kenapa urutan ini |
+|---|---|---|
+| 1 | PMT-33 (Dimas) | Satu-satunya perubahan kode; daftar cek butir 10 bergantung padanya. |
+| 2 | PMT-32 (Citra) | Teks yang diharapkan dibutuhkan Gilang. |
+| 3 | PMT-30 (Indah) | Daftar cek merujuk ke panduan ini. |
+| 4 | PMT-31 (Gilang) | Disusun setelah panduan dan teks pasti. |
+| 5 | Audit Hendra, lalu PMT-34 (Joko) | Gerbang terakhir sebelum pernyataan siap tes di HP. |
+
+### 25.9 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Lead PM tes di HP** memakai `docs/qa/cek-manual-hp.md`. Hasil yang gagal jadi bahan iterasi berikutnya, **hanya kalau Lead PM mengarahkan**.
+2. **Butir 2 teruji:** Lead PM menjalankan `npm run test:db` (Jalur A atau B). Kalau hijau, baru **D1** upgrade Prisma (+ sisa D3).
+3. **Pasca-pematangan (diterima):** QA-03, urutan validasi `dueDate`, N-b `slice` berlebih backend (`apps/backend/src/split-bill/domain/split-bill.use-cases.ts:292`, `apps/backend/src/home/domain/home.use-cases.ts:45-46`), H28-1, H28-2, H28-3, D2, S9, R2–R4, H27-2/3/4, H27-7, H27-8, H27-10, H27-11, flaky `joinedAt` di suite db, tanggal server di layar Patungan dan Kuliah, seed data uji.
+4. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 25.10 Selesai jika
+
+- `docs/cara-menjalankan.md` punya bagian "Tes di HP sungguhan" yang memenuhi semua poin PMT-30, dan langkah yang tidak bisa dicoba di mesin build ditandai "dicoba Lead PM".
+- `docs/qa/cek-manual-hp.md` ada, memuat 12 kelompok butir wajib PMT-31 dengan ID, langkah, hasil yang diharapkan, dan kolom hasil, serta cara melapor.
+- `docs/03-desain.md` punya peta layar → rute → butir cek dan daftar teks yang diharapkan (PMT-32).
+- Contoh uji PMT-33 lolos. `npm run test:mobile`, typecheck, dan lint mobile hijau; jumlah tes mobile tidak turun dari 452. Backend tetap hijau (unit 23 suite / 281 tes, e2e 21 suite / 253 tes). Tidak ada `it.failing`.
+- `git diff` di `contracts/`, `apps/backend/`, dan `apps/backend/prisma/` kosong. Kontrak tetap 1.7.0.
+- Tidak ada layar, field, endpoint, atau teks aplikasi baru.
+- Review akhir Joko menulis "KosKita siap untuk tes di HP" (PMT-34), atau menulis alasan kenapa belum.
