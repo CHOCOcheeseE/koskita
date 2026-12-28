@@ -1,6 +1,6 @@
 # 02 · Arsitektur: KosKita
 
-> Pemilik dokumen: Bagus (Architect) · Versi 2.3 · 28 Desember 2026 · Kontrak `info.version` 1.7.0
+> Pemilik dokumen: Bagus (Architect) · Versi 2.4 · 28 Desember 2026 · Kontrak `info.version` 1.7.0
 > Versi 1.2: iterasi PTG-06 Tenggat bayar patungan, lihat [bagian 10](#10-iterasi-2026-11-26-ptg-06-tenggat-bayar-patungan).
 > Versi 1.3: iterasi PTG-07 Buat lagi tagihan, mobile saja, lihat [bagian 11](#11-iterasi-2026-12-03-ptg-07-buat-lagi-tagihan).
 > Versi 1.4: iterasi PTG-08 Pesan tagih siap kirim, mobile saja, plus keputusan QA-03 (definisi panjang judul), lihat [bagian 12](#12-iterasi-2026-12-08-ptg-08-pesan-tagih-siap-kirim).
@@ -13,6 +13,7 @@
 > Versi 2.1: fase pematangan, smoke test PostgreSQL ([bagian 19](#19-pematangan-2026-12-27-2-smoke-test-ke-postgresql-asli)) dan paket 3b "Rapikan temuan rendah dan nit" PMT-11 s.d. PMT-16, kontrak tetap 1.6.0, plus keputusan W1 dan karakter terlarang (3c), lihat [bagian 20](#20-pematangan-2026-12-27-2-lanjutan-rapikan-temuan-rendah-dan-nit).
 > Versi 2.2: fase pematangan, paket "Sesi dan teks aman" PMT-17 s.d. PMT-22, kontrak 1.7.0 (pola K154), lihat [bagian 21](#21-pematangan-2026-12-27-3-sesi-dan-teks-aman).
 > Versi 2.3: fase pematangan, paket "Sesi tuntas dan Beranda/Dompet ikut tanggal server" PMT-23 s.d. PMT-29, mobile saja, kontrak tetap 1.7.0, lihat [bagian 22](#22-pematangan-2026-12-28-4-sesi-tuntas-dan-berandadompet-ikut-tanggal-server).
+> Versi 2.4: fase pematangan, paket "Siap tes di HP" PMT-30 s.d. PMT-34, dokumen + satu kerapian mobile (PMT-33), kontrak tetap 1.7.0, lihat [bagian 23](#23-pematangan-2026-12-28-5-siap-tes-di-hp).
 > Acuan produk: [`docs/01-produk.md`](01-produk.md) · Kontrak API: [`contracts/openapi.yaml`](../contracts/openapi.yaml)
 
 Dokumen ini menetapkan struktur monorepo, pembagian modul, lapisan clean architecture, dan keputusan teknis. **Kontrak API di `contracts/openapi.yaml` adalah hukum**: mobile dan backend mengikutinya persis. Kalau ada celah, tulis di laporan, jangan diakali di kode.
@@ -2971,3 +2972,146 @@ export function buildInviteMessage(groupName: string, code: string): string;
 1. TanStack Query v5 menunggu promise dari `onError` opsi mutasi sebelum `mutate` menolak, jadi cache `home` sudah berisi hasil muat ulang saat helper 422 berjalan (K168). Tes 22.6 B no. 2 membuktikannya di query-core asli.
 2. `useServerMonth()` tetap mengembalikan `data` = `HomeSummary.date` dan tidak menampilkan error (K91); tidak perlu hook baru untuk "hari ini".
 3. Layar sudah membersihkan cache saat masuk sebagai akun lain, jadi `SESSION_EXPIRED` dari request lama (K166) tidak muncul sebagai pesan di layar akun B. Kalau Gilang menemukan pesan itu tampil, catat sebagai temuan; aturannya tidak berubah.
+
+## 23. Pematangan 2026-12-28 #5: Siap tes di HP
+
+> Acuan produk: `docs/01-produk.md` bagian 25 (PMT-30 s.d. PMT-34). **Fase pematangan: tidak ada fitur baru.** Tidak ada endpoint, skema, field, status, kode error, layar, teks layar, modul, atau migrasi baru. **Kontrak tetap 1.7.0, tidak disentuh.** `apps/backend/` dan `apps/backend/prisma/` tidak berubah.
+
+**Tujuan:** Lead PM bisa menjalankan KosKita di HP sungguhan lewat Expo Go dan mencentang daftar cek manual, dan layar Anggaran (D3) memilih bulan dari sumber tanggal server yang sama dengan D1/D2/D4.
+
+**Arsitektur singkat:** hasil utama iterasi ini berupa dokumen (`docs/cara-menjalankan.md`, `docs/qa/cek-manual-hp.md`, `docs/03-desain.md`). Satu-satunya perubahan kode ada di lapisan presentation mobile (`budget-screen.tsx`). Fungsi domain yang dipakai sudah ada semua (`budgetMonthFromParam`, `usableServerDate`), jadi tidak ada fungsi domain baru.
+
+### 23.1 Kontrak: tetap 1.7.0
+
+| Hal | Status |
+|---|---|
+| `contracts/openapi.yaml` | **Tidak berubah.** `git diff contracts/` harus kosong. |
+| Endpoint yang dipakai D3 | Sudah ada semua: `GET /v1/home/today` (`HomeSummary.date`) dan endpoint anggaran yang sudah dipakai D3. |
+| `schema.d.ts` mobile | Tidak perlu `gen:api` ulang. |
+| Kesiapan jaringan untuk HP | Sudah benar tanpa perubahan: backend `listen(port, '0.0.0.0')` (`apps/backend/src/main.ts:16`), jadi bisa dijangkau dari HP di LAN. CORS (`apps/backend/src/config/cors.ts`) hanya berlaku untuk browser (Expo web); `fetch` dari aplikasi native di Expo Go tidak dibatasi CORS, jadi `CORS_ORIGINS` **tidak perlu** diubah untuk tes di HP. |
+
+### 23.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K179 | **PMT-33: D3 mengambil tanggal server lewat `usableServerDate(useServerMonth())`**, lalu meneruskannya ke `budgetMonthFromParam(params.month, serverDate, container.wallet.currentMonth())` di penginisialisasi `useState` yang sudah ada. `qc.getQueryData<HomeSummary>(queryKeys.home)` dan import `HomeSummary` dihapus dari `budget-screen.tsx` (`useQueryClient` tetap kalau masih dipakai bagian lain berkas) | Satu pintu tanggal server untuk semua layar Dompet (K170, K172, QA-PMT26-01). `useQuery` memberi data cache secara sinkron di render pertama, jadi penguncian bulan saat form dibuka (K75, K89, PRB-05) tetap jalan tanpa efek tambahan. Saat refetch terakhir gagal, `isError` true walau data lama masih ada, jadi D3 jatuh ke jam HP, sama dengan D1. |
+| K180 | **Bulan tetap dikunci di render pertama.** `useState(() => ...)` tidak diganti `useMemo` atau efek, dan **tidak** ada efek yang memindah bulan saat data `home` datang belakangan | PRB-05: judul dan bulan simpanan tidak boleh berubah selagi form terbuka. Kalau render pertama belum punya data server, bulan diambil dari jam HP, sama dengan perilaku sebelum iterasi ini; server tetap penentu akhir (422 + toast PRB-06). |
+| K181 | **Satu GET latar belakang diterima.** Mengamati `queryKeys.home` di D3 bisa memicu refetch `GET /v1/home/today` saat datanya basi (perilaku bawaan TanStack, sama dengan D1/D2/D4). Tidak ada endpoint baru, dan hasilnya tidak mengubah bulan yang sudah dikunci | Produk "tanpa request baru" dibaca sebagai tanpa endpoint atau kiriman data baru. GET ini sudah dilakukan layar Dompet lain dengan key yang sama dan digabung (dedup) bila sedang berjalan. `useServerMonth` tidak diberi opsi baru supaya semua layar tetap memakai satu hook yang sama. |
+| K182 | **Panduan HP tidak mengubah arsitektur jaringan.** Jalur utama: HP dan laptop di LAN yang sama (atau hotspot HP), `EXPO_PUBLIC_API_URL=http://IP-laptop:3000`, Metro di 8081. Tunnel Expo tidak dijadikan jalan utama | Produk 25.4 no. 5 dan 6: gratis, lokal, tanpa layanan luar. Tunnel hanya meneruskan Metro; API lokal tetap butuh LAN. |
+| K183 | **Diterima sampai pasca-pematangan, tanpa perubahan:** N-b `slice` berlebih backend dan semua butir K178 lain, H28-3 token yatim saat `superseded` (K167) | Produk 25.6: kontrak dan backend dibekukan, dan tidak ada efek yang terasa di HP. |
+
+### 23.3 Alur pemilihan bulan D3 setelah PMT-33
+
+```mermaid
+flowchart TD
+  O["Buka D3 (render pertama)"] --> Q["useServerMonth() pada queryKeys.home<br/>(cache bersama Beranda dan D1/D2/D4)"]
+  Q --> U{"usableServerDate(q)"}
+  U -->|"isError (refetch gagal, data lama ada)"| H["serverDate = undefined"]
+  U -->|"belum ada data"| H
+  U -->|"ada data"| S["serverDate = HomeSummary.date"]
+  H --> B["budgetMonthFromParam(param, serverDate, bulan HP)"]
+  S --> B
+  B --> P{"param tunggal sah<br/>dan dalam bulan berjalan ±1? (K173)"}
+  P -->|"ya"| M1["bulan = param"]
+  P -->|"tidak"| M2["bulan = resolveCurrentMonth(serverDate, bulan HP)"]
+  M1 --> L["useState mengunci bulan (K180)"]
+  M2 --> L
+  L --> R["data home datang atau berganti belakangan: bulan tidak berubah"]
+```
+
+### 23.4 Kerangka perubahan (presentation mobile)
+
+```tsx
+// apps/mobile/src/presentation/wallet/budget-screen.tsx (perubahan, K179/K180)
+import {
+  budgetMonthFromParam,
+  budgetPrefill,
+  lastMonthRecap,
+  usableServerDate,
+  type LastMonthRecap as Recap,
+} from '@/domain/wallet/wallet';
+import { useBudget, usePreviousBudget, useServerMonth, useSetBudget } from './hooks';
+
+export function BudgetScreen() {
+  const params = useLocalSearchParams<{ month?: string | string[] }>();
+  // Sumber tanggal sama dengan D1/D2/D4 (K179). Saat refetch gagal, jatuh ke jam HP (QA-PMT26-01).
+  const serverDate = usableServerDate(useServerMonth());
+  // Bulan dikunci saat layar dibuka (K75, K89, K180); server tetap penentu akhir (422).
+  const [month] = useState(() => budgetMonthFromParam(params.month, serverDate, container.wallet.currentMonth()));
+  // ...sisanya tidak berubah
+}
+```
+
+Tidak ada perubahan di `domain/`, `data/`, `hooks.ts`, `budget-save.ts`, `budget-reuse-prompt.tsx`, atau teks layar.
+
+### 23.5 Rincian berkas
+
+| App | Lapisan | Berkas | Pemilik | Perubahan |
+|---|---|---|---|---|
+| contract | | `contracts/openapi.yaml` | Bagus | **Tidak berubah** (1.7.0). |
+| mobile | presentation | `src/presentation/wallet/budget-screen.tsx` | Dimas | K179, K180 sesuai kerangka 23.4. |
+| mobile | tes | `test/pmt33-budget-server-date.test.ts` (baru) atau tambahan di `test/qa-pmt26-server-date.test.ts` | Dimas (tulis), Gilang (cek) | Contoh uji 23.6. Jumlah tes mobile tidak turun dari 452. |
+| docs | | `docs/cara-menjalankan.md` bagian "7. Tes di HP sungguhan" | Indah | PMT-30. |
+| docs | | `docs/qa/cek-manual-hp.md` (baru) | Gilang | PMT-31. |
+| docs | | `docs/03-desain.md` bagian peta layar + teks persis | Citra | PMT-32. |
+| backend, prisma | | `apps/backend/**` | | **Tidak berubah.** |
+
+### 23.6 Contoh uji bersama (mobile, PMT-33)
+
+Tes memakai `QueryObserver` dari `@tanstack/query-core` dengan key dan `select` yang sama dengan `useServerMonth` (pola `serverDateObserver` di `test/qa-pmt26-server-date.test.ts:113`). Untuk meniru render pertama layar yang baru dipasang di atas cache yang sudah ada, buat observer **kedua** di `QueryClient` yang sama dan baca `observer.getOptimisticResult(options)` (yang dipakai `useQuery` di render pertama), lalu hitung `budgetMonthFromParam(param, usableServerDate(result), deviceMonth)`.
+
+| # | Keadaan cache `home` | Bulan HP | `param` | Hasil |
+|---|---|---|---|---|
+| 1 | Pernah `2026-12-28`, refetch terakhir gagal (`isError` true, data lama ada) | `2027-01` | tidak ada | `2027-01` (sama dengan D1) |
+| 2 | `2026-12-28`, sukses | `2027-01` | tidak ada | `2026-12` |
+| 3 | `2026-12-28`, sukses | `2026-12` | `2026-11` | `2026-11` |
+| 4 | `2026-12-28`, sukses | `2026-12` | `2026-10` | `2026-12` (K173 tetap) |
+| 5 | Kosong (belum pernah dimuat) | `2026-12` | tidak ada | `2026-12` (jam HP, sama dengan perilaku lama) |
+| 6 | `2026-12-31` saat dibuka, lalu data berganti `2027-01-01` | `2026-12` | tidak ada | Bulan tetap `2026-12` (K180). Cukup dibuktikan dengan cek statis: `month` hanya berasal dari `useState(() => ...)` dan tidak ada `setMonth` |
+| 7 | Cek statis berkas | | | `budget-screen.tsx` tidak lagi memuat `getQueryData`; memuat `useServerMonth` dan `usableServerDate` |
+| 8 | Lewat tahun: `2026-12-31` sukses, bulan HP `2027-01`, `param` `2027-01` | | | `2027-01` (dalam ±1) |
+
+### 23.7 Rencana per peran (urut, mengikuti produk 25.8)
+
+**Langkah A: Bagus (sudah), Fitri**
+- [x] Bagus: K179 s.d. K183, kontrak tetap 1.7.0.
+- [ ] Fitri: tulis "tidak ada perubahan skema".
+
+**Langkah B: Dimas (Mobile), TDD**
+- [ ] Tulis 23.6 no. 1 dan 7 dulu (merah dengan kode sekarang), lalu ubah `budget-screen.tsx` sesuai 23.4 (hijau). No. 2 s.d. 6 dan 8 harus tetap hijau.
+- [ ] Bukti: `npm run test:mobile` (paling sedikit 452 tes, tanpa `it.failing`), `npm --prefix apps/mobile run typecheck`, `npm --prefix apps/mobile run lint`.
+
+**Langkah C: Citra, Indah, Gilang**
+- [ ] Citra: PMT-32 (peta layar → rute → butir cek, teks persis). Teks yang beda dengan desain cukup dicatat.
+- [ ] Indah: PMT-30. Pakai fakta 23.1 (backend sudah `0.0.0.0`, CORS tidak perlu diubah untuk HP). Firewall: aturan masuk TCP 3000 dan 8081 **hanya profil Private**, plus perintah menghapusnya. Coba lagi PostgreSQL/Docker untuk `npm run test:db`.
+- [ ] Gilang: PMT-31 dan cek PMT-33 (23.6, termasuk lewat tahun).
+
+**Langkah D: Eko, Hendra, Joko**
+- [ ] Eko: pembanding saja (`npm --prefix apps/backend test`, `lint`, `typecheck`).
+- [ ] Hendra: panduan PMT-30 sesuai produk 25.6; K181 dicatat sebagai info (GET ke endpoint yang sudah ada).
+- [ ] Joko: PMT-34 di review akhir.
+
+### 23.8 Titik rawan untuk direview
+
+1. **`usableServerDate` wajib dipakai**, bukan `useServerMonth().data` langsung. Tanpa itu, D3 bisa memakai tanggal kemarin saat refetch gagal (pola QA-PMT26-01 kembali).
+2. **Penguncian bulan tidak boleh hilang.** `month` tetap dari `useState(() => ...)`; jangan dihitung ulang tiap render, jangan ada `useEffect` yang menyetel bulan.
+3. **Hook dipanggil tanpa syarat** di awal `BudgetScreen`, sebelum `return` mana pun (aturan hooks).
+4. **Tidak ada teks atau endpoint baru.** Satu GET latar belakang ke `/v1/home/today` diterima (K181).
+5. **Panduan firewall** tidak boleh berisi "matikan firewall", profil `Public`, atau semua port.
+
+### 23.9 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Seed data uji (dua akun, grup, tagihan) | Produk 25.3 pilihan C: cenderung jadi fitur; akun bisa dibuat lewat layar Daftar. |
+| Mencabut token yatim (H28-3, K167) | Produk 25.3 pilihan D. |
+| Tanggal server di layar Patungan dan Kuliah | Tetap backlog pasca-pematangan (produk 25.9 no. 3). |
+| N-b `slice` berlebih backend, QA-03, urutan validasi `dueDate`, H28-1, H28-2 | K178, K183. |
+| D1 upgrade Prisma, sisa D3 | Menunggu `test:db` hijau di PostgreSQL asli. |
+| Opsi `refetchOnMount: false` khusus D3 | K181: satu hook yang sama untuk semua layar lebih penting daripada menghemat satu GET. |
+
+### 23.10 Asumsi iterasi
+
+1. TanStack Query v5 mengembalikan data cache di render pertama `useQuery`. Untuk query yang refetch terakhirnya gagal dan masih punya data, hasil optimistik tetap `isError` true walau refetch baru dimulai (status baru jadi `pending` hanya kalau data belum ada). Contoh uji 23.6 no. 1 membuktikannya di query-core asli; kalau ternyata tidak, Dimas melapor dan aturannya kita tinjau, tanpa mengubah kontrak.
+2. Expo Go di toko masih mendukung SDK 58 per 28 Desember 2026. Kalau tidak, gejala dan jalan keluarnya ditulis Indah di PMT-30 tanpa EAS Build; arsitektur tidak berubah.
+3. Batas gagal masuk per email (PMT-03) disimpan di memori backend (`apps/backend/src/auth/data/in-memory-login-attempt.store.ts`), jadi "restart backend" memang cara reset yang benar untuk daftar cek (produk PMT-31 no. 11).
