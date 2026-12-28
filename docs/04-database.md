@@ -1,6 +1,6 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.13 · 28 Desember 2026 (Versi 1.12: 27 Desember 2026; Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.14 · 28 Desember 2026 (Versi 1.13: 28 Desember 2026; Versi 1.12: 27 Desember 2026; Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.7.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
@@ -29,6 +29,8 @@
 **Perubahan versi 1.12 (Pematangan 27 Des 2026 #3, "Sesi dan teks aman" PMT-17 s.d. PMT-22):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan di `schema.prisma` tetap 1.4.0). Kontrak naik ke 1.7.0 hanya karena empat `pattern` K154; database tidak punya CHECK untuk pola teks, jadi tidak ada yang perlu diubah. Data lama **tidak dibersihkan** (K154, produk 23.4 no. 5). Bagian 23 menjelaskan kenapa tidak ada butir yang menyentuh database, kenapa karakter tak terlihat tidak bisa membuat baris dobel di kunci unik nama/judul (memang tidak ada kunci unik di sana), satu query baca saja untuk menghitung data lama yang berisi empat karakter itu, dan satu catatan info untuk Bagus/Hendra soal email.
 
 **Perubahan versi 1.13 (Pematangan 28 Des 2026 #4, "Sesi tuntas dan Beranda/Dompet ikut tanggal server" PMT-23 s.d. PMT-29):** **tidak ada perubahan skema atau migrasi.** Semua perubahan ada di `apps/mobile/` (arsitektur 22.5). `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.7.0). Bagian 24 menjelaskan apa yang terjadi di tabel `refresh_tokens` saat refresh basi dibuang (K165–K167): satu baris token "yatim" tetap aktif sampai kedaluwarsa (30 hari), tidak bisa dipakai dari HP, dan tetap ikut tercabut kalau deteksi reuse menyala. Tanggal server untuk Beranda/Dompet datang dari jam server (`Clock`), bukan dari tabel, jadi tidak ada kolom yang perlu ditambah.
+
+**Perubahan versi 1.14 (Pematangan 28 Des 2026 #5, "Siap tes di HP" PMT-30 s.d. PMT-34):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.7.0). Bagian 25 menjelaskan data apa yang tersimpan di database lokal saat Lead PM mencoba KosKita di HP, butir daftar cek mana yang dijaga database dan mana yang tidak (misalnya email dobel ditolak `users_email_key`, tapi transaksi kembar tidak dicegah di database), kenapa sesi tetap hidup setelah backend di-restart sementara kunci gagal masuk hilang, kenapa `npm run test:db` aman dijalankan tanpa menghapus data tes HP, serta query baca saja untuk mengecek hasil tes.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -1267,3 +1269,111 @@ Jumlahnya kecil: satu baris per refresh yang kebetulan bertabrakan dengan keluar
 
 33. (1.13) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 29 dan 31). Arsitektur 22.5 menyatakan `apps/backend/**` tidak berubah, dan Gilang/Joko mengecek `git diff apps/backend/` kosong.
 34. (1.13) `REFRESH_TOKEN_TTL_DAYS` di `.env` lokal tidak diubah dari bawaan 30 hari. Kalau diubah, umur baris yatim di 24.1 ikut nilai itu.
+
+---
+
+## 25. Pematangan 2026-12-28 #5: Siap tes di HP (PMT-30 s.d. PMT-34), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 25 (peran Fitri: "tidak ada perubahan skema atau migrasi"), `docs/02-arsitektur.md` bagian 23 (K179–K183, Langkah A di 23.7), `docs/03-desain.md` bagian 24, kontrak 1.7.0.
+
+**Ringkasnya:** **tidak ada perubahan skema.** Tidak ada tabel, kolom, index, enum, constraint, migrasi, atau migrasi data baru. `apps/backend/prisma/` tidak disentuh dan komentar acuan di `schema.prisma` tetap 1.4.0. Yang kuubah di langkah ini hanya `docs/04-database.md`. Bagian ini membantu Indah dan Gilang menulis panduan dan daftar cek HP dengan fakta yang benar dari sisi database.
+
+| Butir | Menyentuh database? | Catatan |
+|---|---|---|
+| PMT-30 panduan tes di HP | Tidak (skema) | HP memakai backend yang sama, jadi semua data tes masuk ke database pengembangan dari `DATABASE_URL` (bawaan `koskita`), lihat 25.1. `npm run db:migrate` di langkah persiapan cukup dijalankan sekali; kalau sudah pernah, hasilnya "No pending migrations". |
+| PMT-31 daftar cek manual | Tidak (skema) | Pemetaan butir cek ke penjaga di database ada di 25.2. |
+| PMT-32 peta layar dan teks | Tidak | Teks layar tidak tersimpan di database. Satu-satunya teks dari tabel adalah label kategori `wallet_categories.label` (diisi migrasi init, tidak berubah). |
+| PMT-33 D3 pakai `useServerMonth` + `usableServerDate` (K179, K180) | Tidak | Murni presentation mobile. Penjaga di server tetap: CHECK `budgets_month_chk`, unik `budgets_user_id_month_key`, dan 422 `MONTH_NOT_EDITABLE` dari use case (tidak menulis apa pun, sama dengan 18.3). GET latar belakang K181 hanya membaca `Clock`, bukan tabel. |
+| PMT-34 status checklist | Tidak | Butir 2 tetap "belum teruji ke PostgreSQL asli" dari sisiku (25.5). |
+| K183 butir yang diterima (N-b, H28-3) | Tidak | Sama dengan 24.1 dan 24.2; tidak butuh kolom atau index baru. |
+
+### 25.1 Data apa yang tersimpan saat tes di HP
+
+| Langkah di HP | Tabel yang ditulis | Catatan |
+|---|---|---|
+| Daftar `uji1@koskita.local`, `uji2@koskita.local` | `users` (1 baris per akun), `refresh_tokens` (1 baris per sesi) | Email disimpan setelah `trim().toLowerCase()` (`apps/backend/src/auth/domain/auth.use-cases.ts:45`). Sandi hanya tersimpan sebagai `password_hash`. |
+| Masuk, keluar, refresh | `refresh_tokens` | Tiap refresh membuat satu baris baru dan mengisi `used_at` baris lama (20.2). Keluar mengisi `revoked_at`. Baris lama **tidak dihapus**, jadi jumlah baris tumbuh selama tes; itu normal (20.4). |
+| Sandi salah 5 kali (PMT-03) | **Tidak ada** | Hitungan gagal disimpan di memori proses (`in-memory-login-attempt.store.ts`), bukan di tabel (K107). |
+| Dompet: transaksi, anggaran | `transactions`, `budgets` | Paling banyak satu baris `budgets` per akun per bulan. |
+| Patungan: grup, gabung, tagihan, lunas, "Buat lagi" | `groups`, `group_members`, `bills`, `bill_shares` | "Buat lagi" membuat baris `bills` baru (13). Gabung dua kali dengan kode yang sama tetap satu baris anggota. |
+| Kuliah: jadwal, tugas, tandai ujian | `class_schedules`, `study_tasks` | `kind` = `ujian` untuk tugas yang ditandai ujian (16). |
+| Jam HP diubah (PMT-26, PMT-33) | **Tidak ada** | Tanggal server dihitung dari `Clock` WIB tiap request (18.1, 24). Kolom `date` di `transactions` tetap tanggal yang dikirim form. |
+
+Database tes otomatis (`DATABASE_URL_TEST`, wajib berakhiran `_test`, bagian 21 dan 22) **terpisah** dari database pengembangan. Jadi `npm run test:db` boleh dijalankan sebelum atau sesudah tes di HP: yang di-truncate hanya `koskita_test`, data akun uji di `koskita` tidak tersentuh. Sebaliknya, kalau `DATABASE_URL` di `.env` ternyata sama dengan `DATABASE_URL_TEST`, suite menolak jalan (K150), bukan menghapus data.
+
+### 25.2 Butir daftar cek yang dijaga database
+
+Dipakai Gilang saat menulis "hasil yang diharapkan" dan untuk tahu mana yang memang perilaku sengaja.
+
+| Butir cek (produk PMT-31) | Penjaga di database | Hasil yang diharapkan |
+|---|---|---|
+| 1. Daftar akun yang sudah ada (misalnya `UJI1@koskita.local` setelah `uji1@koskita.local`) | Unik `users_email_key` di atas email yang sudah dinormalisasi | Ditolak 409 `EMAIL_TAKEN`. Tidak ada akun kedua. |
+| 4. Akun 2 gabung grup yang sama dua kali | Unik `group_members_group_id_user_id_key` | Tetap satu anggota (`joinGroup` idempoten, kontrak 1.7.0). |
+| 4. Kode undangan | Unik `groups_invite_code_key` + CHECK `groups_invite_code_chk` | Tiap grup punya kode sendiri, tidak ada dua grup dengan kode sama. |
+| 4. Satu orang dua bagian di satu tagihan | Unik `bill_shares_bill_id_user_id_key` | Tidak mungkin; tiap anggota paling banyak satu bagian per tagihan. |
+| 3. Atur anggaran dua kali di bulan yang sama | Unik `budgets_user_id_month_key` | Anggaran lama diperbarui, bukan bertambah. |
+| 3 dan 7. Nominal | CHECK `transactions_amount_chk` dan `budgets_amount_chk` (`BETWEEN 1 AND 100000000`, bagian 7) | Server menolak nominal di luar batas walau form dilewati. |
+| 7. Simpan transaksi saat Wi-Fi putus | **Tidak ada unik untuk transaksi** (sengaja, bagian 4: dua pengeluaran sama persis di hari yang sama itu sah) | Kalau putus **sebelum** request sampai server: tidak ada baris baru. Kalau putus **setelah** request sampai server lalu disimpan ulang: bisa ada dua baris. Ini batas kontrak (tanpa kunci idempoten), bukan bug baru; sesuai desain 24.5.1 kasus b. Hapus salah satunya lewat layar detail transaksi. |
+| 7 dan 9. Backend dimatikan lalu dinyalakan | Sesi ada di `refresh_tokens` (tabel), bukan di memori | Akun **tetap masuk** setelah restart, selama `JWT_ACCESS_SECRET` di `.env` tidak diganti dan sesi belum lewat `REFRESH_TOKEN_TTL_DAYS`. |
+| 11. Batas percobaan masuk | Tidak di database | Restart backend menghapus hitungan gagal (arsitektur 23.10 no. 3). Karena itu restart **tidak** mengeluarkan akun yang sudah masuk (baris sebelumnya). |
+| 6. Teks dengan karakter tersembunyi | Tidak ada CHECK pola teks (23) | Penolakan datang dari validasi backend (kontrak `pattern`), bukan dari database. |
+
+### 25.3 Query baca saja untuk mengecek hasil tes (opsional)
+
+Untuk Gilang atau Lead PM yang punya `psql` atau pgAdmin. Semua hanya `SELECT`, tidak mengubah data. Jalankan di database `koskita`.
+
+```sql
+-- Akun uji yang terbentuk (harus tepat dua kalau dibuat sesuai panduan)
+SELECT email, name, created_at FROM users WHERE email LIKE '%@koskita.local' ORDER BY created_at;
+
+-- Transaksi kembar akun uji (cek butir 7 kasus b): grup dengan jumlah > 1
+SELECT u.email, t.date, t.category, t.amount, count(*) AS jumlah
+FROM transactions t JOIN users u ON u.id = t.user_id
+WHERE u.email LIKE '%@koskita.local'
+GROUP BY u.email, t.date, t.category, t.amount, t.note
+HAVING count(*) > 1;
+
+-- Sesi per akun uji: aktif = belum dipakai, belum dicabut, belum kedaluwarsa
+SELECT u.email,
+       count(*) FILTER (WHERE r.used_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > now()) AS sesi_aktif,
+       count(*) AS total_baris
+FROM refresh_tokens r JOIN users u ON u.id = r.user_id
+WHERE u.email LIKE '%@koskita.local'
+GROUP BY u.email;
+```
+
+`sesi_aktif` lebih dari satu per akun itu wajar kalau pernah masuk di HP dan di Expo web, atau ada baris yatim (24.1).
+
+### 25.4 Membersihkan akun uji (opsional, setelah tes)
+
+Tidak wajib: datanya hanya ada di database lokal. Kalau Lead PM mau bersih, `DELETE FROM users` saja **tidak cukup** untuk akun yang pernah ikut Patungan, karena `bills.payer_id`, `bills.created_by_id`, dan `bill_shares.user_id` memakai `ON DELETE RESTRICT` (bagian 8, supaya riwayat tagihan orang lain tidak hilang diam-diam). Urutan yang aman, dalam satu transaksi:
+
+```sql
+BEGIN;
+-- 1. Grup yang anggotanya hanya akun uji (ikut menghapus anggota, tagihan, dan bagiannya lewat CASCADE)
+DELETE FROM groups g
+WHERE NOT EXISTS (
+  SELECT 1 FROM group_members m JOIN users u ON u.id = m.user_id
+  WHERE m.group_id = g.id AND u.email NOT LIKE '%@koskita.local'
+);
+-- 2. Akun uji (ikut menghapus sesi, transaksi, anggaran, jadwal, tugas lewat CASCADE)
+DELETE FROM users WHERE email LIKE '%@koskita.local';
+COMMIT;
+```
+
+Kalau langkah 2 gagal dengan pelanggaran foreign key, artinya akun uji masih tercatat di grup yang juga berisi akun lain; transaksi otomatis batal dan tidak ada yang terhapus. Biarkan saja datanya, atau hapus grup itu lewat SQL setelah yakin isinya hanya data tes. Ini bukan skrip baru di repo (produk 25.3 pilihan C), hanya catatan.
+
+### 25.5 Bukti pengecekan (28 Des 2026)
+
+- `git status --short` di awal sesi bersih. Commit terakhir yang menyentuh `apps/backend/prisma/` tetap `4fc7217` (22 Des 2026, KLH-04), jadi skema tidak berubah sejak migrasi `20261217000000_task_kind`.
+- `node apps/backend/node_modules/prisma/build/index.js format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!".
+- `migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` → 7 `CREATE TYPE`, 11 `CREATE TABLE`, 25 `CREATE [UNIQUE] INDEX`, 14 `FOREIGN KEY` = **57**, sama dengan 20.7, 21.6, 22.5, 23.4, dan 24.3. Tidak ada drift. Hasil DDL disalin ke folder laporan (`ddl-dari-skema.sql`).
+- CHECK di `migrations/20261124000000_init/migration.sql` tetap **12** (13 kemunculan kata `CHECK`, satu baris komentar).
+- Kode dicek: normalisasi email `auth.use-cases.ts:45`, umur access token bawaan 900 detik (`prisma-auth.repositories.ts:111`), `DATABASE_URL` dan `DATABASE_URL_TEST` di `apps/backend/.env.example`.
+- **Belum teruji:** cek Docker/PostgreSQL di mesin build, `prisma validate`, `migrate status`, dan query 25.3/25.4 ke PostgreSQL hidup. Perintah pengecekan Docker/layanan PostgreSQL diblokir izin sesi, jadi status butir 2 dari sisiku tetap sama dengan 21.5.
+
+### 25.6 Asumsi
+
+35. (1.14) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 29, 31, 33). Arsitektur 23.5 menyatakan `apps/backend/**` dan `prisma/` tidak berubah.
+36. (1.14) Akun uji memakai domain `@koskita.local` sesuai produk PMT-30 no. 6. Query 25.3 dan 25.4 bergantung pada pola itu; kalau Lead PM memakai email lain, ganti pola `LIKE`.
+37. (1.14) HP dan Expo web memakai backend dan database pengembangan yang sama (`DATABASE_URL`), bukan database tes.
