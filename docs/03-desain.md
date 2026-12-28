@@ -3222,3 +3222,318 @@ P5 · ketuk Buat tagihan dua kali dengan Judul kosong
 - **Gilang (QA):** tabel 23.8. Kasus tepi tambahan: buka D2 dengan cache Beranda kosong dan jam HP maju, jangan sentuh kolom tanggal, tunggu sebentar → nilai tanggal turun ke hari ini server; ulangi dengan kolom tanggal sudah dipilih → pilihan tidak berubah.
 - **Hendra (Keamanan):** perubahan tanggal di mobile hanya tampilan dan kenyamanan; server tetap memvalidasi `DATE_IN_FUTURE` dan `MONTH_NOT_EDITABLE`.
 - **Rina (PM):** untuk paket pematangan 4 (daftar cek manual di HP), pakai tabel 23.8 bersama 22.3, skenario mode pesawat 22.6, dan peta 20. Skenario "HP dipinjam teman" (23.6) dan "jam HP salah" (23.3) paling mudah dicoba Lead PM: cukup dua akun dan ubah tanggal di pengaturan HP.
+
+## 24. Fase pematangan, Iterasi 2026-12-28 #5: Siap tes di HP (PMT-32, dukungan PMT-31 dan PMT-33)
+
+Acuan: [`01-produk.md`](01-produk.md) bagian 25 dan [`02-arsitektur.md`](02-arsitektur.md) bagian 23 (K179 s.d. K183). **Kontrak tetap 1.7.0.** **Tidak ada layar, rute, komponen, token, warna, atau teks antarmuka baru.** Bagian ini adalah *peta baca* untuk tes di HP: layar mana dicek di butir mana, penanda apa yang dilihat, dan teks persis yang harus muncul. Semua teks di bawah **dicocokkan ke kode mobile pada 28 Desember 2026** (kolom "Sumber"), bukan disalin dari bagian desain lama.
+
+> Catatan nama layar tetap sama dengan 23: D2 = Form transaksi, D3 = Atur anggaran, D4 = Ringkasan kategori.
+>
+> Catatan nomor kelompok: "K-1" s.d. "K-12" di bawah = 12 kelompok butir wajib PMT-31 (produk 25.5), urut sama. ID butir `HP-xx` final ditentukan Gilang di `docs/qa/cek-manual-hp.md`; kolom "Usulan HP" hanya saran urutan.
+
+### 24.1 Alur satu sesi tes di HP (±45 menit, satu HP, dua akun)
+
+Urutan disusun supaya Lead PM tidak bolak-balik: data dibuat dulu di akun 1, akun 2 hanya dipakai untuk Patungan dan cek sesi, lalu skenario yang "mengganggu" (jaringan, jam HP, kunci masuk) di akhir karena bisa meninggalkan HP dalam keadaan aneh.
+
+```mermaid
+flowchart TD
+  S0["Laptop siap (cara-menjalankan bagian 7)<br/>browser HP buka /v1/health → ok"] --> S1["Pindai QR di Expo Go → A1 Masuk"]
+  S1 --> K1["K-1 Akun: daftar uji1 → B1 → A3 ubah nama → Keluar → Masuk lagi"]
+  K1 --> K2["K-2 Beranda: ajakan anggaran"]
+  K2 --> K3["K-3 Dompet: anggaran, transaksi, Minggu ini, D4, bulan lalu"]
+  K3 --> K5["K-5 Kuliah: jadwal, tugas, ujian"]
+  K5 --> K6["K-6 Teks aman: tempel nama berkarakter tersembunyi"]
+  K6 --> K4a["K-4 Patungan (akun 1): buat grup, Salin kode"]
+  K4a --> K9a["K-9 Sesi: Keluar → daftar uji2 → cek avatar & A3 = akun 2"]
+  K9a --> K4b["K-4 (akun 2): gabung pakai kode, tandai sudah transfer"]
+  K4b --> K4c["K-4 (akun 1 lagi): konfirmasi lunas, Buat lagi, Ingatkan"]
+  K4c --> K8["K-8 Latar belakang & kunci layar"]
+  K8 --> K7["K-7 Gangguan jaringan"]
+  K7 --> K10["K-10 Jam HP salah (kembalikan ke otomatis!)"]
+  K10 --> K12["K-12 Ukuran huruf & mode gelap"]
+  K12 --> K11["K-11 Batas percobaan masuk (paling akhir: butuh restart backend)"]
+  K11 --> E["Selesai: jam HP otomatis, backend & Expo dihentikan"]
+```
+
+Kenapa K-11 paling akhir: setelah 5 sandi salah, email itu terkunci 15 menit (atau sampai backend direstart). Kalau dicoba di tengah, butir sesudahnya terhambat.
+
+### 24.2 Peta layar → rute → kelompok cek
+
+Rute dicek langsung dari folder `apps/mobile/app/` (23 berkas rute, 17 layar, sama dengan bagian 4). "Penanda" = hal yang paling cepat dilihat untuk memastikan layar yang benar terbuka.
+
+| Kode | Layar | Rute (berkas di `apps/mobile/app/`) | Penanda di layar | Kelompok cek | Usulan HP |
+|---|---|---|---|---|---|
+| A1 | Masuk | `(auth)/masuk.tsx` | Judul "KosKita", sub "Uang bulanan, patungan, dan deadline, di satu tempat." | K-1, K-9, K-11 | HP-01, HP-02, HP-20, HP-24 |
+| A2 | Daftar | `(auth)/daftar.tsx` | Kolom Kata sandi dengan bantuan "Minimal 8 karakter." | K-1, K-6, K-9 | HP-01, HP-13, HP-20 |
+| A3 | Profil | `profil.tsx` (avatar inisial di kanan atas B1) | Nama panggilan dan email akun yang sedang masuk; tombol "Keluar" | K-1, K-6, K-9 | HP-02, HP-13, HP-20 |
+| B1 | Beranda | `(tabs)/index.tsx` | Judul tanggal panjang dari **server**, misal "Senin, 28 Desember"; avatar inisial | K-2, K-3, K-10 | HP-03, HP-22 |
+| D1 | Dompet | `(tabs)/dompet.tsx` | Pemilih bulan "‹ Desember 2026 ›", "Jatah hari ini", baris "Minggu ini (…)" | K-3, K-7, K-10 | HP-04 s.d. HP-08, HP-17, HP-22 |
+| D2 | Form transaksi | `transaksi/baru.tsx`, `transaksi/[id].tsx` | Judul "Catat transaksi" / "Ubah transaksi"; kolom tanggal "Hari ini, 28 Des" | K-3, K-7, K-8, K-10 | HP-05, HP-16, HP-18, HP-22 |
+| D3 | Atur anggaran | `anggaran.tsx` | Judul "Anggaran {nama bulan}" (tanpa tahun) | K-3, K-10 | HP-04, HP-22 |
+| D4 | Ringkasan kategori | `ringkasan/[month].tsx` | Judul "Ringkasan {nama bulan}", tombol kiri "‹ Dompet" | K-3, K-10 | HP-07, HP-22 |
+| P1 | Patungan | `(tabs)/patungan.tsx` | Tombol "Gabung pakai kode" | K-4 | HP-09 |
+| P2 | Buat grup | `grup/baru.tsx` | Setelah dibuat: "Bagikan kode ini ke teman kos" + kode berjarak | K-4, K-6 | HP-09, HP-13 |
+| P3 | Gabung grup | `grup/gabung.tsx` | Judul "Gabung grup", tombol "Gabung" | K-4 | HP-10 |
+| P4 | Detail grup | `grup/[id]/index.tsx` | Bagian "Tagihan", tombol "+ Tagihan", "Keluar grup" | K-4 | HP-10, HP-11 |
+| P5 | Buat tagihan | `grup/[id]/tagihan-baru.tsx` (salinan: `?dariTagihan=`) | Judul "Tagihan baru", tombol kiri "Batal" | K-4, K-6 | HP-11, HP-13 |
+| P6 | Detail tagihan | `tagihan/[id].tsx` | Tombol "Ingatkan yang belum bayar", "Buat lagi" | K-4 | HP-11, HP-12 |
+| K1 | Kuliah | `(tabs)/kuliah.tsx` | Saringan "Semua / Ujian", tombol "+ Ujian" | K-5 | HP-14, HP-15 |
+| K2 | Form jadwal | `jadwal/baru.tsx`, `jadwal/[id].tsx` | Toast "Jadwal disimpan" | K-5, K-8 | HP-14, HP-18 |
+| K3 | Form tugas/ujian | `tugas/baru.tsx` (`?kind=ujian`), `tugas/[id].tsx` | Judul "Tugas baru" / "Ujian baru"; label waktu "Deadline" / "Waktu ujian" | K-5 | HP-15 |
+| (sistem) | Menu bagikan HP | dibuka dari P2/P4 "Bagikan" dan P6 "Ingatkan" | Lembar bagikan Android/iOS | K-4 | HP-12 |
+| (sistem) | Pengaturan tanggal & jam HP | di luar aplikasi | "Tanggal & waktu otomatis" | K-10 | HP-22 |
+| (sistem) | Ukuran huruf & tema HP | di luar aplikasi | Ukuran font, mode gelap | K-12 | HP-23 |
+
+Kelompok yang menyentuh semua layar data (bukan satu layar): K-7 gangguan jaringan (pola bagian 5), K-8 latar belakang, K-12 tampilan.
+
+### 24.3 Penanda "akun siapa" dan "tanggal siapa"
+
+Dua pertanyaan yang paling sering muncul saat tes manual, dan cara menjawabnya **tanpa** alat developer:
+
+```
+B1 Beranda                                  A3 Profil (ketuk avatar)
+┌────────────────────────────────┐          ┌────────────────────────────────┐
+│  Senin, 28 Desember      (U2)  │ ←──┐     │  ‹ Kembali        Profil       │
+│   ↑ tanggal dari SERVER        │    │     │  Nama panggilan                │
+│     (bukan jam HP)       ↑     │    │     │  Uji Dua______________         │
+│              inisial akun      │    └──── │  uji2@koskita.local            │
+│  Jatah hari ini                │          │                                │
+│  ▓▓ Rp35.000 ▓▓                │          │  [ Simpan ]                    │
+│  Minggu ini sisa Rp210.000     │          │  Keluar                        │
+└────────────────────────────────┘          └────────────────────────────────┘
+```
+
+| Pertanyaan | Lihat di mana | Kenapa bisa dipercaya |
+|---|---|---|
+| "Ini akun siapa?" | Avatar inisial di kanan atas B1, lalu nama dan email di A3 | Diambil dari `GET` profil akun yang sedang masuk, bukan dari isian terakhir di A1 |
+| "Hari ini menurut server tanggal berapa?" | Judul B1 ("Senin, 28 Desember") | `formatLongDate(home.data.date)`, tanggal WIB dari `GET /v1/home/today` (`home-screen.tsx:47`). Saat B1 gagal memuat, judulnya "Beranda" |
+| "Layar Dompet ikut server atau jam HP?" | Bandingkan label "Hari ini" di D1 dan kolom tanggal D2 dengan judul B1 | Sama dengan judul B1 = ikut server (PMT-26). Beda = temuan, kecuali backend sedang mati (24.6 no. 2) |
+
+> Koreksi ilustrasi lama: wireframe di 22 dan 23.6 menulis "Halo, Nadia" / "Halo, Bima" di B1. **Itu hanya ilustrasi yang keliru.** Spek B1 (bagian 6) dan aplikasi tidak punya sapaan nama: judulnya tanggal, akun dikenali dari avatar inisial. Daftar cek wajib memakai penanda tabel di atas, bukan "Halo, {nama}". Kode tidak perlu diubah.
+
+### 24.4 Teks persis untuk "hasil yang diharapkan"
+
+Ditulis apa adanya, termasuk titik di akhir kalimat. `{…}` = bagian yang berganti sesuai data. Nada: **merah** = `InfoBar tone="unpaid"` / panel error, **kuning** = `tone="pending"`, **toast** = kotak gelap di bawah layar.
+
+#### 24.4.1 Akun dan sesi (K-1, K-9, K-11)
+
+| # | Kapan muncul | Layar | Teks persis | Bentuk | Sumber kode |
+|---|---|---|---|---|---|
+| T1 | Email kosong saat Masuk/Daftar | A1, A2 | Email wajib diisi | di bawah kolom | `presentation/auth/forms.ts:16` |
+| T2 | Email tanpa `@` atau domain | A1, A2 | Format email belum benar | di bawah kolom | `forms.ts:17` |
+| T3 | Sandi kosong di A1 | A1 | Kata sandi wajib diisi | di bawah kolom | `forms.ts:21` |
+| T4 | Sandi kurang dari 8 di A2 | A2 | Kata sandi minimal 8 karakter | di bawah kolom | `forms.ts:30` |
+| T5 | Nama 1 huruf | A2, A3 | Nama minimal 2 karakter | di bawah kolom | `forms.ts:9` |
+| T6 | Email sudah terdaftar | A2 | Email sudah dipakai | bilah merah | `shared/error-messages.ts:10` |
+| T7 | Sandi salah | A1 | Email atau kata sandi salah | bilah merah di atas tombol | `error-messages.ts:9` |
+| T8 | Percobaan ke-6 setelah 5 kali salah (sandi benar pun ditolak) | A1 | Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi. | bilah **kuning** (bukan merah) | `error-messages.ts:11`, nada `login-screen.tsx:32` |
+| T9 | Sesi habis dan tidak bisa diperpanjang | A1 | Sesi berakhir, silakan masuk lagi | bilah info di atas form | `login-screen.tsx:44` |
+| T10 | Simpan profil berhasil | A3 | Profil disimpan | toast | `profile-screen.tsx:49` |
+| T11 | Ketuk Keluar | A3 | Keluar dari KosKita di HP ini? (tombol "Keluar") | dialog | `profile-screen.tsx:61` |
+| T12 | Tombol kirim sedang jalan | A1 | Masuk… | teks tombol, nonaktif | `login-screen.tsx:85` |
+
+#### 24.4.2 Beranda dan Dompet (K-2, K-3, K-10)
+
+| # | Kapan muncul | Layar | Teks persis | Bentuk | Sumber kode |
+|---|---|---|---|---|---|
+| T13 | Belum ada anggaran bulan ini, bulan lalu juga tidak ada | B1 | Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu. [Atur anggaran] | ajakan | `home-screen.tsx:88` |
+| T14 | Sama, di Dompet | D1 | Atur anggaran bulan ini supaya jatah harian bisa dihitung. [Atur anggaran] | ajakan | `wallet-screen.tsx:94` |
+| T15 | Bulan lalu punya anggaran, bulan ini belum | B1, D1 | [Pakai {Rp…} lagi] dan [Atur sendiri] | dua tombol | `budget-reuse-prompt.tsx:116,124` |
+| T16 | Form anggaran diisi dari bulan lalu | D3 | ↻ Diisi dari anggaran {Bulan}. Ubah kalau perlu. | bantuan kolom | `budget-screen.tsx:115` |
+| T17 | Simpan anggaran berhasil | D3, B1, D1 | Anggaran disimpan, jatah hari ini {Rp…} | toast 3 detik | `wallet/budget-save.ts:56` |
+| T18 | Simpan transaksi baru | D2 | Pengeluaran disimpan / Pemasukan disimpan | toast | `transaction-form-screen.tsx:102` |
+| T19 | Simpan ubahan / hapus | D2 | Transaksi disimpan / Transaksi dihapus | toast | `transaction-form-screen.tsx:102,119` |
+| T20 | Grup tanggal di daftar | D1 | Hari ini / Kemarin / {Hari}, {tgl} {Bln} (misal "Sabtu, 26 Des") | judul grup | `wallet-screen.tsx:70` |
+| T21 | Kolom tanggal D2 | D2 | Hari ini, {tgl} {Bln} / Kemarin, {tgl} {Bln} | isi kolom | `transaction-form-screen.tsx:206-208` |
+| T22 | Baris minggu (sisa) | D1 | Minggu ini ({tgl}–{tgl} {Bln}) lalu sisa {Rp…} dari {Rp…} · {n} hari lagi (atau "tinggal hari ini") | dua baris | `week-line-text.ts:14,21` |
+| T23 | Baris minggu (lewat) | D1, B1 | ! Lewat jatah minggu ini {Rp…} | baris | `week-line-text.ts:23,59` |
+| T24 | Baris minggu di Beranda | B1 | Minggu ini sisa {Rp…} | satu baris | `week-line-text.ts:57` |
+| T25 | Bulan tanpa transaksi | D1 | Belum ada catatan di {Bulan}. Catat pengeluaran pertamamu. | kosong | `wallet-screen.tsx:133` |
+| T26 | Bulan lampau tanpa anggaran | D1 | Tidak ada anggaran di bulan ini. | kosong, tanpa tombol | `wallet-screen.tsx:97` |
+| T27 | Ringkasan kosong | D4 | Belum ada pengeluaran bulan ini. | kosong | `summary-screen.tsx:42` |
+| T28 | Simpan anggaran ditolak karena bulan sudah ganti | D3 → kembali | Bulan sudah berganti, jadi anggaran belum disimpan. Cek lagi ya. | toast **6 detik** | `budget-save.ts:19` |
+| T29 | Simpan anggaran ditolak karena jam HP beda dengan server | D3 → kembali | Anggaran belum disimpan. Tanggal di HP-mu beda dengan server, cek tanggal dan jam HP ya. | toast **6 detik** | `budget-save.ts:22` |
+| T30 | Tanggal masa depan lolos ke server | D2 | Tanggal tidak boleh setelah hari ini | di bawah kolom tanggal | `error-messages.ts:13` |
+| T31 | Tombol › di bulan berjalan | D1, D4 | (pembaca layar) Bulan berikutnya belum bisa dibuka | tombol nonaktif | `month-switcher.tsx:33` |
+
+#### 24.4.3 Patungan (K-4)
+
+| # | Kapan muncul | Layar | Teks persis | Bentuk | Sumber kode |
+|---|---|---|---|---|---|
+| T32 | Belum punya grup | P1 | Belum ada grup. Buat grup untuk kamar kosmu, atau minta kode dari teman sekos. | kosong + 2 tombol | `groups-screen.tsx:67` |
+| T33 | Grup baru dibuat | P2 | Bagikan kode ini ke teman kos | judul kartu kode | `create-group-screen.tsx:78` |
+| T34 | Ketuk Salin | P2, P4 | Kode disalin | toast | `shared/ui/misc.tsx:124` |
+| T35 | Teks yang keluar ke menu bagikan | P2, P4 | Gabung grup {nama grup} di KosKita pakai kode {KODE} | teks aplikasi tujuan | `domain/split-bill/invite-message.ts:9` |
+| T36 | Kode salah | P3 | Kode grup tidak ditemukan | bilah merah | `error-messages.ts:17` |
+| T37 | Berhasil gabung | P3 → P4 | Kamu bergabung ke {nama grup} | toast | `join-group-screen.tsx:28` |
+| T38 | Grup baru, anggota masih 1 | P4 | Ajak minimal satu teman dulu, tagihan butuh 2 orang. [Bagikan kode] | kosong | `group-detail-screen.tsx:154` |
+| T39 | Grup sudah 2 orang, belum ada tagihan | P4 | Belum ada tagihan. Catat tagihan pertama, misal wifi bulan ini. [+ Tagihan] | kosong | `group-detail-screen.tsx:166` |
+| T40 | Judul tagihan terlalu pendek | P5 | Judul minimal 3 karakter | di bawah kolom, fokus pindah ke Judul | `create-bill-screen.tsx:50` |
+| T41 | Tagihan dibuat | P5 → P6 | Tagihan dibuat | toast | `create-bill-screen.tsx:238` |
+| T42 | Akun 2 tandai bagiannya | P6 | Ditandai sudah transfer | toast | `bill-detail-screen.tsx:161` |
+| T43 | Akun 1 (pembayar) konfirmasi | P6 | Bagian ditandai lunas / Semua bagian lunas, tagihan selesai | toast | `bill-detail-screen.tsx:160,162` |
+| T44 | Pesan tagih semua | P6 → menu bagikan | Halo! Pengingat patungan "{judul}"{ di grup …}: (lalu daftar nama dan nominal) | teks aplikasi tujuan | `domain/split-bill/remind-bill.ts:71` |
+| T45 | Pesan tagih satu orang | P6 → menu bagikan | Halo {nama}! Pengingat patungan "{judul}"{…}: bagianmu {Rp…}. | teks aplikasi tujuan | `remind-bill.ts:81` |
+| T46 | Menu bagikan gagal dibuka | P6 | Menu bagikan tidak bisa dibuka | toast | `bill-detail-screen.tsx:185` |
+| T47 | Keluar grup dengan utang/piutang | P4 | Selesaikan dulu patunganmu | bilah merah | `error-messages.ts:20` |
+
+#### 24.4.4 Kuliah (K-5)
+
+| # | Kapan muncul | Layar | Teks persis | Bentuk | Sumber kode |
+|---|---|---|---|---|---|
+| T48 | Belum ada jadwal | K1 Jadwal | Masukkan jadwal kuliahmu sekali, nanti kelas hari ini muncul di Beranda. | kosong | `study-screen.tsx:111` |
+| T49 | Simpan jadwal | K2 | Jadwal disimpan (bila bentrok: "Jadwal disimpan. {keterangan bentrok}.") | toast | `schedule-form-screen.tsx:83` |
+| T50 | Jam selesai sebelum jam mulai | K2 | Jam selesai harus setelah jam mulai | bilah merah | `error-messages.ts:28` |
+| T51 | Simpan tugas / ujian | K3 | Tugas disimpan / Ujian disimpan | toast | `study/task-form-text.ts:25,36` |
+| T52 | Tidak ada tugas belum | K1 Tugas | Tidak ada tugas yang menunggu. Mantap. | kosong | `study-screen.tsx:241` |
+| T53 | Saringan Ujian, kosong | K1 | Belum ada ujian yang dicatat. [+ Tambah ujian] | kosong | `study-screen.tsx:235` |
+| T54 | Lencana deadline | K1, B1 | Terlambat / Hari ini / Besok | lencana | `study/task-badge.tsx:23` |
+| T55 | Centang gagal (misal Wi-Fi mati) | K1 | Gagal menandai tugas, coba lagi / Gagal menandai ujian, coba lagi | toast | `study-screen.tsx:187` |
+
+#### 24.4.5 Teks aman, jaringan, umum (K-6, K-7, K-8)
+
+| # | Kapan muncul | Layar | Teks persis | Bentuk | Sumber kode |
+|---|---|---|---|---|---|
+| T56 | Nama/judul berisi baris baru atau karakter tersembunyi | A2, A3, P2, P5 | Tidak boleh berisi baris baru atau karakter tersembunyi | di bawah kolom | `presentation/shared/single-line.ts:4` |
+| T57 | Nama lama di server berisi karakter tersembunyi | A3 | Nama lamamu berisi baris baru atau karakter tersembunyi. Sudah dirapikan, simpan untuk memperbaikinya. | bantuan kolom | `profile-screen.tsx:23` |
+| T58 | Salinan tagihan dengan judul lama kotor | P5 salinan | Baris baru dan karakter tersembunyi dari judul lama sudah dibuang. | bantuan kolom | `create-bill-screen.tsx:55` |
+| T59 | Server tidak terjangkau (Wi-Fi mati, backend mati, IP salah) | semua layar data | Tidak bisa tersambung ke server KosKita. Cek koneksi atau pastikan server lokal menyala. [Coba lagi] | panel merah; **bilah tipis** di atas data lama bila cache ada | `error-messages.ts:30`, `shared/ui/feedback.tsx:55` |
+| T60 | Error tak dikenal | semua | Terjadi kesalahan. Coba lagi. | bilah/panel | `error-messages.ts:41` |
+| T61 | Data sudah dihapus di HP lain | D2, K2, K3, P6 | Transaksi ini sudah tidak ada. / Jadwal ini sudah tidak ada. / Tugas ini sudah tidak ada. / Ujian ini sudah tidak ada. / Tagihan ini sudah dihapus. [Kembali] | kosong | berkas layar masing-masing |
+| T62 | Sedang menyimpan | semua form | Menyimpan… (tombol nonaktif) | teks tombol | bagian 5 |
+
+### 24.5 Wireframe momen cek yang paling sering salah baca
+
+#### 24.5.1 K-7 gangguan jaringan: dua kasus, hasil berbeda
+
+`POST /v1/wallet/transactions` tidak memakai kunci idempoten (kontrak 1.7.0). Jadi "matikan Wi-Fi saat menyimpan" punya dua hasil yang **sama-sama benar menurut desain sekarang**, tergantung kapan Wi-Fi putus. Daftar cek harus memisahkannya supaya Lead PM tidak mencatat hasil b sebagai bug baru.
+
+```
+a. Wi-Fi dimatikan SEBELUM ketuk Simpan        b. Wi-Fi putus SETELAH request sampai server
+┌────────────────────────────────┐             ┌────────────────────────────────┐
+│  Batal      Catat transaksi    │             │  Batal      Catat transaksi    │
+│  Rp 15.000                     │ ← isian     │  Rp 15.000                     │
+│  (Makan)  Transport  …         │   utuh      │  …                             │
+│  Hari ini, 28 Des        ▾     │             │ ┌────────────────────────────┐ │
+│ ┌────────────────────────────┐ │             │ │ Tidak bisa tersambung ke   │ │
+│ │ Tidak bisa tersambung ke   │ │ ← T59,      │ │ server KosKita. …          │ │
+│ │ server KosKita. Cek koneksi│ │   bilah     │ └────────────────────────────┘ │
+│ │ atau pastikan server lokal │ │   merah     │  [   Simpan pengeluaran    ]   │
+│ │ menyala.                   │ │             └────────────────────────────────┘
+│ └────────────────────────────┘ │              Server SUDAH menyimpan, balasan hilang.
+│  [   Simpan pengeluaran    ]   │              Simpan ulang → D1 bisa berisi 2 baris
+└────────────────────────────────┘              Rp15.000. Hapus satu lewat D2.
+ Wi-Fi nyala → Simpan → toast
+ "Pengeluaran disimpan", D1 berisi 1 baris.
+```
+
+| Kasus | Cara mencoba | Hasil yang diharapkan | Status di daftar cek |
+|---|---|---|---|
+| a | Mode pesawat / Wi-Fi mati dulu, baru ketuk Simpan | Bilah T59, isian tidak hilang, tidak pindah layar. Wi-Fi nyala, Simpan lagi → T18, **satu** baris di D1 | Wajib, lolos/gagal |
+| b | Hampir mustahil dibuat sengaja di jaringan lokal (balasan datang dalam milidetik) | Kalau kebetulan terjadi: bisa ada dua baris sama | **Bukan gagal.** Catat di kolom catatan sebagai "kiriman ganda karena balasan hilang"; masuk backlog pasca-pematangan bila Lead PM menganggap penting |
+| c | Backend dihentikan (Ctrl+C) saat di D1, lalu tarik ke bawah | Data lama tetap tampil + bilah tipis T59 + "Coba lagi". Backend nyala, tarik lagi → bilah hilang, **tetap masuk** (tidak dilempar ke A1) | Wajib |
+| d | Backend mati, buka tab yang belum pernah dibuka | Panel merah T59 di tempat konten + [Coba lagi] | Wajib |
+
+#### 24.5.2 K-11 kunci masuk vs sandi salah: beda warna
+
+```
+Percobaan 1–5 (sandi salah)             Percobaan 6 (sandi BENAR pun)
+┌────────────────────────────────┐      ┌────────────────────────────────┐
+│  KosKita                       │      │  KosKita                       │
+│  Email                         │      │  Email                         │
+│  uji1@koskita.local            │      │  uji1@koskita.local            │
+│  Kata sandi                    │      │  Kata sandi                    │
+│  ••••••••                      │      │  ••••••••                      │
+│ ┌────────────────────────────┐ │      │ ┌────────────────────────────┐ │
+│ │ ! Email atau kata sandi    │ │ merah│ │ ◔ Terlalu banyak percobaan.│ │ kuning
+│ │   salah                    │ │      │ │   Tunggu sebentar lalu coba│ │ (pending)
+│ └────────────────────────────┘ │      │ │   lagi.                    │ │
+│  [         Masuk          ]    │      │ └────────────────────────────┘ │
+└────────────────────────────────┘      └────────────────────────────────┘
+```
+
+- Pesan **tidak** menyebut durasi atau kata "dikunci" (19.4). Cara membuka kunci untuk tes: restart backend (arsitektur 23.10 no. 3), atau tunggu 15 menit.
+- Akun lain (uji2) tetap bisa masuk selama uji1 terkunci. Itu benar: batasnya per email.
+
+#### 24.5.3 K-10 jam HP salah: yang **tidak** boleh terlihat
+
+```
+Jam HP dimajukan ke 2 Jan 2027, server 28 Des 2026, backend NYALA
+B1  "Senin, 28 Desember"        ← server
+D1  "‹ Desember 2026 ›", › nonaktif, transaksi hari ini berlabel "Hari ini"
+D2  "Hari ini, 28 Des"; 29 Des dst. tidak bisa dipilih
+D3  "Anggaran Desember"           ← PMT-33: sama dengan D1
+D4  "Ringkasan Desember"
+TIDAK ADA: pesan "jam HP salah", bilah kuning, panel error
+
+Backend DIMATIKAN (jam HP tetap 2 Jan)
+D1 / D3 / D4 boleh pindah ke Januari (jam HP) TANPA layar error penuh.
+Data lama + bilah T59 boleh tampil. Simpan anggaran → T59 (bukan T29).
+```
+
+Satu-satunya tempat jam HP disebut: toast T29, dan hanya kalau penyimpanan anggaran benar-benar ditolak server karena tanggal HP (23.10 no. 2). Jangan lupa mengembalikan tanggal HP ke otomatis setelah K-10.
+
+### 24.6 Terlihat aneh, tapi memang desainnya (bukan gagal)
+
+Daftar ini supaya Lead PM tidak menghabiskan waktu melaporkan perilaku yang disengaja. Gilang bisa menaruhnya sebagai catatan di awal daftar cek.
+
+| # | Yang terlihat | Kenapa begitu | Rujukan |
+|---|---|---|---|
+| 1 | Tidak ada tanda "memakai jam HP" di Dompet | Jam HP hanya cadangan; cadangan tidak ditampilkan sebagai error | 23.10 no. 2 |
+| 2 | Label "Kemarin" berganti jadi "Hari ini" sekali, sesaat setelah Dompet dibuka (jam HP salah, cache Beranda kosong) | Tanggal server baru datang setelah layar tampil. Hanya sekali, tanpa geser tata letak | 23.3 |
+| 3 | D3 dari tautan bulan aneh langsung membuka bulan berjalan tanpa pesan | Judul D3 sudah jujur; pengguna tidak meminta bulan itu | 23.5 |
+| 4 | Judul D3 dan D4 tanpa tahun ("Anggaran Januari") | Desain awal; tahun terlihat di pemilih bulan D1 | bagian 6 D3, D4 |
+| 5 | Toast T28/T29 lebih lama (6 detik) dari toast lain (3 detik) | Membawa kabar angka belum tersimpan | 23.4 |
+| 6 | Tekan Keluar saat Wi-Fi mati tetap keluar | Keluar di HP tidak menunggu server | 19.2, `domain/auth/auth.ts:35` |
+| 7 | Pesan "Terlalu banyak percobaan…" bisa muncul di Dompet, bukan hanya di A1 | `429` dari perpanjangan sesi memakai pesan yang sama | bagian 19 (keputusan no. 6) |
+| 8 | Kartu kode di P4 menampilkan nama grup apa adanya, tapi teks di menu bagikan sudah dirapikan | Yang dirapikan hanya teks yang keluar dari aplikasi | 23.7 |
+| 9 | Setelah HP dikunci lama lalu dibuka, layar sama tapi angka diperbarui sebentar kemudian | Muat ulang saat aplikasi aktif lagi; isi form yang belum disimpan tetap | bagian 5, K-8 |
+| 10 | Kasus 24.5.1 b (transaksi dobel karena balasan hilang) | Kontrak belum punya kunci idempoten | 24.5.1 |
+
+### 24.7 K-8 dan K-12: apa yang dinilai
+
+| Kelompok | Langkah singkat | Lolos bila | Gagal bila |
+|---|---|---|---|
+| K-8 latar belakang | Isi D2 setengah (nominal + catatan), tombol Home ±1 menit, buka lagi | Masih di D2, nominal dan catatan utuh | Kembali ke B1/A1, isian kosong |
+| K-8 kunci layar | Sama, tapi kunci layar ±1 menit | Sama dengan atas | Sama dengan atas |
+| K-8 HP menutup aplikasi | Buka banyak aplikasi berat lalu kembali | **Boleh** kembali ke B1 (sistem mematikan aplikasi), tapi **tetap masuk** | Dilempar ke A1 dengan T9 padahal sesi belum habis (umur sesi ikut `REFRESH_TOKEN_TTL_DAYS` di `.env` backend) |
+| K-12 huruf besar | Pengaturan HP → ukuran huruf paling besar, buka B1, D1, D2, P6 | Teks membungkus ke baris baru, tidak terpotong "…" di tombol, semua tombol masih bisa diketuk. Angka besar stabilo dibatasi 1,6× (`shared/ui/text.tsx:20`), jadi memang tidak ikut membesar penuh | Teks tombol hilang/terpotong, tombol tertutup tombol lain, harus menggeser ke samping |
+| K-12 mode gelap | Ganti tema HP ke gelap lalu terang | Aplikasi ikut tema (`app.json` `userInterfaceStyle: automatic`), teks tetap terbaca, stabilo dan lencana status tetap kelihatan | Teks hitam di latar gelap, lencana tak terlihat |
+
+### 24.8 Aksesibilitas saat tes di HP (opsional, bila sempat)
+
+1. **TalkBack/VoiceOver satu putaran di A1 → B1 → D2.** Yang dinilai: setiap tombol dibacakan dengan nama (bukan "tombol" saja), angka rupiah dibacakan "35 ribu rupiah", error di bawah kolom dibacakan setelah Simpan gagal (bagian 8 no. 6, 23.9 no. 3).
+2. **Toast dibacakan sekali**, tidak berulang walau 6 detik.
+3. **Target sentuh:** ketuk tombol › bulan dan "Ingatkan" per baris dengan jempol, tanpa salah kena tombol sebelahnya (ukuran target sentuh minimum di bagian 8).
+4. Butir ini tidak wajib untuk "siap tes di HP"; temuan dicatat sebagai bahan iterasi berikutnya bila Lead PM mengarahkan.
+
+### 24.9 Selisih desain dan aplikasi yang ditemukan (dicatat, tidak diubah)
+
+| # | Selisih | Mana yang benar | Tindakan |
+|---|---|---|---|
+| 1 | Ilustrasi 22 dan 23.6 memakai "Halo, {nama}" di B1 | Aplikasi dan spek B1 (judul tanggal + avatar inisial) | Dikoreksi di 24.3. Kode tidak diubah |
+| 2 | Tidak ada selisih teks lain di 62 teks 24.4 | | Semua cocok dengan bagian 9 dan iterasi 11–23 |
+
+### 24.10 Keputusan desain dan alasannya
+
+1. **Nol layar, nol teks, nol token baru.** Sesuai produk 25.4 dan 25.10.
+2. **Teks diambil dari kode, bukan dari dokumen desain.** Daftar cek dipakai terhadap aplikasi yang sungguh berjalan; kalau desain dan kode beda, yang dicek adalah yang tampil, dan selisihnya dicatat (24.9).
+3. **Urutan sesi dibuat dari yang "bersih" ke yang "mengganggu"** (24.1), supaya gangguan jaringan, jam HP, dan kunci masuk tidak merusak butir lain. Kunci masuk paling akhir karena butuh restart backend.
+4. **Penanda akun dan tanggal tanpa alat developer** (24.3): avatar + A3 untuk akun, judul B1 untuk tanggal server. Lead PM tidak perlu membuka log atau database.
+5. **K-7 dipecah jadi empat kasus** (24.5.1). Kasus b dijelaskan jujur sebagai batas kontrak, bukan disembunyikan, dan tidak dihitung gagal supaya hasil tes tidak bias.
+6. **Daftar "bukan gagal"** (24.6) ditulis karena tes manual oleh non-developer paling sering tersandung pada perilaku yang disengaja.
+
+### 24.11 Asumsi
+
+1. Batas masuk per email memakai nilai bawaan 5 kali gagal dalam 15 menit (`maxFailures: 5`, `windowMs: 900_000` di tes backend). Kalau `.env` lokal mengubahnya, angka di K-11 ikut `.env`.
+2. Judul B1 memakai tanggal server karena B1 hanya tampil saat `GET /v1/home/today` berhasil (`home-screen.tsx:47`); saat gagal judulnya "Beranda", jadi tidak pernah menampilkan tanggal HP.
+3. Expo Go mendukung SDK 58 per 28 Desember 2026 (arsitektur 23.10 no. 2). Kalau tidak, aplikasi tidak terbuka sama sekali dan seluruh daftar cek tertunda; itu urusan panduan PMT-30, bukan desain.
+4. Mode gelap memang didukung (`app.json:9`, `shared/theme/use-theme.ts:8`), jadi bagian mode gelap di K-12 wajib, bukan opsional.
+
+### 24.12 Catatan untuk peran lain
+
+- **Gilang (QA):** pakai 24.1 sebagai urutan, 24.2 untuk kolom layar, 24.4 sebagai "hasil yang diharapkan" (salin teks persis, termasuk titik), dan 24.6 sebagai catatan di awal berkas. Pecah K-7 sesuai 24.5.1 (a, c, d wajib; b hanya catatan). Untuk sesi akun (K-9), cek akun lewat avatar dan A3, **bukan** "Halo, {nama}". ID `HP-xx` bebas diubah.
+- **Indah (DevOps):** di panduan PMT-30, langkah "buka `http://IP-laptop:3000/v1/health` di browser HP" sebaiknya disebut sebelum memindai QR. Kalau langkah itu gagal, seluruh layar aplikasi akan menampilkan T59, jadi lebih mudah dibedakan dari masalah Metro.
+- **Dimas (Mobile):** PMT-33 tidak mengubah tampilan. Judul D3 tetap "Anggaran {nama bulan}". Tidak ada teks baru.
+- **Rina (PM) dan Bagus (Arsitek):** kasus 24.5.1 b (tanpa kunci idempoten di `createTransaction`, juga `createBill`) layak masuk backlog pasca-pematangan **hanya kalau** Lead PM benar-benar mengalaminya di HP. Tidak dikerjakan di fase ini karena butuh perubahan kontrak.
+- **Hendra (Keamanan):** akun uji di 24.3 memakai domain `koskita.local`, bukan email asli.
