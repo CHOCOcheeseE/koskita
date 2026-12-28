@@ -10,6 +10,7 @@ import {
   resolveToday,
   serverMonthOf,
   summaryStartMonth,
+  usableServerDate,
 } from '../src/domain/wallet/wallet';
 import { TOAST_DEFAULT_MS, TOAST_LONG_MS, toastDurationMs } from '../src/shared/ui/toast-duration';
 
@@ -84,6 +85,33 @@ describe('PMT-26: resolveToday dan summaryStartMonth (22.6 D)', () => {
     expect(summaryStartMonth(['2026-11', '2026-10'], '2026-12')).toBe('2026-12');
     expect(summaryStartMonth('abc', '2026-12')).toBe('2026-12');
     expect(summaryStartMonth('2026-13', '2026-12')).toBe('2026-12');
+  });
+});
+
+describe('QA-PMT26-01: usableServerDate', () => {
+  const cases: [{ data: string | undefined; isError: boolean }, string | undefined][] = [
+    [{ data: '2026-12-28', isError: false }, '2026-12-28'],
+    [{ data: '2026-12-27', isError: true }, undefined], // data lama tetap tersimpan saat refetch gagal
+    [{ data: undefined, isError: true }, undefined],
+    [{ data: undefined, isError: false }, undefined],
+  ];
+  for (const [input, expected] of cases) {
+    it(`${JSON.stringify(input)} → ${String(expected)}`, () => {
+      expect(usableServerDate(input)).toBe(expected);
+    });
+  }
+
+  it('dipakai untuk today dan currentMonth: refetch gagal → jam HP', () => {
+    const stale = { data: '2026-12-31', isError: true };
+    expect(resolveToday(usableServerDate(stale), '2027-01-01')).toBe('2027-01-01');
+    expect(resolveCurrentMonth(usableServerDate(stale), '2027-01')).toBe('2027-01');
+    expect(summaryStartMonth(undefined, resolveCurrentMonth(usableServerDate(stale), '2027-01'))).toBe('2027-01');
+  });
+
+  it('berhasil → tanggal server tetap menang atas jam HP', () => {
+    const fresh = { data: '2026-12-31', isError: false };
+    expect(resolveToday(usableServerDate(fresh), '2027-01-01')).toBe('2026-12-31');
+    expect(resolveCurrentMonth(usableServerDate(fresh), '2027-01')).toBe('2026-12');
   });
 });
 

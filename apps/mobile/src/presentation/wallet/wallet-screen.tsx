@@ -9,6 +9,7 @@ import {
   groupByDate,
   resolveCurrentMonth,
   resolveToday,
+  usableServerDate,
   weekLine,
   type BudgetStatus,
   type Category,
@@ -34,10 +35,11 @@ import { weekDaysText, weekDetailText, weekTitleText, weekWalletSpeech } from '.
 /** D1 · Dompet */
 export function WalletScreen() {
   // Bulan berjalan dari tanggal server (K91); selama belum ada atau gagal → jam HP, tanpa ErrorPanel.
-  const serverDate = useServerMonth();
-  const currentMonth = resolveCurrentMonth(serverDate.data, container.wallet.currentMonth());
+  // Refetch gagal → data lama diabaikan, pakai jam HP (QA-PMT26-01).
+  const serverDate = usableServerDate(useServerMonth());
+  const currentMonth = resolveCurrentMonth(serverDate, container.wallet.currentMonth());
   // Label Hari ini/Kemarin ikut tanggal server, cadangan jam HP (K170).
-  const today = resolveToday(serverDate.data, container.wallet.today());
+  const today = resolveToday(serverDate, container.wallet.today());
   // Bulan berganti saat Dompet menampilkan bulan berjalan (mis. setelah 422 bulan berganti):
   // ikut pindah ke bulan baru supaya ajakan digambar untuk bulan itu (desain 16.3).
   const [month, setMonth] = useFollowCurrentMonth(currentMonth);

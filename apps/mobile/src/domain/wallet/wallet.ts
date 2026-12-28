@@ -192,6 +192,14 @@ export function resolveCurrentMonth(serverDate: string | null | undefined, devic
   return serverMonthOf(serverDate) ?? deviceMonth;
 }
 
+/**
+ * Tanggal server yang boleh dipakai layar (QA-PMT26-01). Saat refetch gagal, query tetap menyimpan data lama
+ * (bisa tanggal kemarin), jadi `isError` = tidak dipakai, dan pemanggil jatuh ke jam HP.
+ */
+export function usableServerDate(query: { data: string | undefined; isError: boolean }): string | undefined {
+  return query.isError ? undefined : query.data;
+}
+
 /** Hari ini: tanggal server bila sah, selain itu hari ini menurut HP (K170). */
 export function resolveToday(serverDate: string | null | undefined, deviceToday: string): string {
   return isValidIsoDate(serverDate) ? serverDate : deviceToday;

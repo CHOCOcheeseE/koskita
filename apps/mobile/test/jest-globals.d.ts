@@ -30,4 +30,8 @@ declare const jest: {
   fn(impl?: (...args: never[]) => unknown): QaMock;
   /** Ganti modul untuk satu berkas tes (dipakai pengganti React kecil di qa-pmt26-server-date). */
   mock(moduleName: string, factory: () => unknown): void;
+  /** Timer palsu (dipakai tes durasi toast QA-PMT27-01). */
+  useFakeTimers(): void;
+  useRealTimers(): void;
+  advanceTimersByTime(ms: number): void;
 };

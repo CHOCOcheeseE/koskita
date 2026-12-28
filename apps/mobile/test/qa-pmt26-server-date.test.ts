@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from '@tanstack/query-core';
 
 import type { HomeSummary } from '../src/domain/home/home';
 import { AppError, NETWORK_ERROR_CODE } from '../src/domain/shared/errors';
-import { resolveCurrentMonth, resolveToday } from '../src/domain/wallet/wallet';
+import { resolveCurrentMonth, resolveToday, usableServerDate } from '../src/domain/wallet/wallet';
 import { queryKeys } from '../src/presentation/shared/query-keys';
 import { useFollowCurrentMonth } from '../src/presentation/wallet/use-follow-current-month';
 
@@ -139,10 +139,9 @@ describe('QA-PMT26-01: GET tanggal server gagal setelah pernah berhasil (produk 
     unsubscribe();
   });
 
-  // Bukti bug terbuka (sedang). Layar meneruskan `serverDate.data` apa adanya, padahal query-core tetap
-  // menyimpan data lama saat refetch gagal. Hasilnya tanggal server KEMARIN yang dipakai, bukan jam HP.
-  // Setelah diperbaiki (mis. pemilih murni yang mengabaikan data saat `isError`), ubah tes ini ke perilaku baru.
-  it('bukti: data 27 Des, lewat tengah malam refetch gagal → layar memakai 27 Des, bukan jam HP 28 Des', async () => {
+  // QA-PMT26-01 (diperbaiki): query-core tetap menyimpan data lama saat refetch gagal. Layar sekarang
+  // menyaring lewat `usableServerDate`, jadi saat `isError` yang dipakai jam HP, bukan tanggal server kemarin.
+  it('data 27 Des, lewat tengah malam refetch gagal → layar memakai jam HP 28 Des', async () => {
     const { observer, unsubscribe } = serverDateObserver(['2026-12-27', null]);
     await flush();
     expect(observer.getCurrentResult().data).toBe('2026-12-27');
@@ -151,17 +150,17 @@ describe('QA-PMT26-01: GET tanggal server gagal setelah pernah berhasil (produk 
     expect(r.status).toBe('error');
     expect(r.isError).toBe(true);
     // Yang dipakai D1 (label Hari ini/Kemarin) dan D2 (nilai awal + batas tanggal):
-    expect(resolveToday(r.data, '2026-12-28')).toBe('2026-12-27');
+    expect(resolveToday(usableServerDate(r), '2026-12-28')).toBe('2026-12-28');
     unsubscribe();
   });
 
-  it('bukti: lewat tahun, data 31 Des lalu refetch gagal → D1/D4 masih Desember padahal HP Januari', async () => {
+  it('lewat tahun, data 31 Des lalu refetch gagal → D1/D4 Januari mengikuti jam HP', async () => {
     const { observer, unsubscribe } = serverDateObserver(['2026-12-31', null]);
     await flush();
     await observer.refetch();
     const r = observer.getCurrentResult();
     expect(r.isError).toBe(true);
-    expect(resolveCurrentMonth(r.data, '2027-01')).toBe('2026-12');
+    expect(resolveCurrentMonth(usableServerDate(r), '2027-01')).toBe('2027-01');
     unsubscribe();
   });
 });

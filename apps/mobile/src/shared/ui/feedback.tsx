@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Alert, Animated, Platform, StyleSheet, View } from 'react-native';
 
 import { radius, spacing } from '../theme/tokens';
 import { useColors, useReduceMotion } from '../theme/use-theme';
 import { Button } from './button';
 import { Txt } from './text';
-import { toastDurationMs } from './toast-duration';
+import { createToastTimer } from './toast-duration';
 
 /** Kalimat ajakan + satu tombol. Tanpa ilustrasi. */
 export function EmptyState({
@@ -194,17 +194,17 @@ const ToastContext = createContext<ToastContextValue>({ show: () => undefined })
 export function ToastProvider({ children }: { children: ReactNode }) {
   const colors = useColors();
   const [message, setMessage] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = useCallback((text: string, options?: ToastOptions) => {
-    if (timer.current) clearTimeout(timer.current);
-    setMessage(text);
-    AccessibilityInfo.announceForAccessibility(text);
-    // K174: tanpa opsi tetap 3 detik; dua toast 422 mengirim TOAST_LONG_MS.
-    timer.current = setTimeout(() => setMessage(null), toastDurationMs(options));
-  }, []);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  const [timer] = useState(() => createToastTimer(() => setMessage(null)));
+  const show = useCallback(
+    (text: string, options?: ToastOptions) => {
+      setMessage(text);
+      AccessibilityInfo.announceForAccessibility(text);
+      // K174: tanpa opsi tetap 3 detik; dua toast 422 mengirim TOAST_LONG_MS.
+      timer.start(options);
+    },
+    [timer],
+  );
+  useEffect(() => () => timer.cancel(), [timer]);
   return (
     <ToastContext.Provider value={{ show }}>
       {children}

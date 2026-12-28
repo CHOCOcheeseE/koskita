@@ -7,7 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import { container } from '@/data/container';
 import { hasCode } from '@/domain/shared/errors';
 import { addDays } from '@/domain/shared/wib';
-import { categoriesFor, resolveToday, type Category, type TransactionType } from '@/domain/wallet/wallet';
+import { categoriesFor, resolveToday, usableServerDate, type Category, type TransactionType } from '@/domain/wallet/wallet';
 import { formatDayShortDate, formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Button } from '@/shared/ui/button';
@@ -49,7 +49,8 @@ export function TransactionFormScreen() {
     );
   }
 
-  const today = resolveToday(serverDate.data, container.wallet.today());
+  // Refetch gagal → data lama diabaikan, pakai jam HP (QA-PMT26-01).
+  const today = resolveToday(usableServerDate(serverDate), container.wallet.today());
   const initial: TransactionForm = existing.data
     ? {
         type: existing.data.type,

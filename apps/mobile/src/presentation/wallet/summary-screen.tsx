@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
-import { resolveCurrentMonth, summaryStartMonth } from '@/domain/wallet/wallet';
+import { resolveCurrentMonth, summaryStartMonth, usableServerDate } from '@/domain/wallet/wallet';
 import { formatMonthName, formatRupiah } from '@/shared/format';
 import { spacing } from '@/shared/theme/tokens';
 import { Amount, HighlightAmount } from '@/shared/ui/amount';
@@ -19,8 +19,9 @@ import { useFollowCurrentMonth } from './use-follow-current-month';
 export function SummaryScreen() {
   const params = useLocalSearchParams<{ month?: string | string[] }>();
   // Bulan berjalan dari tanggal server seperti Dompet (K172, K91); belum ada atau gagal → jam HP.
-  const serverDate = useServerMonth();
-  const currentMonth = resolveCurrentMonth(serverDate.data, container.wallet.currentMonth());
+  // Refetch gagal → data lama diabaikan, pakai jam HP (QA-PMT26-01).
+  const serverDate = usableServerDate(useServerMonth());
+  const currentMonth = resolveCurrentMonth(serverDate, container.wallet.currentMonth());
   // Ikut pindah bulan hanya kalau masih di bulan berjalan (K92).
   const [month, setMonth] = useFollowCurrentMonth(currentMonth, summaryStartMonth(params.month, currentMonth));
   const summary = useMonthSummary(month);
