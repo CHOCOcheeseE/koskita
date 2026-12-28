@@ -409,6 +409,26 @@ Yang bisa dirasakan di HP:
 - Nama, nama grup, atau judul tagihan yang ditempel dan membawa karakter tak terlihat (misal spasi lebar-nol) sekarang ditolak dengan pesan yang sama seperti sebelumnya: "Tidak boleh berisi baris baru atau karakter tersembunyi". Emoji gabungan seperti 👨‍👩‍👧 tetap boleh (PMT-20). Data lama tidak diubah dan tetap tampil rapi.
 - Backend tidak lagi bisa mati mendadak karena satu proses hash login yang gagal (PMT-19).
 
+### Update iterasi 2026-12-28 #4 (pematangan: sesi tuntas dan tanggal server, PMT-23 s.d. PMT-29)
+
+Bukan fitur baru. Semua perubahan ada di `apps/mobile`. Kontrak API tetap **1.7.0**, backend dan `apps/backend/prisma` tidak berubah, **tidak ada migrasi**, tidak ada variabel `.env` baru, dan tidak ada dependensi baru (lockfile tidak berubah). Cukup:
+
+```powershell
+git pull                 # ambil kode terbaru (dilakukan sendiri)
+npm run lint             # typecheck + ESLint backend dan mobile
+npm test                 # tes backend lalu mobile, tanpa database
+```
+
+`npm run setup` dan `npm run db:migrate` tidak perlu diulang. Backend yang sedang jalan juga tidak perlu di-restart. Cukup buka ulang Expo dengan cache bersih: `npm --prefix apps/mobile run start -- -c`, lalu muat ulang aplikasi di Expo Go.
+
+Yang bisa dirasakan di HP:
+
+- Menekan **Keluar** saat aplikasi sedang memperbarui sesi (misal sinyal lambat) tidak lagi bisa membuat kamu masuk lagi diam-diam. Sesi tetap keluar (PMT-23).
+- Beranda, Dompet, form transaksi, dan layar anggaran memakai **tanggal dari server**, jadi tetap benar walau jam HP salah. Kalau server sedang tidak bisa dihubungi, layar memakai jam HP, bukan tanggal lama yang tersimpan (PMT-26).
+- Dua toast "angka belum tersimpan" (respons 422) tampil sedikit lebih lama, 6 detik, supaya sempat dibaca. Toast lain tetap 3 detik.
+
+Cara cepat mencoba skenario jam HP salah: matikan "Tanggal dan waktu otomatis" di pengaturan HP, mundurkan tanggalnya satu bulan, lalu buka Dompet. Bulan yang tampil tetap bulan berjalan (dari server). Kembalikan pengaturan otomatis setelah selesai.
+
 ## 4. Jalankan backend
 
 ```powershell
