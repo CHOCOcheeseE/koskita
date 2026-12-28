@@ -6,11 +6,11 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
 import { container } from '@/data/container';
-import type { HomeSummary } from '@/domain/home/home';
 import {
   budgetMonthFromParam,
   budgetPrefill,
   lastMonthRecap,
+  usableServerDate,
   type LastMonthRecap as Recap,
 } from '@/domain/wallet/wallet';
 import { formatMonthName, formatRupiah, rupiahSpeech } from '@/shared/format';
@@ -24,20 +24,18 @@ import { Txt } from '@/shared/ui/text';
 import { TOAST_LONG_MS } from '@/shared/ui/toast-duration';
 
 import { errorMessage } from '../shared/error-messages';
-import { queryKeys } from '../shared/query-keys';
 import { createSingleFlight, isMonthChanged, monthNotEditableToast, savedBudgetToast } from './budget-save';
 import { budgetSchema, type BudgetForm } from './forms';
-import { useBudget, usePreviousBudget, useSetBudget } from './hooks';
+import { useBudget, usePreviousBudget, useServerMonth, useSetBudget } from './hooks';
 
 /** D3 · Atur anggaran (hanya bulan berjalan). */
 export function BudgetScreen() {
   const params = useLocalSearchParams<{ month?: string | string[] }>();
-  const qc = useQueryClient();
-  // Bulan dibekukan saat layar dibuka (K75, K89): bulan dari layar asal, cadangan cache Beranda lalu jam HP.
+  // Sumber tanggal sama dengan D1/D2/D4 (K179). Saat refetch gagal, jatuh ke jam HP (QA-PMT26-01).
+  const serverDate = usableServerDate(useServerMonth());
+  // Bulan dikunci saat layar dibuka (K75, K89, K180): bulan dari layar asal, tanggal server lalu jam HP.
   // Lewat tengah malam judul tidak berubah, server yang menolak (422).
-  const [month] = useState(() =>
-    budgetMonthFromParam(params.month, qc.getQueryData<HomeSummary>(queryKeys.home)?.date, container.wallet.currentMonth()),
-  );
+  const [month] = useState(() => budgetMonthFromParam(params.month, serverDate, container.wallet.currentMonth()));
   const budget = useBudget(month);
   const previous = usePreviousBudget(month);
   const header = (
