@@ -3156,7 +3156,9 @@ Tes memakai `QueryObserver` dari `@tanstack/query-core` dengan key dan `select` 
 | Throttle buat tagihan (N1) | 20 per 10 menit | `apps/backend/src/app.module.ts:51-52` |
 | CORS | Hanya berlaku untuk Expo web; aplikasi di Expo Go tidak dibatasi CORS | 23.1 |
 
-Catatan untuk Gilang (K-11): karena throttle masuk 10 per menit dan batas gagal per email 5, mencoba kata sandi salah 6 kali dalam satu menit masih di bawah throttle IP, jadi yang muncul adalah penolakan batas gagal per email, bukan 429 throttle. Kalau Lead PM mengulang K-11 lebih dari sekali dalam satu menit, 429 bisa muncul dan itu **bukan gagal**; cukup tunggu satu menit atau restart backend. Teks persis yang tampil diambil dari desain 24.4.
+Catatan untuk Gilang (K-11): kunci per email (S5) dan throttle IP sama-sama membalas **429 `TOO_MANY_REQUESTS`**. Backend memakai pesan yang sama untuk keduanya (`apps/backend/src/common/domain/app-error.ts:25`, `apps/backend/src/common/presentation/http-exception.filter.ts:16`), dan mobile menampilkan teks dari kode error itu (`apps/mobile/src/presentation/shared/error-messages.ts:11`). Jadi di HP keduanya **tidak bisa dibedakan**: yang tampil sama-sama "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi." di bilah kuning.
+- **Hasil yang diharapkan K-11 = desain T8** (24.4): percobaan ke-6 setelah 5 kali salah ditolak walau sandinya benar, dengan teks di atas di bilah **kuning**, bukan merah.
+- **Untuk mengulang K-11, restart backend** (langkah di panduan 7.7). Kalau tidak bisa restart, kunci per email baru lepas sesudah **15 menit**, bukan 1 menit, karena jendela `LOGIN_EMAIL_WINDOW_MS` bawaannya 900.000 ms.
 
 ### 24.4 Rincian berkas
 
@@ -3194,7 +3196,7 @@ Catatan untuk Gilang (K-11): karena throttle masuk 10 per menit dan batas gagal 
 1. `git diff` di `apps/` dan `contracts/` **harus kosong**. Kalau ada yang berubah, iterasi ini tidak lolos (K184).
 2. Daftar cek tidak boleh menyuruh mengubah `.env`, membuka devtools, atau membaca database (K186, produk PMT-35 kriteria 3).
 3. Nama berkas persis `docs/qa/cek-manual-hp.md`, supaya tautan 7.7 tidak buntu.
-4. Hasil yang diharapkan di K-11 harus menyebut bahwa 429 karena mengulang terlalu cepat **bukan gagal** (24.3).
+4. Hasil yang diharapkan K-11 = **T8** (pesan 429 di bilah kuning). Daftar cek menyuruh **restart backend sebelum mengulang K-11**, dan tidak menyuruh menunggu 1 menit (24.3).
 
 ### 24.7 Sengaja tidak masuk iterasi ini
 
