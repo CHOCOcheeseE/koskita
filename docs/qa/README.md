@@ -33,3 +33,8 @@ Catatan:
 - [2026-12-25: review DPT-08 jatah minggu ini](./2026-12-25-review.md) (tes: `apps/backend/src/wallet/domain/qa-weekly-allowance.spec.ts`, `apps/backend/test/qa-weekly-allowance.e2e-spec.ts`, `apps/mobile/test/qa-week-allowance.test.ts`)
 - [2026-12-27: review paket pengerasan keamanan 1.6.0](./2026-12-27-review.md) (tes: `apps/backend/test/qa-pmt-security.e2e-spec.ts`, `apps/backend/src/auth/domain/qa-pmt-login-attempts.spec.ts`, `apps/mobile/test/qa-refresh-pmt.test.ts`)
 - [2026-12-28 (#5): review PMT-33 D3 ikut tanggal server](./2026-12-28-review-pmt33.md) (tes: `apps/mobile/test/qa-pmt33-budget-server-date.test.ts`)
+- [2026-12-29 (#6): review PMT-35 dan tes pembanding](./2026-12-29-review-pmt35.md) (tes: `apps/mobile/test/qa-pmt35-cek-manual-hp.test.ts`)
+
+## Tes di HP
+
+- [Daftar cek manual di HP](./cek-manual-hp.md) untuk Lead PM (PMT-35), dipakai bersama `docs/cara-menjalankan.md` bagian 7.
