@@ -443,6 +443,10 @@ npm --prefix apps/mobile run start -- -c   # buka ulang Expo dengan cache bersih
 
 Yang bisa dirasakan di HP: layar **Anggaran** (dibuka dari Dompet) sekarang ikut tanggal server seperti Beranda, Dompet, dan Ringkasan, walau jam HP salah. Panduan lengkap mencoba di HP ada di [langkah 7](#7-tes-di-hp-sungguhan).
 
+### Update iterasi 2026-12-29 #6 (pematangan: tutup butir 4, PMT-35 s.d. PMT-38)
+
+Tidak ada perubahan kode produk, kontrak (tetap **1.7.0**), migrasi, variabel `.env`, skrip root, atau dependensi. Yang baru hanya dokumen: daftar cek manual [docs/qa/cek-manual-hp.md](qa/cek-manual-hp.md) (dipakai di langkah 7.7) dan satu saran HP Android di langkah 7.1. Kalau sudah pernah jalan, cukup `npm test` lalu ikuti [langkah 7](#7-tes-di-hp-sungguhan).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -589,6 +593,8 @@ Tanda di tiap langkah:
 - **(dicoba Lead PM)**: butuh HP sungguhan atau jaringan rumah/kos, jadi belum bisa diklaim teruji oleh tim.
 
 ### 7.1 Siapkan HP (dicoba Lead PM)
+
+> **Saran: kalau ada HP Android, pakai itu dulu.** Expo Go untuk SDK 58 bisa dipasang gratis dari halaman resmi https://expo.dev/go, walau Play Store sudah pindah ke SDK lain. Di iPhone, kalau App Store belum (atau sudah tidak) menyediakan Expo Go untuk SDK 58, tidak ada jalan gratis, jadi tes di iPhone ditunda dan dicatat di laporan tes.
 
 1. Pasang **Expo Go** dari Play Store (Android) atau App Store (iPhone). Kalau sudah terpasang, perbarui dulu ke versi terbaru.
 2. Cek versi SDK yang didukung: buka Expo Go, masuk ke **Settings** (ikon roda gigi/profil di layar utama Expo Go), lalu cari baris **SDK** / **Supported SDK** di bagian info aplikasi. KosKita memakai **Expo SDK 58** (`expo ~58.0.26`). Angkanya harus 58.
@@ -799,7 +805,8 @@ Bentuk panjangnya sama saja: `npm --prefix apps/backend run test:unit -- <pola>`
 | Expo web di browser: error CORS / "blocked by CORS policy" | Origin browser belum diizinkan. Kosong hanya mengizinkan `http://localhost:8081` dan `http://127.0.0.1:8081`. Tambahkan origin yang dipakai ke `CORS_ORIGINS`, lalu restart backend. Expo Go di HP tidak terpengaruh. |
 | Masuk ditolak "terlalu banyak percobaan" walau sandi benar | Kunci per email aktif setelah 5 kali salah sandi dalam 15 menit (PMT-03). Tunggu 15 menit sejak gagal pertama, atau restart backend saat uji lokal. |
 | Buat tagihan ditolak "terlalu banyak percobaan" | Batas 20 tagihan per 10 menit per pengguna (PMT-06). Tunggu sebentar, atau naikkan `BILL_THROTTLE_LIMIT` di `.env` saat uji lokal. |
-| Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. |
+| Expo Go bilang versi SDK tidak cocok | Perbarui Expo Go dari Play Store / App Store. Kalau masih tidak cocok, ikuti [langkah 7.1](#71-siapkan-hp-dicoba-lead-pm) no. 3 (Android: Expo Go SDK 58 dari https://expo.dev/go). |
+| `npm run build` gagal: `EPERM: operation not permitted, rename ... query_engine-windows.dll.node` | File engine Prisma sedang dipakai proses Node lain (backend `dev:backend`, Prisma Studio, atau tes yang masih jalan). Hentikan proses itu (Ctrl+C di terminalnya, atau tutup terminalnya), lalu ulangi `npm run build`. Kodenya tidak salah: `npm run lint` dan `npm test` tetap jalan. |
 
 ## Docker (opsional, untuk nanti)
 
