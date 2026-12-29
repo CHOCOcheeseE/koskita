@@ -552,8 +552,9 @@ PASS test/db/split-bill.db-spec.ts
 PASS test/db/bill-throttle.db-spec.ts
 PASS test/db/study.db-spec.ts
 PASS test/db/access.db-spec.ts
+PASS test/db/qa-nul-text.db-spec.ts
 
-Test Suites: 6 passed, 6 total
+Test Suites: 7 passed, 7 total
 Tests:       .. passed, .. total
 ```
 
