@@ -17,6 +17,8 @@ npm run dev:backend  # terminal 1: API di http://localhost:3000/v1
 npm run dev:mobile   # terminal 2: Expo, pindai QR dengan Expo Go
 ```
 
+Mau mencoba di HP sendiri dari nol? Ikuti **[7. Tes di HP sungguhan](#7-tes-di-hp-sungguhan)** dari atas ke bawah.
+
 ## Yang perlu dipasang
 
 | Program | Versi | Sumber |
@@ -429,6 +431,18 @@ Yang bisa dirasakan di HP:
 
 Cara cepat mencoba skenario jam HP salah: matikan "Tanggal dan waktu otomatis" di pengaturan HP, mundurkan tanggalnya satu bulan, lalu buka Dompet. Bulan yang tampil tetap bulan berjalan (dari server). Kembalikan pengaturan otomatis setelah selesai.
 
+### Update iterasi 2026-12-28 #5 (pematangan: siap tes di HP, PMT-30 s.d. PMT-34)
+
+Bukan fitur baru. Satu-satunya perubahan kode ada di layar Anggaran mobile (PMT-33). Kontrak tetap **1.7.0**, backend dan `apps/backend/prisma` tidak berubah, tidak ada migrasi, variabel `.env`, skrip root, atau dependensi baru. Cukup:
+
+```powershell
+npm run lint
+npm test
+npm --prefix apps/mobile run start -- -c   # buka ulang Expo dengan cache bersih
+```
+
+Yang bisa dirasakan di HP: layar **Anggaran** (dibuka dari Dompet) sekarang ikut tanggal server seperti Beranda, Dompet, dan Ringkasan, walau jam HP salah. Panduan lengkap mencoba di HP ada di [langkah 7](#7-tes-di-hp-sungguhan).
+
 ## 4. Jalankan backend
 
 ```powershell
@@ -565,6 +579,151 @@ Pesan lain yang mungkin muncul:
 | `Paket prisma lokal tidak ditemukan` | Jalankan `npm run setup` dulu. |
 
 Status: skrip dan langkah ini siap. Kalau di laptop tim belum ada PostgreSQL maupun Docker, hasilnya ditulis "belum teruji" di laporan dan menunggu dijalankan Lead PM lewat Jalur A.
+
+## 7. Tes di HP sungguhan
+
+Bagian ini bisa diikuti dari atas ke bawah dalam sekali duduk (±20 menit untuk persiapan, lalu ±45 menit sesi tes). Isinya merujuk ke langkah 1–5 di atas, jadi tidak perlu membaca catatan update per iterasi. Semuanya gratis dan lokal: tanpa layanan cloud, tanpa API key, tanpa EAS Build, tanpa tunnel.
+
+Tanda di tiap langkah:
+- **(dicoba di laptop build)**: sudah dijalankan tim di laptop build dan hasilnya sesuai.
+- **(dicoba Lead PM)**: butuh HP sungguhan atau jaringan rumah/kos, jadi belum bisa diklaim teruji oleh tim.
+
+### 7.1 Siapkan HP (dicoba Lead PM)
+
+1. Pasang **Expo Go** dari Play Store (Android) atau App Store (iPhone). Kalau sudah terpasang, perbarui dulu ke versi terbaru.
+2. Cek versi SDK yang didukung: buka Expo Go, masuk ke **Settings** (ikon roda gigi/profil di layar utama Expo Go), lalu cari baris **SDK** / **Supported SDK** di bagian info aplikasi. KosKita memakai **Expo SDK 58** (`expo ~58.0.26`). Angkanya harus 58.
+3. Kalau angkanya **bukan 58** (Expo Go di toko sudah pindah ke SDK lain), gejalanya saat memindai QR muncul pesan seperti *"Project is incompatible with this version of Expo Go"* yang menyebut versi SDK proyek dan versi Expo Go. Yang bisa dilakukan, tanpa EAS Build:
+   - **Android:** pasang Expo Go untuk SDK 58 secara manual dari halaman resmi https://expo.dev/go (pilih SDK 58, unduh APK, izinkan "pasang dari sumber ini" sekali). Gratis. Jangan unduh APK Expo Go dari situs lain.
+   - **iPhone:** App Store tidak bisa memasang versi lama. Pakai HP Android kalau ada, atau cek cepat lewat Expo web di laptop (langkah 5, opsi web). Catat di laporan tes bahwa Expo Go iPhone tidak cocok, supaya tim mobile menjadwalkan naik SDK setelah fase pematangan.
+4. iPhone saja: saat pertama membuka proyek, iOS menanyakan izin **Jaringan Lokal** untuk Expo Go. Pilih **Izinkan**. Kalau terlanjur ditolak: **Pengaturan → Privasi & Keamanan → Jaringan Lokal → Expo Go → nyalakan**.
+
+### 7.2 Siapkan laptop (dicoba di laptop build, kecuali PostgreSQL)
+
+Ikuti langkah 1–3 kalau belum pernah:
+
+```powershell
+npm run setup        # langkah 2
+npm run setup:env    # langkah 3, membuat .env backend dan mobile
+npm run db:migrate   # langkah 3, butuh PostgreSQL dari langkah 1
+npm run doctor
+```
+
+Ulangi `npm run doctor` sampai **tidak ada baris `GAGAL`** dan baris terakhir berbunyi `Semua siap.` Baris `INFO` boleh ada, tapi baca isinya:
+
+- `IP di EXPO_PUBLIC_API_URL (...) tidak cocok dengan IP laptop sekarang`: ganti IP di `apps/mobile/.env` dengan IP yang ditampilkan doctor di baris `Wi-Fi: http://...:3000`. Contoh: `EXPO_PUBLIC_API_URL=http://192.168.1.13:3000`.
+- `GAGAL PostgreSQL tidak menjawab di localhost:<port>`: service PostgreSQL mati, atau `DATABASE_URL` menunjuk port yang salah (5432 untuk PostgreSQL Windows, 5433 untuk PostgreSQL Docker). Nyalakan service di `services.msc` atau samakan port-nya.
+
+Jangan bagikan isi `apps/backend/.env` (terutama `JWT_ACCESS_SECRET`) ke siapa pun, termasuk saat melapor hasil tes. Untuk laporan cukup tempel keluaran `npm run doctor`, yang tidak mencetak rahasia.
+
+### 7.3 Satu jaringan (dicoba Lead PM)
+
+- HP dan laptop harus di **Wi-Fi yang sama** (nama Wi-Fi sama persis, bukan Wi-Fi tamu atau band lain yang terpisah).
+- Kalau Wi-Fi kos/kampus memblokir koneksi antar perangkat (gejala: semua langkah benar tapi HP tetap tidak bisa membuka alamat laptop), pakai **hotspot dari HP**: nyalakan hotspot, sambungkan laptop ke hotspot itu, jalankan `npm run doctor` untuk melihat IP baru, ubah `EXPO_PUBLIC_API_URL`, lalu buka ulang Expo dengan `-c` (langkah 7.5). Kuota yang terpakai kecil karena data hanya lewat HP ↔ laptop.
+- Hindari Wi-Fi publik (kafe, kampus) untuk sesi tes. Firewall di 7.4 sengaja hanya dibuka untuk jaringan **Private**, jadi di Wi-Fi publik HP memang tidak akan bisa tersambung.
+
+### 7.4 Firewall Windows: buka port 3000 dan 8081 untuk jaringan Private saja (dicoba Lead PM)
+
+**Jangan matikan Windows Firewall.** Cukup buka dua port, hanya untuk profil **Private**:
+
+| Port | Untuk |
+|---|---|
+| `3000` | API backend KosKita |
+| `8081` | Metro (Expo), tempat Expo Go mengambil kode aplikasi |
+
+1. Pastikan Wi-Fi kos (atau hotspot HP-mu) diatur **Private**. Hanya lakukan ini untuk jaringan yang kamu percaya (Wi-Fi kos sendiri atau hotspot HP sendiri), bukan Wi-Fi kafe/kampus.
+   - Lewat Settings: **Settings → Network & internet → Wi-Fi → (nama Wi-Fi) → Network profile type → Private network**.
+   - Atau cek lewat PowerShell biasa: `Get-NetConnectionProfile` lalu lihat kolom `NetworkCategory` harus `Private`.
+2. Buka **PowerShell sebagai Administrator** (klik kanan Start → Terminal (Admin)), lalu salin:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "KosKita API 3000" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
+   New-NetFirewallRule -DisplayName "KosKita Metro 8081" -Direction Inbound -Protocol TCP -LocalPort 8081 -Action Allow -Profile Private
+   ```
+
+3. Cek aturannya sudah ada dan profilnya `Private`:
+
+   ```powershell
+   Get-NetFirewallRule -DisplayName "KosKita*" | Format-Table DisplayName, Enabled, Profile, Direction, Action
+   ```
+
+4. Kalau saat pertama menjalankan backend atau Expo muncul dialog Windows Security "Allow Node.js...", centang **Private networks** saja, jangan centang Public.
+
+Menghapus aturannya lagi (PowerShell Administrator), misalnya setelah sesi tes:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "KosKita API 3000"
+Remove-NetFirewallRule -DisplayName "KosKita Metro 8081"
+```
+
+### 7.5 Jalankan backend dan Expo (backend dan Expo dicoba di laptop build; HP dicoba Lead PM)
+
+1. **Terminal 1:**
+
+   ```powershell
+   npm run dev:backend
+   ```
+
+   Tunggu sampai muncul `KosKita API jalan di http://localhost:3000/v1`.
+
+2. **Terminal 2:**
+
+   ```powershell
+   npm run dev:mobile
+   ```
+
+   Kalau barusan mengubah `apps/mobile/.env` (IP baru), pakai versi cache bersih: `npm --prefix apps/mobile run start -- -c`. Tunggu sampai QR muncul bersama alamat `exp://<IP-laptop>:8081`. IP di alamat itu harus sama dengan IP di `EXPO_PUBLIC_API_URL`.
+
+3. **Di browser HP**, buka `http://<IP-laptop>:3000/v1/health`.
+   - Muncul `{"status":"ok"}`: jaringan, firewall, dan database beres. Lanjut.
+   - Muncul `DATABASE_UNAVAILABLE` (503): HP **sudah** tersambung ke laptop, tapi PostgreSQL mati. Nyalakan service PostgreSQL, lalu muat ulang.
+   - Halaman berputar lama lalu gagal: jaringan atau firewall. Lihat tabel 7.8.
+
+4. **Pindai QR:**
+   - Android: buka Expo Go → **Scan QR code**.
+   - iPhone: buka aplikasi **Kamera**, arahkan ke QR, ketuk tautan Expo Go yang muncul.
+
+   Pertama kali, Expo Go mengunduh kode aplikasi (bisa 30–90 detik). Setelah itu layar **Masuk** KosKita muncul.
+
+### 7.6 Buat dua akun uji (dicoba Lead PM)
+
+Beberapa butir cek Patungan butuh dua akun (satu membuat grup, satu bergabung). Buat lewat layar **Daftar** di aplikasi, jangan memakai email atau sandi asli:
+
+| Akun | Email | Sandi |
+|---|---|---|
+| Akun 1 | `uji1@koskita.local` | bebas, minimal sesuai aturan di layar Daftar, **bukan** sandi yang kamu pakai di tempat lain |
+| Akun 2 | `uji2@koskita.local` | sama seperti di atas |
+
+Tidak ada seed atau data contoh. Semua data tersimpan di database `koskita` di laptopmu sendiri. Untuk berganti akun, pakai **Keluar** di layar Profil lalu masuk dengan akun lain (atau pakai HP kedua kalau ada).
+
+### 7.7 Sesi tes
+
+Ikuti daftar cek manual di **`docs/qa/cek-manual-hp.md`** (disusun tim QA). Urutan sesi, peta layar, dan teks persis yang diharapkan di tiap layar ada di `docs/03-desain.md` bagian 24.
+
+Beberapa butir sengaja mengganggu aplikasi: mematikan Wi-Fi di tengah simpan, aplikasi ke latar belakang, mengubah tanggal/jam HP, dan salah sandi berkali-kali (kunci masuk 15 menit per email, PMT-03). Kalau terkunci saat uji, tunggu 15 menit atau hentikan lalu jalankan ulang backend di terminal 1.
+
+### 7.8 Masalah umum saat tes di HP
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Expo Go: **"timed out"** / berputar lama setelah memindai QR | HP tidak mendapat balasan dari laptop: beda jaringan, port 8081 terblokir firewall, atau profil Wi-Fi masih Public | Cek 7.3 dan 7.4. Pastikan IP di alamat `exp://` sama dengan IP laptop di `npm run doctor`. |
+| Expo Go: **"could not connect"** / "connection refused" | Laptop terjangkau, tapi Expo belum jalan atau port berubah (misal Expo pindah ke 8082 karena 8081 terpakai) | Pastikan terminal 2 masih jalan dan QR baru yang dipindai. Kalau Expo memakai port selain 8081, tutup program yang memakai 8081 lalu jalankan ulang, atau buka aturan firewall untuk port itu juga. |
+| iPhone tidak pernah tersambung walau Android bisa | Izin **Jaringan Lokal** untuk Expo Go mati | **Pengaturan → Privasi & Keamanan → Jaringan Lokal → Expo Go → nyalakan**, lalu pindai ulang. |
+| "Project is incompatible with this version of Expo Go" | Expo Go di HP bukan untuk SDK 58 | Lihat 7.1 no. 3. |
+| Aplikasi terbuka, tapi semua layar menampilkan error jaringan / tidak bisa masuk | `EXPO_PUBLIC_API_URL` salah (masih `localhost`, IP lama), port 3000 terblokir, atau backend mati | Jalankan `npm run doctor`. Buka `http://<IP-laptop>:3000/v1/health` dari browser HP. Setelah memperbaiki `.env` mobile, wajib `npm --prefix apps/mobile run start -- -c`. |
+| `/v1/health` di browser HP membalas `DATABASE_UNAVAILABLE` | Jaringan beres, PostgreSQL mati | Nyalakan service PostgreSQL di `services.msc`, lalu `npm run doctor`. |
+| Tadinya jalan, lalu tiba-tiba tidak setelah ganti Wi-Fi/hotspot | IP laptop berubah | `npm run doctor` untuk IP baru → ubah `apps/mobile/.env` → `npm --prefix apps/mobile run start -- -c` → pindai QR baru. Cek juga profil jaringan barunya Private (7.4 no. 1). |
+| Semua langkah benar, tapi HP tetap tidak bisa membuka alamat laptop | Wi-Fi kos/kampus memblokir koneksi antar perangkat (client isolation) | Pakai hotspot dari HP (7.3). |
+| Perubahan kode/`.env` tidak terlihat di HP | Expo Go masih memakai bundel lama | Hentikan Expo, `npm --prefix apps/mobile run start -- -c`, lalu goyangkan HP → **Reload** (atau tutup dan buka ulang proyek di Expo Go). |
+
+Mode tunnel Expo (`--tunnel`) **tidak** dipakai di sesi tes ini: lewat server luar, lebih lambat, dan API backend tetap harus dijangkau lewat jaringan lokal, jadi tidak menyelesaikan masalah koneksi ke port 3000.
+
+### 7.9 Selesai tes
+
+1. Hentikan backend dan Expo: tekan **Ctrl+C** di terminal 1 dan 2.
+2. Di HP: nyalakan lagi **Tanggal dan waktu otomatis** (kalau tadi diubah untuk butir cek jam HP), dan nyalakan lagi Wi-Fi/data kalau tadi dimatikan.
+3. Opsional: hapus aturan firewall (perintah di 7.4).
+4. Opsional: kembalikan profil jaringan ke **Public** kalau tadi kamu ubah khusus untuk sesi tes.
+5. Data akun uji tetap tersimpan di database `koskita` di laptop dan boleh dibiarkan untuk sesi berikutnya.
 
 ## Skrip di root
 
