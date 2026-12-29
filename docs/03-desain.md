@@ -3324,7 +3324,7 @@ Ditulis apa adanya, termasuk titik di akhir kalimat. `{…}` = bagian yang berga
 | T3 | Sandi kosong di A1 | A1 | Kata sandi wajib diisi | di bawah kolom | `forms.ts:21` |
 | T4 | Sandi kurang dari 8 di A2 | A2 | Kata sandi minimal 8 karakter | di bawah kolom | `forms.ts:30` |
 | T5 | Nama 1 huruf | A2, A3 | Nama minimal 2 karakter | di bawah kolom | `forms.ts:9` |
-| T6 | Email sudah terdaftar | A2 | Email sudah dipakai | bilah merah | `shared/error-messages.ts:10` |
+| T6 | Email sudah terdaftar | A2 | Email sudah dipakai | di bawah kolom Email, kursor pindah ke kolom itu (bukan bilah, lihat 25.2) | `register-screen.tsx:31` |
 | T7 | Sandi salah | A1 | Email atau kata sandi salah | bilah merah di atas tombol | `error-messages.ts:9` |
 | T8 | Percobaan ke-6 setelah 5 kali salah (sandi benar pun ditolak) | A1 | Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi. | bilah **kuning** (bukan merah) | `error-messages.ts:11`, nada `login-screen.tsx:32` |
 | T9 | Sesi habis dan tidak bisa diperpanjang | A1 | Sesi berakhir, silakan masuk lagi | bilah info di atas form | `login-screen.tsx:44` |
@@ -3339,7 +3339,7 @@ Ditulis apa adanya, termasuk titik di akhir kalimat. `{…}` = bagian yang berga
 | T13 | Belum ada anggaran bulan ini, bulan lalu juga tidak ada | B1 | Belum ada anggaran bulan ini. Atur sekali, nanti kelihatan jatah harianmu. [Atur anggaran] | ajakan | `home-screen.tsx:88` |
 | T14 | Sama, di Dompet | D1 | Atur anggaran bulan ini supaya jatah harian bisa dihitung. [Atur anggaran] | ajakan | `wallet-screen.tsx:94` |
 | T15 | Bulan lalu punya anggaran, bulan ini belum | B1, D1 | [Pakai {Rp…} lagi] dan [Atur sendiri] | dua tombol | `budget-reuse-prompt.tsx:116,124` |
-| T16 | Form anggaran diisi dari bulan lalu | D3 | ↻ Diisi dari anggaran {Bulan}. Ubah kalau perlu. | bantuan kolom | `budget-screen.tsx:115` |
+| T16 | Form anggaran diisi dari bulan lalu | D3 | ↻ Diisi dari anggaran {Bulan}. Ubah kalau perlu. | bantuan kolom | `budget-screen.tsx:113` |
 | T17 | Simpan anggaran berhasil | D3, B1, D1 | Anggaran disimpan, jatah hari ini {Rp…} | toast 3 detik | `wallet/budget-save.ts:56` |
 | T18 | Simpan transaksi baru | D2 | Pengeluaran disimpan / Pemasukan disimpan | toast | `transaction-form-screen.tsx:102` |
 | T19 | Simpan ubahan / hapus | D2 | Transaksi disimpan / Transaksi dihapus | toast | `transaction-form-screen.tsx:102,119` |
@@ -3387,7 +3387,7 @@ Ditulis apa adanya, termasuk titik di akhir kalimat. `{…}` = bagian yang berga
 | T51 | Simpan tugas / ujian | K3 | Tugas disimpan / Ujian disimpan | toast | `study/task-form-text.ts:25,36` |
 | T52 | Tidak ada tugas belum | K1 Tugas | Tidak ada tugas yang menunggu. Mantap. | kosong | `study-screen.tsx:241` |
 | T53 | Saringan Ujian, kosong | K1 | Belum ada ujian yang dicatat. [+ Tambah ujian] | kosong | `study-screen.tsx:235` |
-| T54 | Lencana deadline | K1, B1 | Terlambat / Hari ini / Besok | lencana | `study/task-badge.tsx:23` |
+| T54 | Lencana deadline | K1, B1 | Terlambat / Hari ini / Besok ("Segera" hanya cadangan, praktis tidak muncul; ujian lewat: teks abu "Sudah lewat, centang kalau sudah ikut", bukan lencana) | lencana | `study/task-badge.tsx:7,22-25` |
 | T55 | Centang gagal (misal Wi-Fi mati) | K1 | Gagal menandai tugas, coba lagi / Gagal menandai ujian, coba lagi | toast | `study-screen.tsx:187` |
 
 #### 24.4.5 Teks aman, jaringan, umum (K-6, K-7, K-8)
@@ -3512,7 +3512,7 @@ Daftar ini supaya Lead PM tidak menghabiskan waktu melaporkan perilaku yang dise
 | # | Selisih | Mana yang benar | Tindakan |
 |---|---|---|---|
 | 1 | Ilustrasi 22 dan 23.6 memakai "Halo, {nama}" di B1 | Aplikasi dan spek B1 (judul tanggal + avatar inisial) | Dikoreksi di 24.3. Kode tidak diubah |
-| 2 | Tidak ada selisih teks lain di 62 teks 24.4 | | Semua cocok dengan bagian 9 dan iterasi 11–23 |
+| 2 | Tidak ada selisih teks lain di 62 teks 24.4 | | Semua cocok dengan bagian 9 dan iterasi 11–23. **Pembaruan 29 Des (25.1):** teks tetap cocok, tapi bentuk T6 dan rujukan baris T16, T54 dibetulkan |
 
 ### 24.10 Keputusan desain dan alasannya
 
@@ -3537,3 +3537,110 @@ Daftar ini supaya Lead PM tidak menghabiskan waktu melaporkan perilaku yang dise
 - **Dimas (Mobile):** PMT-33 tidak mengubah tampilan. Judul D3 tetap "Anggaran {nama bulan}". Tidak ada teks baru.
 - **Rina (PM) dan Bagus (Arsitek):** kasus 24.5.1 b (tanpa kunci idempoten di `createTransaction`, juga `createBill`) layak masuk backlog pasca-pematangan **hanya kalau** Lead PM benar-benar mengalaminya di HP. Tidak dikerjakan di fase ini karena butuh perubahan kontrak.
 - **Hendra (Keamanan):** akun uji di 24.3 memakai domain `koskita.local`, bukan email asli.
+
+## 25. Fase pematangan, Iterasi 2026-12-29 #6: Tutup butir 4 (PMT-37, dukungan PMT-35)
+
+> Ditulis Citra, Selasa 29 Desember 2026. Sesuai produk 26.4 no. 5: **nol layar, nol teks aplikasi, nol token, nol komponen baru**, kontrak tetap 1.7.0, kode tidak disentuh. Bagian ini hanya (1) membetulkan rujukan di 24.4 (PMT-37) dan (2) memperjelas 24.4 untuk orang awam, supaya Gilang bisa menyalinnya ke `docs/qa/cek-manual-hp.md` (PMT-35) tanpa menebak.
+
+### 25.1 Hasil cocok ulang 24.4 ke kode (29 Des)
+
+Semua 62 teks di 24.4 dicocokkan ulang ke `apps/mobile/src` dengan pencarian teks persis. **Teksnya cocok semua.** Yang bergeser hanya rujukan baris dan satu kolom "Bentuk":
+
+| # | Sebelumnya | Sekarang | Sebab | Dicek di |
+|---|---|---|---|---|
+| T16 | `budget-screen.tsx:115` | `budget-screen.tsx:113` | Baris bergeser setelah PMT-33 (nit Joko #5, **PMT-37**) | `presentation/wallet/budget-screen.tsx:113` |
+| T6 | Bentuk "bilah merah", sumber `error-messages.ts:10` | **Di bawah kolom Email**, kursor pindah ke kolom itu. Sumber `register-screen.tsx:31` | A2 sengaja tidak memasang bilah untuk `EMAIL_TAKEN` (`register-screen.tsx:38-39`). Kalau Lead PM mencari bilah merah, butir ini akan salah dicatat gagal | `presentation/auth/register-screen.tsx:31,39` |
+| T54 | `task-badge.tsx:23`, tiga lencana | `task-badge.tsx:7,22-25`, ditambah keterangan "Segera" dan ujian lewat | "Terlambat" ada di baris 22. "Segera" ada di kode, tapi label `due_soon` dari server hanya untuk deadline ≤ 24 jam, jadi tanggalnya selalu hari ini atau besok (`domain/study/study.ts:118-122`). Ujian yang sudah lewat tampil sebagai teks abu, bukan lencana | `presentation/study/task-badge.tsx` |
+
+Teks T1–T5, T7–T15, T17–T53, dan T55–T62 dicek dan rujukannya masih tepat. Teks aplikasi tidak diubah.
+
+### 25.2 Tambahan "hasil yang diharapkan" yang belum ada di 24.4
+
+Ini bukan teks baru. Teksnya sudah ada di aplikasi, tapi belum ditulis di 24.4, padahal bisa muncul saat Lead PM mengikuti langkah K-1 dan K-2.
+
+| # | Kapan muncul | Layar | Teks persis | Bentuk | Sumber kode |
+|---|---|---|---|---|---|
+| T12b | Tombol Daftar sedang jalan | A2 | Mendaftar… | teks tombol, nonaktif | `register-screen.tsx:101` |
+| T17b | Simpan anggaran berhasil, tapi server tidak mengirim jatah hari ini | D3, B1, D1 | Anggaran disimpan | toast | `wallet/budget-save.ts:57` |
+| T54b | Ujian yang waktunya sudah lewat, belum dicentang | K1 | Sudah lewat, centang kalau sudah ikut | teks abu kecil, bukan lencana | `study/task-badge.tsx:7` |
+
+Untuk daftar cek: T17 dan T17b **sama-sama lolos**. Di bulan berjalan yang normal, yang muncul T17.
+
+### 25.3 Kamus "Bentuk" untuk orang awam
+
+Kolom "Bentuk" di 24.4 memakai istilah tim. Gilang bisa menyalin wireframe ini ke bagian awal daftar cek, supaya Lead PM tahu "bilah kuning" itu yang mana.
+
+```
+┌──────────────────────────────────┐
+│ ╭──────────────────────────────╮ │
+│ │ Sesi berakhir, silakan masuk │ │ ← BILAH KUNING MUDA: kotak berlatar kuning
+│ │ lagi                         │ │   lembut, sudut bulat, tanpa ikon (T9)
+│ ╰──────────────────────────────╯ │
+│ Email                            │
+│ ┌──────────────────────────────┐ │ ← garis kotak isian ikut MERAH saat error
+│ │ uji1@koskita                 │ │
+│ └──────────────────────────────┘ │
+│ ! Format email belum benar       │ ← DI BAWAH KOLOM: teks merah kecil diawali
+│                                  │   "! " (T1–T6, T30, T40, T56). Teks bantuan
+│                                  │   kolom itu hilang sementara, diganti error
+│ Kata sandi                       │
+│ ┌──────────────────────────────┐ │
+│ │ ••••••••                     │ │
+│ └──────────────────────────────┘ │
+│ Minimal 8 karakter.              │ ← BANTUAN KOLOM: teks abu, bukan error
+│                                  │   (contoh di A2; T16, T57, T58)
+│ ╭──────────────────────────────╮ │
+│ │ Email atau kata sandi salah  │ │ ← BILAH MERAH MUDA: bentuk sama, latar
+│ ╰──────────────────────────────╯ │   merah lembut, di atas tombol (T7, T36…)
+│ ╭──────────────────────────────╮ │
+│ │ Terlalu banyak percobaan. …  │ │ ← BILAH KUNING MUDA lagi (T8).
+│ ╰──────────────────────────────╯ │   Kuning = tunggu, bukan salah isi
+│ ┌──────────────────────────────┐ │
+│ │           Masuk…             │ │ ← TEKS TOMBOL: tombol pudar, tidak bisa
+│ └──────────────────────────────┘ │   diketuk sementara (T12, T12b, T62)
+│                                  │
+│   ┌──────────────────────────┐   │
+│   │ Profil disimpan          │   │ ← TOAST: kotak gelap di bawah layar, hilang
+│   └──────────────────────────┘   │   sendiri ±3 detik (T28/T29: 6 detik)
+└──────────────────────────────────┘
+```
+
+Wireframe ini menumpuk semua bentuk dalam satu layar hanya untuk contoh. Di aplikasi, A1 menampilkan paling banyak satu bilah error sekaligus. Tanda `!` di depan error kolom ditambahkan oleh komponen (`shared/ui/fields.tsx:30`), bukan bagian dari teks persis 24.4, jadi **"! Email wajib diisi" tetap lolos untuk T1**.
+
+| Istilah di 24.4 | Kalau dilihat di HP | Cara mencatat di daftar cek |
+|---|---|---|
+| di bawah kolom | Teks merah kecil diawali "! " di bawah kotak isian, garis kotaknya ikut merah | Lolos kalau teksnya sama dan ada di bawah kotak yang benar |
+| bantuan kolom | Teks abu di bawah kotak isian | Bukan error. Lolos kalau teksnya muncul |
+| bilah merah / kuning / info | Kotak selebar layar berlatar warna lembut (merah muda atau kuning muda), sudut bulat, tanpa ikon. "Bilah info" T9 memakai warna kuning muda | Warna ikut dinilai. T8 **harus kuning**, T7 **harus merah** |
+| toast | Kotak gelap kecil di bawah, hilang sendiri | Kalau terlewat, ulangi langkahnya. Toast yang tidak sempat terbaca **bukan gagal** |
+| kosong | Teks abu di area isi saat belum ada data, kadang dengan satu atau dua tombol bergaris di bawahnya. Tanpa gambar | Lolos kalau teksnya sama dan tombolnya (bila ada) bisa diketuk |
+| panel merah | Area isi diganti kotak berlatar merah lembut berisi T59 + tombol "Coba lagi". Kalau data lama masih ada, yang muncul bilah tipis di atas data lama | Muncul saat server tidak terjangkau. Normal di K-7 |
+| lencana | Label kecil berwarna di samping judul tugas/tagihan | Lolos kalau labelnya sama |
+| dialog | Kotak konfirmasi di tengah layar dengan dua tombol | Lolos kalau judul dan nama tombolnya sama |
+| teks aplikasi tujuan | Teks yang muncul di WhatsApp/aplikasi lain setelah memilih tujuan di menu bagikan | Cukup cek awal kalimatnya. **Jangan kirim** ke kontak asli. Kirim ke diri sendiri atau batalkan |
+| (pembaca layar) | Hanya terdengar kalau TalkBack/VoiceOver menyala | Opsional (24.8) |
+
+### 25.4 Aturan salin untuk `cek-manual-hp.md`
+
+1. Salin teks persis dari kolom "Teks persis", termasuk titik dan tanda `…` (satu karakter elipsis, bukan tiga titik). Di layar keduanya terlihat sama, jadi **Lead PM tidak perlu membedakannya**. Aturan ini hanya untuk Gilang saat menyalin.
+2. `{…}` diganti contoh nyata dari akun uji kalau memungkinkan, misal "Kamu bergabung ke Kamar 3B". Tulis juga bentuk aslinya dalam kurung supaya jelas bagian mana yang berganti.
+3. Kolom "Sumber kode" **tidak disalin** ke daftar cek. Kolom itu untuk Joko saat mengecek acak (PMT-35 kriteria 2), bukan untuk Lead PM.
+4. Kalau satu langkah bisa menghasilkan dua teks yang sama-sama benar (T17/T17b, T18 pengeluaran/pemasukan, T43 lunas/selesai), tulis keduanya dan tandai "salah satu".
+
+### 25.5 Keputusan desain dan alasannya
+
+1. **T6 dibetulkan di dokumen, bukan di kode.** Pesan di bawah kolom Email lebih tepat daripada bilah, karena kesalahannya memang ada di kolom itu dan kursor langsung diarahkan ke sana. Ini sesuai pola error bagian 5, spek A2 di bagian 6 ("409 `EMAIL_TAKEN` pesan di bawah field email"), dan WCAG 3.3.1 (error ditunjukkan di kolom yang salah). Jadi yang keliru hanya tabel 24.4, dan kodenya sudah benar sejak awal.
+2. **Kamus bentuk pakai wireframe satu layar.** Lead PM mengecek sendiri tanpa tim. Satu gambar dengan semua bentuk pesan lebih cepat dipahami daripada definisi satu per satu, dan istilah tim jadi bisa dipetakan ke apa yang terlihat di layar.
+3. **Tidak ada token, warna, atau komponen yang berubah.** Arah visual "Meja belajar anak kos" (bagian 1) dan token (bagian 2) tetap.
+
+### 25.6 Asumsi
+
+1. Rujukan baris diambil dari isi `apps/mobile/src` pada 29 Desember 2026, sesudah commit review arsitektur #6. Kode tidak berubah di iterasi ini (produk 26.4 no. 5), jadi rujukan ini tetap berlaku untuk review akhir.
+2. "Teks persis" dinilai dari yang tampil di layar. Kalau sistem HP memotong toast panjang (T29) jadi dua baris, itu bukan gagal.
+
+### 25.7 Catatan untuk peran lain
+
+- **Gilang (QA):** pakai 24.4 yang sudah dibetulkan, ditambah 25.2. Kamus 25.3 (wireframe + tabel) boleh disalin utuh ke bagian awal `cek-manual-hp.md`. Untuk K-1, cek T6 **di bawah kolom Email**, bukan bilah.
+- **Joko (Tech Lead):** untuk cek acak PMT-35 kriteria 2, rujukan baris di 24.4 dan 25.2 sudah dicocokkan ulang 29 Des. Perubahan di dokumen ini hanya 24.4 (T6, T16, T54), 24.9 no. 2, dan bagian 25 baru.
+- **Hendra (Keamanan):** 25.3 baris "teks aplikasi tujuan" menyuruh Lead PM tidak mengirim pesan undangan atau tagih ke kontak asli. Kode grup uji tidak bocor ke orang luar.
+- **Dimas, Eko, Fitri, Bagus:** tidak ada yang perlu diubah dari sisi desain.
