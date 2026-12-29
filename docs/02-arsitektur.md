@@ -3115,3 +3115,98 @@ Tes memakai `QueryObserver` dari `@tanstack/query-core` dengan key dan `select` 
 1. TanStack Query v5 mengembalikan data cache di render pertama `useQuery`. Untuk query yang refetch terakhirnya gagal dan masih punya data, hasil optimistik tetap `isError` true walau refetch baru dimulai (status baru jadi `pending` hanya kalau data belum ada). Contoh uji 23.6 no. 1 membuktikannya di query-core asli; kalau ternyata tidak, Dimas melapor dan aturannya kita tinjau, tanpa mengubah kontrak.
 2. Expo Go di toko masih mendukung SDK 58 per 28 Desember 2026. Kalau tidak, gejala dan jalan keluarnya ditulis Indah di PMT-30 tanpa EAS Build; arsitektur tidak berubah.
 3. Batas gagal masuk per email (PMT-03) disimpan di memori backend (`apps/backend/src/auth/data/in-memory-login-attempt.store.ts`), jadi "restart backend" memang cara reset yang benar untuk daftar cek (produk PMT-31 no. 11).
+
+## 24. Pematangan 2026-12-29 #6: Tutup butir 4 (PMT-35 s.d. PMT-38)
+
+> Acuan produk: `docs/01-produk.md` bagian 26. **Iterasi ini murni dokumen.** Tidak ada endpoint, skema, field, status, kode error, layar, teks layar, modul, migrasi, atau berkas kode baru. **Kontrak tetap 1.7.0, tidak disentuh.** `apps/`, `apps/backend/prisma/`, dan `contracts/` harus menghasilkan `git diff` kosong.
+
+**Tujuan:** menutup butir 4 fase pematangan, yaitu daftar cek manual `docs/qa/cek-manual-hp.md` (PMT-35), audit panduan bagian 7 dan saran HP Android (PMT-36), nit dokumen review #5 (PMT-37), lalu pernyataan "KosKita siap untuk tes di HP" (PMT-38).
+
+**Arsitektur singkat:** tidak ada perubahan arsitektur. Bagian ini hanya mencatat batas iterasi dan fakta teknis dari kode yang sudah lolos review #5, supaya daftar cek dan audit tidak menebak perilaku sistem.
+
+### 24.1 Kontrak dan kode: tetap
+
+| Hal | Status |
+|---|---|
+| `contracts/openapi.yaml` | **Tidak berubah** (`info.version: 1.7.0`). |
+| `apps/mobile/` | **Tidak berubah.** Tes pembanding: 28 suite / 470 tes, typecheck dan lint hijau. `schema.d.ts` tidak perlu `gen:api` ulang. |
+| `apps/backend/` (termasuk `prisma/`) | **Tidak berubah.** Pembanding: unit 23 / 281, e2e 21 / 253. Tidak ada skema atau migrasi baru. |
+| Berkas yang boleh berubah | Hanya dokumen: `docs/qa/cek-manual-hp.md` (baru), `docs/security/` (audit baru), `docs/cara-menjalankan.md` 7.1, `docs/03-desain.md` 24.4, `docs/04-database.md` 25.4, `docs/01-produk.md`, dan bagian ini. |
+
+### 24.2 Keputusan iterasi
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K184 | **Iterasi #6 murni dokumen; kontrak 1.7.0 dibekukan apa adanya** | Produk 26.4 no. 5: pernyataan "siap tes di HP" harus berlaku untuk kode yang sudah lolos review #5. Perubahan kode sekecil apa pun membatalkan dasar itu. |
+| K185 | **Daftar cek merujuk perilaku yang ada di kode, bukan perilaku yang diinginkan.** Kalau Gilang menemukan teks di desain 24.4 yang beda dengan kode, yang dicatat sebagai hasil yang diharapkan adalah teks kode, dan bedanya ditulis di laporan | Daftar cek dipakai untuk menguji kode yang ada. Mengubah teks aplikasi di iterasi ini dilarang (produk 26.6). |
+| K186 | **Batas yang dipakai daftar cek (K-11) diambil dari nilai bawaan backend** (tabel 24.3). Lead PM tidak diminta mengubah variabel lingkungan | Menyuruh mengubah `.env` sama dengan menyentuh rahasia dan konfigurasi. Nilai bawaan sudah cukup untuk diuji dengan tangan. |
+| K187 | **Reset batas gagal masuk lewat restart backend tetap jadi satu-satunya jalan** (asumsi 23.10 no. 3 masih benar) | Store batas gagal masuk dan throttle sama-sama di memori proses. Tidak perlu alat developer atau database. |
+| K188 | **Diterima sampai pasca-pematangan, tanpa perubahan:** N-b `slice` berlebih backend, H28-1/2/3 (termasuk token yatim K167), nit regex cek statis tes PMT-33, kunci idempoten `createTransaction`/`createBill` | Produk 26.3 pilihan C dan D, 26.6. Tidak ada efek yang menghalangi tes di HP. |
+
+### 24.3 Fakta teknis untuk daftar cek dan audit (dicek ke kode 29 Des)
+
+| Fakta | Nilai | Sumber |
+|---|---|---|
+| Backend bisa dijangkau dari HP di LAN | `app.listen(port, '0.0.0.0')` | `apps/backend/src/main.ts:16` |
+| SDK Expo mobile | `expo ~58.0.26`, jadi Expo Go di HP harus SDK 58 (relevan untuk saran Android PMT-36) | `apps/mobile/package.json:11` |
+| Batas gagal masuk per email (S5) | 5 kali gagal dalam 15 menit (`LOGIN_EMAIL_MAX_FAILURES`, `LOGIN_EMAIL_WINDOW_MS`), disimpan di memori | `apps/backend/src/auth/auth.module.ts:44-52`, `apps/backend/src/auth/data/in-memory-login-attempt.store.ts` |
+| Throttle masuk/daftar | 10 permintaan per 60 detik per IP | `apps/backend/src/app.module.ts:36-37` |
+| Throttle `/v1/auth/refresh` (S4) | 30 per 60 detik | `apps/backend/src/app.module.ts:46-47` |
+| Throttle gabung grup | 10 per 60 detik | `apps/backend/src/app.module.ts:41-42` |
+| Throttle buat tagihan (N1) | 20 per 10 menit | `apps/backend/src/app.module.ts:51-52` |
+| CORS | Hanya berlaku untuk Expo web; aplikasi di Expo Go tidak dibatasi CORS | 23.1 |
+
+Catatan untuk Gilang (K-11): karena throttle masuk 10 per menit dan batas gagal per email 5, mencoba kata sandi salah 6 kali dalam satu menit masih di bawah throttle IP, jadi yang muncul adalah penolakan batas gagal per email, bukan 429 throttle. Kalau Lead PM mengulang K-11 lebih dari sekali dalam satu menit, 429 bisa muncul dan itu **bukan gagal**; cukup tunggu satu menit atau restart backend. Teks persis yang tampil diambil dari desain 24.4.
+
+### 24.4 Rincian berkas
+
+| App | Berkas | Pemilik | Perubahan |
+|---|---|---|---|
+| contract | `contracts/openapi.yaml` | Bagus | **Tidak berubah** (1.7.0). |
+| docs | `docs/02-arsitektur.md` bagian 24 | Bagus | Bagian ini. |
+| docs | `docs/qa/cek-manual-hp.md` (baru) | Gilang | PMT-35. |
+| docs | `docs/security/` (audit panduan bagian 7) | Hendra | PMT-36. |
+| docs | `docs/cara-menjalankan.md` 7.1 | Indah | PMT-36, satu saran HP Android. |
+| docs | `docs/03-desain.md` 24.4, `docs/04-database.md` 25.4 | Citra, Fitri | PMT-37. |
+| mobile, backend, prisma | `apps/**` | | **Tidak berubah.** |
+
+### 24.5 Rencana per peran (urut, mengikuti produk 26.7)
+
+**Langkah A: Bagus (sudah), Citra, Fitri**
+- [x] Bagus: K184 s.d. K188, fakta 24.3, kontrak tetap 1.7.0.
+- [ ] Citra: rujukan T16 `budget-screen.tsx:115` → `:113`.
+- [ ] Fitri: query bersih-bersih 25.4 langkah 1 hanya menghapus grup yang pernah punya anggota akun uji. Tulis "tidak ada perubahan skema".
+
+**Langkah B: Dimas, Eko (pembanding saja)**
+- [ ] Dimas: `npm run test:mobile`, `npm --prefix apps/mobile run typecheck`, `npm --prefix apps/mobile run lint`. Acuan 28 / 470.
+- [ ] Eko: `npm --prefix apps/backend test`, e2e, `lint`, `typecheck`. Acuan unit 23 / 281, e2e 21 / 253.
+
+**Langkah C: Gilang**
+- [ ] PMT-35 sesuai produk 26.5, memakai fakta 24.3 untuk K-11.
+
+**Langkah D: Hendra, Indah, Joko**
+- [ ] Hendra: audit bagian 7 dan `cek-manual-hp.md` (tidak menyuruh menempel `.env`/`JWT_ACCESS_SECRET`).
+- [ ] Indah: saran HP Android di 7.1. Coba lagi `npm run test:db` kalau Docker/PostgreSQL ada.
+- [ ] Joko: PMT-38.
+
+### 24.6 Titik rawan untuk direview
+
+1. `git diff` di `apps/` dan `contracts/` **harus kosong**. Kalau ada yang berubah, iterasi ini tidak lolos (K184).
+2. Daftar cek tidak boleh menyuruh mengubah `.env`, membuka devtools, atau membaca database (K186, produk PMT-35 kriteria 3).
+3. Nama berkas persis `docs/qa/cek-manual-hp.md`, supaya tautan 7.7 tidak buntu.
+4. Hasil yang diharapkan di K-11 harus menyebut bahwa 429 karena mengulang terlalu cepat **bukan gagal** (24.3).
+
+### 24.7 Sengaja tidak masuk iterasi ini
+
+| Tidak masuk | Alasan |
+|---|---|
+| Semua perubahan kode, termasuk nit regex tes PMT-33 | K184, produk 26.3 pilihan C. |
+| Kunci idempoten transaksi/tagihan | Butuh perubahan kontrak; produk 26.3 pilihan D. |
+| Seed data uji | Cenderung jadi fitur (produk 25.3 pilihan C). |
+| D1 upgrade Prisma, sisa D3 | Menunggu `test:db` hijau di PostgreSQL asli. |
+| Naik SDK Expo | Hanya kalau Expo Go iPhone tidak cocok dengan SDK 58 dan Lead PM mengarahkan. |
+
+### 24.8 Asumsi iterasi
+
+1. Kode di repo sama dengan yang lolos review akhir #5 (status git bersih di awal langkah ini, commit terakhir `a7a24ff`). Perintah `git diff` tidak bisa aku jalankan di langkah ini karena izin shell diblokir, jadi pemeriksaan diff kosong diserahkan ke Joko.
+2. Nilai bawaan di 24.3 tidak ditimpa `.env` lokal Lead PM. Kalau ditimpa, angkanya mengikuti `.env`, dan daftar cek tetap berlaku karena K-11 dinilai dari teks yang tampil, bukan dari angka.
