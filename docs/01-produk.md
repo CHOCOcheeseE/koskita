@@ -2410,3 +2410,158 @@ Di luar lingkup: seed data uji, H28-3, D1 upgrade Prisma (+ sisa D3), D2, N-b `s
 - `git diff` di `contracts/`, `apps/backend/`, dan `apps/backend/prisma/` kosong. Kontrak tetap 1.7.0.
 - Tidak ada layar, field, endpoint, atau teks aplikasi baru.
 - Review akhir Joko menulis "KosKita siap untuk tes di HP" (PMT-34), atau menulis alasan kenapa belum.
+
+---
+
+## 26. Fase pematangan, Iterasi 2026-12-29 #6: Tutup butir 4 (PMT-35 s.d. PMT-38)
+
+> Ditulis Rina, Selasa 29 Desember 2026. Iterasi ketujuh **fase pematangan**. **Tidak ada fitur baru** dan **tidak ada perubahan kode**: tidak ada layar, field, endpoint, teks aplikasi, status, atau migrasi baru. **Kontrak tetap 1.7.0.** Iterasi ini hanya melengkapi dokumen yang tertinggal dari iterasi #5 supaya pernyataan "siap tes di HP" bisa ditulis.
+
+### 26.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 25 (iterasi #5) | Paket PMT-30 s.d. PMT-34. PMT-34 mensyaratkan PMT-30 s.d. PMT-33 lolos sebelum pernyataan siap tes di HP. |
+| Review akhir Joko iterasi #5 (v2, 29 Des) | **LOLOS** untuk PMT-32 (Citra) dan PMT-33 (Dimas). Mobile 28 suite / 470 tes, backend unit 23 / 281, e2e 21 / 253, kontrak dan backend tidak berubah, tidak ada `it.failing`. **PMT-34 belum bisa ditulis** karena (1) PMT-30 belum ada saat review (langkah Indah memang jalan sesudah review), dan (2) **PMT-31 `docs/qa/cek-manual-hp.md` belum dibuat**. Nit non-blok: regex teks sumber di cek statis no. 6/7 tes PMT-33; rujukan baris T16 di desain 24.4 bergeser `budget-screen.tsx:115` → `:113`; query bersih-bersih `docs/04-database.md` 25.4 langkah 1 ikut menghapus grup tanpa anggota milik akun non-uji. |
+| `docs/qa/2026-12-28-review-pmt33.md` (Gilang) | Lolos. 8 tes QA PMT-33 hijau. Info: D3 tanpa cache dan tanpa param terkunci ke bulan HP (keputusan K180, dijaga 422). Nit regex sama dengan Joko. |
+| `docs/security/audit-20261228-pmt33.md` (Hendra) | Lolos. D1/D2 lama, H28-1/2/3 info. S3–S7 dan N1 tetap tutup. Smoke test PostgreSQL asli tetap **belum teruji**. Audit ini belum memeriksa panduan PMT-30 (poin Hendra di 25.6), karena panduannya baru ditulis sesudah audit. |
+| `docs/cara-menjalankan.md` (dicek 29 Des) | Bagian **"7. Tes di HP sungguhan"** (7.1–7.9) **sudah ada** dari langkah Indah (commit build iterasi #5): Expo Go SDK 58, `npm run doctor`, satu jaringan/hotspot, firewall port 3000 dan 8081 profil Private dengan perintah tambah/cek/hapus, larangan mematikan firewall dan memakai tunnel, dua akun `uji1/uji2@koskita.local`, tabel masalah umum, dan langkah selesai tes. Tiap langkah ditandai "dicoba di laptop build" atau "dicoba Lead PM". 7.7 merujuk ke `docs/qa/cek-manual-hp.md`, yang **belum ada**: tautannya masih buntu. |
+| `docs/03-desain.md` bagian 24 | Bahan lengkap untuk PMT-31: urutan sesi 24.1 (K-1 s.d. K-12), peta layar 24.2, penanda akun/tanggal 24.3, 62 teks persis 24.4, wireframe dan pecahan K-7 (a, c, d wajib; b catatan) 24.5, daftar "bukan gagal" 24.6, penilaian K-8/K-12 24.7, aksesibilitas opsional 24.8. |
+| `docs/qa/` | Belum ada `cek-manual-hp.md`. |
+
+Kesimpulan: butir 1 dan 3 selesai. Butir 2 selesai sebatas yang diminta (belum teruji ke PostgreSQL asli). Butir 4 tinggal **satu berkas (PMT-31)** dan **satu pemeriksaan (audit panduan PMT-30)**.
+
+Catatan: di langkah ini perintah `git` lewat shell diblokir izin sesi, jadi isi commit terakhir aku simpulkan dari berkas di repo dan laporan agen di folder Kantor, bukan dari `git show`.
+
+### 26.2 Riset singkat (29 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T59 | Satu build Expo Go hanya mendukung satu SDK. Versi Expo Go di toko mengikuti SDK terbaru, tapi per Mei 2026 Expo Go untuk SDK 55 tertahan di App Store, dan pengumuman beta SDK 58 menyebut versi toko baru menyusul setelah rilis stabil. Di **Android**, build Expo Go untuk SDK tertentu bisa dipasang gratis dari expo.dev/go. Di **iPhone fisik**, SDK yang bukan versi toko butuh `eas go`, yang **memerlukan Apple Developer Program berbayar**, jadi tidak boleh dipakai di proyek ini. | [Expo changelog, Expo Go and the App Store May 2026](https://expo.dev/changelog/expo-go-and-app-store-may-2026), [Expo docs, Expo Go version mismatch](https://docs.expo.dev/troubleshooting/expo-go-version-mismatch/), [Expo changelog, SDK 58 beta](https://expo.dev/changelog/sdk-58-beta.md) |
+| T60 | Daftar cek uji terima yang bisa dipakai non-developer memuat per butir: langkah, hasil yang diharapkan, hasil sebenarnya, dan lampiran. Laporan bug yang berguna memuat langkah mengulang, tingkat keparahan, hasil yang diharapkan vs yang terjadi, dan foto layar. Daftar cek mobile juga selalu memuat perilaku offline. | [Marker.io, UAT templates](https://marker.io/blog/user-acceptance-testing-template), [BrowserStack, UAT checklist 2026](https://www.browserstack.com/guide/user-acceptance-testing-checklist), [Shake, 87-item mobile checklist](https://shakebugs.com/blog/ultimate-87-item-mobile-app-test-checklist/), [Process Street, mobile QA checklist](https://www.process.st/templates/mobile-app-quality-assurance-checklist/) |
+
+Catatan kejujuran data: halaman Expo tidak menyebut versi SDK yang sedang ada di toko per 29 Desember 2026, jadi aku **tidak bisa memastikan** Expo Go di App Store sudah SDK 58. Panduan 7.1 sudah menangani gejalanya. Yang perlu ditambah cuma saran untuk memakai HP Android lebih dulu (PMT-36). Sumber T60 kebanyakan blog vendor alat uji, tapi isinya saling sejalan dan cocok dengan format PMT-31 yang sudah diputuskan.
+
+### 26.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. **PMT-31 + audit panduan PMT-30 + nit dokumen + pernyataan** | Menutup butir 4 seluruhnya. Tidak ada perubahan kode, jadi risiko regresi nol. Tautan buntu di 7.7 tertutup. | Iterasi tanpa hasil kode; tim kode hanya menjalankan tes pembanding. | **Dipilih** |
+| B. PMT-31 saja, langsung pernyataan | Paling cepat. | Panduan PMT-30 belum pernah diaudit Hendra (firewall, rahasia, akun uji). Pernyataan siap tes jadi berdiri di atas dokumen yang belum dicek. | Tidak dipilih |
+| C. A + perbaiki nit regex tes PMT-33 | Tes lebih tahan perubahan format. | Menyentuh kode tes mobile tanpa bug nyata. Joko dan Gilang sama-sama bilang masih bisa diterima. | Tidak dipilih (pasca-pematangan) |
+| D. A + kunci idempoten transaksi (24.5.1 b) | Menutup kasus transaksi dobel. | Butuh perubahan kontrak, dan itu tergolong fitur. Desain 24.12 sendiri menyarankan menunggu sampai Lead PM benar-benar mengalaminya. | Tidak dipilih |
+
+### 26.4 Keputusan dan alasan
+
+**Iterasi ini mengerjakan satu paket: "Tutup butir 4" (PMT-35 s.d. PMT-38).**
+
+1. **PMT-31 jadi prioritas pertama, karena hanya itu yang memblokir.** Semua bahannya sudah ada di desain 24, jadi pekerjaannya tinggal menyusun, bukan merancang ulang. Isi wajibnya tetap sama dengan PMT-31 di 25.5 dan tidak dikurangi.
+2. **Panduan PMT-30 harus diaudit sebelum dipakai Lead PM.** Panduan itu menyuruh membuka port firewall. Ini satu-satunya langkah di seluruh fase yang mengubah pengaturan keamanan laptop Lead PM, jadi poin cek Hendra di 25.6 wajib dijalankan.
+3. **HP Android disarankan lebih dulu (T59).** Kalau Expo Go di App Store belum SDK 58, iPhone tidak punya jalan gratis. Satu kalimat di 7.1 menghemat waktu Lead PM. Ini perubahan dokumen, bukan fitur.
+4. **Nit dokumen ikut karena gratis.** Rujukan baris T16 dan syarat query bersih-bersih di dokumen database dibetulkan di dokumen pemiliknya. Kode tidak disentuh.
+5. **Tidak ada perubahan kode di mana pun.** Mobile, backend, `prisma/`, dan `contracts/` harus menghasilkan `git diff` kosong. Ini sengaja: pernyataan "siap tes di HP" harus berlaku untuk kode yang sudah lolos review #5.
+6. **Sesudah iterasi ini lolos, tidak ada iterasi baru tanpa arahan Lead PM.** Bahan iterasi berikutnya datang dari hasil tes HP Lead PM.
+
+### 26.5 Daftar butir iterasi
+
+| ID | Butir | Asal | Pemilik utama |
+|---|---|---|---|
+| PMT-35 | Daftar cek manual di HP `docs/qa/cek-manual-hp.md` (isi PMT-31 tanpa pengurangan) | butir 4, sisa PMT-31 | QA (Gilang) |
+| PMT-36 | Audit panduan "7. Tes di HP sungguhan", plus satu saran HP Android di 7.1 | butir 4, sisa audit PMT-30, T59 | keamanan (Hendra), devops (Indah) |
+| PMT-37 | Nit dokumen: rujukan baris T16 di desain 24.4, syarat query bersih-bersih di database 25.4 | nit Joko iterasi #5 | desain (Citra), database (Fitri) |
+| PMT-38 | Status checklist pematangan dan pernyataan "KosKita siap untuk tes di HP" | butir 1–4 | tech lead (Joko), PM |
+
+Di luar lingkup: semua perubahan kode (termasuk nit regex tes PMT-33), seed data uji, kunci idempoten (24.5.1 b), H28-1/2/3, D1 upgrade Prisma (+ sisa D3), D2, N-b `slice` backend, QA-03, urutan validasi `dueDate`, dan seluruh backlog pasca-pematangan 25.9 no. 3. Fitur beku tetap beku (KLH-03, DPT-06, DPT-05).
+
+#### PMT-35 · Daftar cek manual di HP (Gilang)
+
+**Sebagai** Lead PM yang mau mencoba KosKita di HP sendiri, **saya ingin** satu daftar cek yang bisa dicentang satu per satu **agar** aku tahu apa yang harus dicoba, hasil apa yang benar, dan bisa melapor yang salah dengan jelas tanpa bertanya ke tim.
+
+- Berkas baru `docs/qa/cek-manual-hp.md`. Tautan dari `docs/cara-menjalankan.md` 7.7 sudah ada, jadi nama berkas **harus persis** ini.
+- Bagian awal: cara memakai berkas (urutan sesi ±45 menit dari desain 24.1, satu HP, dua akun uji dari panduan 7.6), daftar **"terlihat aneh, tapi bukan gagal"** dari desain 24.6, dan pengingat bahwa K-11 dikerjakan paling akhir.
+- Format tiap butir sama dengan PMT-31: **ID** `HP-xx`, **kelompok** (K-1 s.d. K-12), **ID fitur/PMT asal**, **layar** (kode desain 24.2), **langkah di HP**, **hasil yang diharapkan** (teks persis dari desain 24.4, termasuk titik), kolom **hasil** `[ ] lolos  [ ] gagal` dan **catatan**.
+- Isi wajib: **12 kelompok** PMT-31 (25.5) dengan urutan desain 24.1. K-7 dipecah sesuai 24.5.1: kasus a, c, d wajib; kasus b hanya catatan "bukan gagal". K-8 dan K-12 memakai kriteria lolos/gagal desain 24.7. K-10 diakhiri pengingat "kembalikan tanggal dan waktu otomatis". Akun di K-9 dicek lewat avatar dan A3, **bukan** "Halo, {nama}".
+- Bagian opsional: aksesibilitas desain 24.8 dan butir yang butuh dua HP, ditandai **opsional**.
+- Bagian akhir: **cara melapor kalau gagal**, berisi ID butir, merek dan versi OS HP, versi Expo Go, langkah yang dilakukan, yang diharapkan vs yang terjadi, foto layar, dan keluaran `npm run doctor`. Ada larangan eksplisit menempel isi `.env` atau `JWT_ACCESS_SECRET` (selaras panduan 7.2).
+- Di kepala berkas ada tabel ringkas **"sudah dicek tim tanpa HP"** vs **"hanya bisa dicoba Lead PM"**. Gilang menandai dengan jujur butir mana yang sudah ia coba sendiri lewat tes otomatis atau Expo web, dan mana yang belum.
+
+Kriteria terima:
+1. Semua 12 kelompok ada. Tiap butir punya ID, asal, langkah, hasil yang diharapkan, dan kolom hasil.
+2. Teks "hasil yang diharapkan" diambil dari desain 24.4. Joko mengecek acak minimal 5 butir ke kode.
+3. Tidak ada butir yang meminta perubahan kode, dan tidak ada langkah yang butuh alat developer (log, database, devtools). Pengecualian: restart backend di K-11, karena sudah tertulis di panduan 7.7.
+4. Tidak ada tes `it.failing` baru. Tes mobile tetap 28 suite / 470 tes, kecuali Gilang menambah tes bantu yang lulus.
+
+#### PMT-36 · Audit panduan tes di HP + saran HP Android (Hendra, Indah)
+
+**Sebagai** Lead PM, **saya ingin** panduan yang menyuruh membuka port di laptopku sudah diperiksa tim keamanan **agar** aku tidak membuka celah di laptop atau membocorkan rahasia saat melapor.
+
+- **Hendra** memeriksa `docs/cara-menjalankan.md` bagian 7 terhadap poin 25.6: firewall hanya port 3000 dan 8081, profil **Private** saja, ada perintah menghapus aturan, tidak menyuruh mematikan firewall, tunnel atau layanan luar tidak dijadikan jalan utama, tidak menyuruh membagikan `.env`/`JWT_ACCESS_SECRET`, akun uji memakai `koskita.local`, dan unduhan Expo Go hanya dari expo.dev/go. Hasilnya ditulis di `docs/security/` dengan keputusan lolos atau tidak.
+- **Indah** menambah **satu saran** di 7.1, kurang lebih: "Kalau ada HP Android, pakai itu dulu. Expo Go untuk SDK 58 bisa dipasang gratis dari expo.dev/go. Di iPhone, kalau App Store belum menyediakan SDK 58, tidak ada jalan gratis." Isi lain di bagian 7 tidak diubah, kecuali Hendra menemukan masalah.
+- Kriteria terima: audit Hendra lolos tanpa temuan kritis atau tinggi di bagian 7. Saran Android ada di 7.1. Tidak ada perintah baru yang butuh layanan berbayar, cloud, API key, atau EAS.
+
+#### PMT-37 · Nit dokumen dari review #5 (Citra, Fitri)
+
+- **Citra:** di `docs/03-desain.md` 24.4, rujukan T16 diubah `budget-screen.tsx:115` → `:113`. Teks T16 tidak berubah.
+- **Fitri:** di `docs/04-database.md` 25.4 langkah 1, query bersih-bersih grup diberi syarat supaya hanya menghapus grup yang **pernah punya anggota akun uji**, bukan semua grup tanpa anggota. Ini hanya di dokumen. Tidak ada perubahan skema, migrasi, atau berkas di `prisma/`.
+- Kriteria terima: dua perubahan itu ada. `git diff` di `apps/` kosong.
+
+#### PMT-38 · Status checklist dan pernyataan siap tes di HP (Joko, Rina)
+
+- Setelah PMT-35 s.d. PMT-37 lolos QA, audit, dan build lokal, review akhir Joko memperbarui status butir 4 menjadi **selesai** dan menulis **"KosKita siap untuk tes di HP"**, dengan catatan butir 2 belum teruji ke PostgreSQL asli (kecuali `npm run test:db` berhasil dijalankan).
+- Kalau ada yang belum lolos, Joko menulis alasannya dan butir mana yang harus diulang. Iterasi baru tetap tidak dibuat tanpa arahan Lead PM.
+- Tes pembanding dijalankan sendiri oleh Joko: mobile 28 suite / 470 tes, backend unit 23 / 281, e2e 21 / 253, typecheck dan lint hijau, tidak ada `it.failing`.
+
+### 26.6 Catatan untuk peran lain (kontrak tetap 1.7.0)
+
+- **Bagus (Arsitek):** kontrak **tidak berubah**. Cukup catat di `docs/02-arsitektur.md` bahwa iterasi #6 murni dokumen. Status N-b, H28-3, dan nit regex tes PMT-33 tetap diterima sampai pasca-pematangan.
+- **Citra (Desain):** PMT-37. Bantu Gilang kalau ada teks di 24.4 yang perlu diperjelas untuk orang awam. Teks aplikasi tidak boleh diubah.
+- **Fitri (Database):** PMT-37 di dokumen saja. Tulis "tidak ada perubahan skema" di laporan.
+- **Dimas (Mobile):** **tidak ada perubahan kode mobile.** Jalankan `npm run test:mobile`, typecheck, dan lint sebagai pembanding (acuan 28 suite / 470 tes), lalu tulis hasilnya.
+- **Eko (Backend):** **tidak ada perubahan kode backend.** Jalankan unit, e2e, lint, dan typecheck sebagai pembanding (acuan unit 23 / 281, e2e 21 / 253).
+- **Gilang (QA):** PMT-35. Ini pekerjaan utama iterasi ini.
+- **Hendra (Keamanan):** PMT-36, audit panduan bagian 7, plus cek bahwa `cek-manual-hp.md` tidak menyuruh menempel rahasia saat melapor.
+- **Indah (DevOps):** PMT-36, satu saran Android di 7.1. Coba sekali lagi apakah Docker atau PostgreSQL ada di mesin build. Kalau ada, jalankan `npm run test:db` dan laporkan. Kalau tidak, butir 2 tetap "belum teruji".
+- **Joko (Tech Lead):** PMT-38 di review akhir.
+
+### 26.7 Urutan pengerjaan dalam iterasi
+
+| Urutan | Pekerjaan | Kenapa urutan ini |
+|---|---|---|
+| 1 | PMT-37 (Citra, Fitri) | Dokumen yang dirujuk daftar cek sudah benar sebelum disalin. |
+| 2 | Tes pembanding (Dimas, Eko) | Memastikan kode masih sama hijaunya dengan review #5. |
+| 3 | PMT-35 (Gilang) | Butir utama, disusun dari desain 24 yang sudah rapi. |
+| 4 | PMT-36 (Hendra, lalu Indah) | Audit membaca panduan dan daftar cek sekaligus. Saran Android ditambah di langkah build. |
+| 5 | PMT-38 (Joko) | Gerbang terakhir sebelum pernyataan siap tes di HP. |
+
+### 26.8 Checklist fase pematangan (status 29 Desember 2026, setelah iterasi ini direncanakan)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3, S4, S5, S6, S7, N1 (PMT-01 s.d. PMT-06) | **Selesai.** |
+| 2 | Smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10) | **Selesai sebatas yang diminta Lead PM.** Skrip (`npm run test:db`, `db:test:up/down`, `infra/docker-compose.yml`) dan langkah di `docs/cara-menjalankan.md` langkah 6 sudah siap, tapi **belum teruji** ke PostgreSQL asli karena mesin tim tidak punya PostgreSQL/Docker. Menunggu Lead PM menjalankan Jalur A atau B. |
+| 2b | D1 naikkan Prisma (+ sisa D3) | Ditunda sampai `test:db` hijau di PostgreSQL asli. |
+| 3a–3f | Beranda/Dompet ikut tanggal server, temuan rendah dan nit, karakter terlarang, sisa bug, refresh lama, nit layar lama | **Selesai.** |
+| 3g | Nit Joko N-a: D3 memakai sumber tanggal server yang sama (PMT-33) | **Selesai.** Lolos review akhir Joko #5 (v2), 29 Des. |
+| 3h | Nit dokumen review #5 (PMT-37) | **Dikerjakan di iterasi ini.** |
+| 3-x | QA-03, urutan validasi `dueDate`, N-b, H28-1/2/3, nit regex tes PMT-33 | **Diterima**, masuk backlog pasca-pematangan. |
+| 4a | Peta layar dan teks yang diharapkan (PMT-32) | **Selesai.** Lolos review #5. |
+| 4b | Panduan "7. Tes di HP sungguhan" (PMT-30) | **Ditulis**, tinggal audit dan satu saran Android (PMT-36). |
+| 4c | Daftar cek manual `docs/qa/cek-manual-hp.md` (PMT-31) | **Belum ada, dikerjakan di iterasi ini (PMT-35).** |
+
+**KosKita belum siap untuk tes di HP.** Yang tersisa hanya butir 4b dan 4c, keduanya berupa dokumen. Kalau iterasi ini lolos review akhir, Joko menulis "KosKita siap untuk tes di HP" (PMT-38), dengan catatan butir 2 belum teruji ke PostgreSQL asli.
+
+### 26.9 Backlog setelah iterasi ini (urut prioritas)
+
+1. **Lead PM tes di HP** memakai `docs/qa/cek-manual-hp.md`, sebaiknya di HP Android. Hasil yang gagal jadi bahan iterasi berikutnya, **hanya kalau Lead PM mengarahkan**.
+2. **Butir 2 teruji:** Lead PM menjalankan `npm run test:db` (Jalur A atau B). Kalau hijau, baru **D1** upgrade Prisma (+ sisa D3).
+3. **Pasca-pematangan (diterima):** sama dengan 25.9 no. 3, ditambah nit regex tes PMT-33, kunci idempoten `createTransaction`/`createBill` (24.5.1 b, hanya kalau dialami di HP), dan naik SDK Expo kalau Expo Go iPhone tidak cocok dengan SDK 58.
+4. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 26.10 Selesai jika
+
+- `docs/qa/cek-manual-hp.md` ada dan memenuhi semua kriteria PMT-35. Tautan di `docs/cara-menjalankan.md` 7.7 tidak buntu lagi.
+- Audit Hendra atas panduan bagian 7 lolos. Saran HP Android ada di 7.1 (PMT-36).
+- Nit PMT-37 dibetulkan di `docs/03-desain.md` dan `docs/04-database.md`.
+- `git diff` di `apps/`, `contracts/`, dan `apps/backend/prisma/` **kosong**. Kontrak tetap 1.7.0. Tes pembanding hijau: mobile 28 suite / 470 tes, backend unit 23 / 281, e2e 21 / 253. Tidak ada `it.failing`.
+- Tidak ada layar, field, endpoint, atau teks aplikasi baru.
+- Review akhir Joko menulis "KosKita siap untuk tes di HP" (PMT-38), atau menulis alasan kenapa belum.
