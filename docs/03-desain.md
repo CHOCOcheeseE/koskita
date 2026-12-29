@@ -3644,3 +3644,71 @@ Wireframe ini menumpuk semua bentuk dalam satu layar hanya untuk contoh. Di apli
 - **Joko (Tech Lead):** untuk cek acak PMT-35 kriteria 2, rujukan baris di 24.4 dan 25.2 sudah dicocokkan ulang 29 Des. Perubahan di dokumen ini hanya 24.4 (T6, T16, T54), 24.9 no. 2, dan bagian 25 baru.
 - **Hendra (Keamanan):** 25.3 baris "teks aplikasi tujuan" menyuruh Lead PM tidak mengirim pesan undangan atau tagih ke kontak asli. Kode grup uji tidak bocor ke orang luar.
 - **Dimas, Eko, Fitri, Bagus:** tidak ada yang perlu diubah dari sisi desain.
+
+## 26. Fase pematangan, status 2026-12-29 #7: desain beku untuk tes di HP
+
+> Ditulis Citra, Selasa 29 Desember 2026. Bagian ini **status penutup**, bukan iterasi. Mengikuti produk 27.4 no. 2 dan 5 serta arsitektur 25: **nol layar, nol teks aplikasi, nol token, nol komponen baru**, kontrak tetap 1.7.0, kode tidak disentuh. Bagian 1–25 **tidak diubah**.
+
+### 26.1 Status desain untuk semua layar MVP
+
+Semua layar MVP sudah punya spek lengkap (isi, state memuat, kosong, error) di bagian 6. Tambahan iterasi ada di bagian 11–25. Peta layar untuk tes di HP ada di 24.1–24.3, teks yang diharapkan di 24.4 dan 25.2, dan kamus bentuk pesan di 25.3.
+
+| Area | Layar (kode dari bagian 4) | Status |
+|---|---|---|
+| Akun | A1 Masuk, A2 Daftar, A3 Profil | Beku |
+| Beranda | B1 Beranda | Beku |
+| Dompet | D1 Dompet, D2 Form transaksi, D3 Atur anggaran, D4 Ringkasan kategori | Beku |
+| Patungan | P1 Daftar grup, P2 Buat grup, P3 Gabung grup, P4 Detail grup, P5 Buat tagihan, P6 Detail tagihan | Beku |
+| Kuliah | K1 Jadwal/Tugas, K2 Form jadwal, K3 Form tugas/ujian | Beku |
+
+Totalnya tetap **17 layar**, sama dengan bagian 4. Tidak ada layar atau rute baru sejak itu.
+
+Arah visual "Meja belajar anak kos" (bagian 1), token (bagian 2), komponen (bagian 7), dan aturan aksesibilitas WCAG 2.2 AA (bagian 8) tetap. **Desain dibekukan** sampai ada hasil tes HP atau arahan Lead PM.
+
+### 26.2 Catatan baca untuk tiga temuan dokumen yang masih terbuka
+
+Produk 27.6 memasukkan QA-PMT35-01, 02, dan 03 sebagai usulan yang **menunggu arahan Lead PM**. Karena itu bagian 24 sengaja **tidak aku ubah**. Supaya tidak ada yang salah baca sebelum usulannya disetujui, ini perilaku yang benar. Ketiganya sudah benar di `docs/qa/cek-manual-hp.md`, jadi **pegang daftar cek** kalau berbeda dengan 24.
+
+| Temuan | Tertulis di bagian 24 | Yang benar (sudah ada di aplikasi dan daftar cek) |
+|---|---|---|
+| QA-PMT35-01 | 24.1: akun 2 menandai sudah transfer sebelum ada tagihan | Akun 2 membuat tagihan, akun 1 menandai "Aku sudah transfer", akun 2 Terima |
+| QA-PMT35-02 | 24.4 T47 berbentuk "bilah merah" | **Panel bawah** saat Keluar grup dengan utang/piutang |
+| QA-PMT35-03 | 24.4 T50 berbentuk "bilah merah" | Teks error **di bawah kolom Selesai** (pola "di bawah kolom" di 25.3) |
+
+```
+Kalau 24 dan daftar cek berbeda:
+
+  docs/03-desain.md 24.x ──(belum dibetulkan, nunggu Lead PM)──┐
+                                                               ▼
+  docs/qa/cek-manual-hp.md ───────────────(PEGANGAN)──▶  Lead PM tes di HP
+```
+
+Kalau Lead PM menyetujui usulan 27.6, cukup satu langkah dokumen untuk mengganti ketiga baris itu di 24.1 dan 24.4, tanpa mengubah kode.
+
+### 26.3 Cek kesiapan dari sisi desain (29 Des)
+
+| # | Cek | Hasil |
+|---|---|---|
+| 1 | Semua layar MVP punya state memuat, kosong, dan error | Ya (bagian 5 dan 6) |
+| 2 | Teks yang dicek Lead PM cocok dengan kode | Ya, dicocokkan ulang 29 Des (25.1). Kode tidak berubah sejak itu (arsitektur 25, review Joko) |
+| 3 | Istilah bentuk pesan bisa dipahami orang awam | Ya, kamus 25.3 |
+| 4 | Ada yang berubah di token, komponen, atau teks aplikasi | Tidak |
+| 5 | Temuan dokumen terbuka | 3 (26.2), rendah, tidak memblokir |
+
+Dari sisi desain: **KosKita siap untuk tes di HP.**
+
+### 26.4 Keputusan dan alasannya
+
+1. **Tidak mengubah bagian 24 sekarang.** Rina menempatkan QA-PMT35-01..03 sebagai usulan yang menunggu arahan Lead PM (produk 27.4 no. 3). Mengikuti keputusan itu menjaga dokumen yang lolos review #6 tetap sama.
+2. **Tetap menulis catatan baca 26.2.** Isinya tidak mengubah keputusan apa pun, hanya menunjukkan pegangan yang benar (daftar cek), supaya Lead PM atau peran lain tidak menilai aplikasi pakai baris 24 yang keliru.
+3. **Saran waktu tes ikut produk 27.4 no. 4:** iPhone sebaiknya dites sebelum awal Januari 2027, Android tanpa batas waktu. Tidak ada beda tampilan antara keduanya yang perlu dicek tambahan selain yang sudah ada di daftar cek.
+
+### 26.5 Asumsi
+
+1. Kode `apps/mobile/src` sama dengan yang lolos review #6. Dasarnya review Joko atas arsitektur #7 (`git diff` di `apps/`, `contracts/`, `infra/` kosong). Aku tidak mengecek ulang lewat git karena perintah shell diblokir di sesi ini.
+2. Isi `docs/qa/cek-manual-hp.md` untuk K-4, T47, dan T50 sesuai yang dilaporkan Gilang di `docs/qa/2026-12-29-review-pmt35.md`.
+
+### 26.6 Catatan untuk peran lain
+
+- **Gilang, Hendra, Dimas, Eko, Fitri, Bagus, Indah:** tidak ada yang perlu diubah dari sisi desain.
+- **Joko:** perubahan dokumen ini hanya bagian 26 baru. Bagian 1–25 tidak berubah.
