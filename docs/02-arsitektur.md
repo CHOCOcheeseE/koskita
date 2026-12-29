@@ -3212,3 +3212,45 @@ Catatan untuk Gilang (K-11): kunci per email (S5) dan throttle IP sama-sama memb
 
 1. Kode di repo sama dengan yang lolos review akhir #5 (status git bersih di awal langkah ini, commit terakhir `a7a24ff`). Perintah `git diff` tidak bisa aku jalankan di langkah ini karena izin shell diblokir, jadi pemeriksaan diff kosong diserahkan ke Joko.
 2. Nilai bawaan di 24.3 tidak ditimpa `.env` lokal Lead PM. Kalau ditimpa, angkanya mengikuti `.env`, dan daftar cek tetap berlaku karena K-11 dinilai dari teks yang tampil, bukan dari angka.
+
+## 25. Pematangan 2026-12-29 #7: status penutup, arsitektur dan kontrak beku
+
+> Acuan produk: `docs/01-produk.md` bagian 27 (status penutup, bukan iterasi). **Tidak ada butir PMT baru**, tidak ada endpoint, skema, field, kode error, layar, modul, atau migrasi baru. **Kontrak tetap 1.7.0, tidak disentuh.** `apps/`, `apps/backend/prisma/`, dan `contracts/` harus menghasilkan `git diff` kosong.
+
+**Tujuan:** mencatat bahwa arsitektur dan kontrak yang dipakai untuk tes di HP adalah yang lolos review akhir Joko #6, dan menjaga supaya langkah tim berikutnya di alur ini tidak mengubah apa pun selain laporan.
+
+### 25.1 Kontrak dan kode: tetap
+
+| Hal | Status |
+|---|---|
+| `contracts/openapi.yaml` | **Tidak berubah** (`info.version: 1.7.0`, dicek 29 Des). |
+| `apps/mobile/` | **Tidak berubah.** Acuan pembanding dari review #6: 29 suite / 476 tes, typecheck dan lint hijau. `schema.d.ts` tidak perlu `gen:api` ulang. |
+| `apps/backend/` (termasuk `prisma/`) | **Tidak berubah.** Acuan: unit 23 / 281, e2e 21 / 253. Tidak ada skema atau migrasi baru. |
+| Peta modul, lapisan, struktur monorepo | **Tidak berubah** dari bagian 1–3. |
+
+### 25.2 Keputusan
+
+| # | Keputusan | Alasan singkat |
+|---|---|---|
+| K189 | **Arsitektur dan kontrak 1.7.0 dibekukan sampai ada hasil tes HP atau arahan Lead PM** | Produk 27.4 no. 1–2: pernyataan "KosKita siap untuk tes di HP" berlaku untuk kode yang lolos review #6. Perubahan apa pun membatalkan dasar itu. |
+| K190 | **Langkah tim berikutnya di alur #7 hanya menjalankan tes pembanding dan menulis laporan** | Produk 27.4 no. 5. Tidak ada pekerjaan arsitektur yang tertunda. |
+| K191 | **Usulan dokumen rendah (F1, F2, QA-PMT35-01/02/03) tidak menyentuh arsitektur atau kontrak** | Semuanya ada di `docs/cara-menjalankan.md`, `docs/security/`, dan `docs/03-desain.md`. Kalau Lead PM menyetujui, pemiliknya bisa mengerjakan tanpa langkah Bagus. |
+| K192 | **Kalau hasil tes HP memunculkan bug yang butuh field, kode error, atau endpoint baru, kontrak naik ke 1.8.0** (minor, tetap kompatibel) lewat iterasi baru dengan bagian sendiri di dokumen ini | Menjaga aturan "kontrak adalah hukum": Mobile dan Backend tidak boleh menambal di luar kontrak. |
+
+### 25.3 Rencana per peran (pembanding saja)
+
+- [x] Bagus: bagian ini, kontrak tetap 1.7.0.
+- [ ] Citra, Fitri, Hendra, Indah: tidak ada perubahan; tulis "tidak ada perubahan" di laporan.
+- [ ] Dimas: `npm run test:mobile`, `npm --prefix apps/mobile run typecheck`, `npm --prefix apps/mobile run lint`. Acuan 29 / 476.
+- [ ] Eko: `npm --prefix apps/backend test`, e2e, `lint`, `typecheck`. Acuan unit 23 / 281, e2e 21 / 253.
+- [ ] Gilang: jalankan semua tes, pastikan tidak ada `it.failing` baru.
+- [ ] Joko: pastikan `git diff` di `apps/`, `contracts/`, dan `apps/backend/prisma/` kosong.
+
+### 25.4 Sengaja tidak masuk
+
+Sama dengan 24.7, ditambah: semua usulan di produk 27.6 (menunggu arahan Lead PM) dan bahan pasca-pematangan (D1 naik Prisma, D2, D4 `audit fix`, naik SDK Expo 59).
+
+### 25.5 Asumsi
+
+1. Kode di repo sama dengan yang lolos review #6 (status git bersih di awal langkah ini, commit terakhir `5b0e9f6`). Perintah shell dengan subekspresi diblokir izin sesi, jadi pemeriksaan `git diff` kosong diserahkan ke Joko.
+2. Mobile masih memakai Expo SDK 58 (24.3). Saran waktu tes iPhone sebelum awal Januari 2027 (produk 27.4 no. 4) tidak mengubah arsitektur.
