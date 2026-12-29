@@ -34,6 +34,7 @@ Catatan:
 - [2026-12-27: review paket pengerasan keamanan 1.6.0](./2026-12-27-review.md) (tes: `apps/backend/test/qa-pmt-security.e2e-spec.ts`, `apps/backend/src/auth/domain/qa-pmt-login-attempts.spec.ts`, `apps/mobile/test/qa-refresh-pmt.test.ts`)
 - [2026-12-28 (#5): review PMT-33 D3 ikut tanggal server](./2026-12-28-review-pmt33.md) (tes: `apps/mobile/test/qa-pmt33-budget-server-date.test.ts`)
 - [2026-12-29 (#6): review PMT-35 dan tes pembanding](./2026-12-29-review-pmt35.md) (tes: `apps/mobile/test/qa-pmt35-cek-manual-hp.test.ts`)
+- [2026-12-29 (#7): verifikasi status penutup, QA-PMT7-01 NUL di teks bebas](./2026-12-29-review-alur7.md) (tes: `apps/backend/test/qa-nul-text.e2e-spec.ts`, `apps/backend/test/db/qa-nul-text.db-spec.ts`)
 
 ## Tes di HP
 

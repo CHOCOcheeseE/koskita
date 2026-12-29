@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsDefined, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { PageQueryDto } from '../../common/presentation/pagination.dto';
-import { IsDateTime, isPresent, TIME_RE, Trim } from '../../common/presentation/validation';
+import { IsDateTime, isPresent, StripNul, TIME_RE, Trim } from '../../common/presentation/validation';
 import { TASK_KINDS, type TaskKind, type TaskStatus } from '../domain/rules';
 
 const TIME_MESSAGE = (field: string) => ({ message: `${field} harus jam format HH:mm, contoh 08:00` });
@@ -9,7 +9,7 @@ const TASK_STATUSES: TaskStatus[] = ['belum', 'selesai'];
 
 export class ScheduleInputDto {
   @IsDefined()
-  @Trim()
+  @Trim({ stripNul: true })
   @IsString()
   @MinLength(2)
   @MaxLength(60)
@@ -32,6 +32,7 @@ export class ScheduleInputDto {
   endTime: string;
 
   @IsOptional()
+  @StripNul()
   @IsString()
   @MaxLength(30)
   room?: string | null;
@@ -39,7 +40,7 @@ export class ScheduleInputDto {
 
 export class SchedulePatchDto {
   @ValidateIf(isPresent('courseName'))
-  @Trim()
+  @Trim({ stripNul: true })
   @IsString()
   @MinLength(2)
   @MaxLength(60)
@@ -62,6 +63,7 @@ export class SchedulePatchDto {
   endTime?: string;
 
   @IsOptional()
+  @StripNul()
   @IsString()
   @MaxLength(30)
   room?: string | null;
@@ -82,7 +84,7 @@ export class TaskInputDto {
   kind?: TaskKind;
 
   @IsDefined()
-  @Trim()
+  @Trim({ stripNul: true })
   @IsString()
   @MinLength(3)
   @MaxLength(80)
@@ -97,6 +99,7 @@ export class TaskInputDto {
   deadline: string;
 
   @IsOptional()
+  @StripNul()
   @IsString()
   @MaxLength(300)
   note?: string | null;
@@ -108,7 +111,7 @@ export class TaskPatchDto {
   kind?: TaskKind;
 
   @ValidateIf(isPresent('title'))
-  @Trim()
+  @Trim({ stripNul: true })
   @IsString()
   @MinLength(3)
   @MaxLength(80)
@@ -123,6 +126,7 @@ export class TaskPatchDto {
   deadline?: string;
 
   @IsOptional()
+  @StripNul()
   @IsString()
   @MaxLength(300)
   note?: string | null;

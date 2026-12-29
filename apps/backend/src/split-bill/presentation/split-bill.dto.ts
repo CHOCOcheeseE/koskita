@@ -36,7 +36,7 @@ export class CreateGroupDto {
 
 export class JoinGroupDto {
   @IsDefined()
-  @Trim()
+  @Trim({ stripNul: true })
   @IsString()
   @MinLength(6)
   @MaxLength(6)

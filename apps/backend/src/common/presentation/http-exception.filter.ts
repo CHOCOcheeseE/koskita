@@ -16,6 +16,17 @@ const STATUS_DEFAULTS: Record<number, { code: string; message: string }> = {
   429: { code: 'TOO_MANY_REQUESTS', message: 'Terlalu banyak percobaan. Coba lagi sebentar.' },
 };
 
+/**
+ * PostgreSQL SQLSTATE 22021 ("invalid byte sequence for encoding UTF8: 0x00").
+ * Dicek dari bentuk error (code/meta/message) supaya filter tidak bergantung ke Prisma.
+ */
+export function isInvalidByteSequence(exception: unknown): boolean {
+  if (!exception || typeof exception !== 'object') return false;
+  const e = exception as { code?: unknown; message?: unknown; meta?: { code?: unknown } };
+  if (e.code === '22021' || e.meta?.code === '22021') return true;
+  return typeof e.message === 'string' && /invalid byte sequence for encoding/i.test(e.message);
+}
+
 /** Semua error keluar dalam bentuk kontrak `{ error: { code, message, details? } }`. */
 @Catch()
 export class HttpErrorFilter implements ExceptionFilter {
@@ -57,6 +68,14 @@ export class HttpErrorFilter implements ExceptionFilter {
       const error: ErrorBody['error'] = { ...fallback };
       if (raw.status === 400) error.details = { body: 'Format JSON tidak valid' };
       return { status: raw.status, body: { error } };
+    }
+
+    // QA-PMT7-03: jaring pengaman bila ada teks ber-NUL yang lolos DTO sampai ke PostgreSQL.
+    if (isInvalidByteSequence(exception)) {
+      return {
+        status: 400,
+        body: { error: { ...STATUS_DEFAULTS[400], details: { body: 'Teks berisi karakter yang tidak didukung' } } },
+      };
     }
 
     this.logger.error(exception instanceof Error ? exception.stack : String(exception));

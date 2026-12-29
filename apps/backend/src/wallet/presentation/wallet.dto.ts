@@ -1,6 +1,6 @@
 import { IsDefined, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { PageQueryDto } from '../../common/presentation/pagination.dto';
-import { IsCalendarDate, IsMonth, isPresent } from '../../common/presentation/validation';
+import { IsCalendarDate, IsMonth, isPresent, StripNul } from '../../common/presentation/validation';
 import { Category, CATEGORY_CODES, TransactionType } from '../domain/categories';
 
 const TYPES: TransactionType[] = ['income', 'expense'];
@@ -26,6 +26,7 @@ export class TransactionInputDto {
   date: string;
 
   @IsOptional()
+  @StripNul()
   @IsString()
   @MaxLength(100)
   note?: string | null;
@@ -51,6 +52,7 @@ export class TransactionPatchDto {
   date?: string;
 
   @IsOptional()
+  @StripNul()
   @IsString()
   @MaxLength(100)
   note?: string | null;

@@ -16,7 +16,7 @@ export class UpdateProfileDto {
   name?: string;
 
   @IsOptional()
-  @TrimToNull()
+  @TrimToNull({ stripNul: true })
   @IsString()
   @MaxLength(80)
   campus?: string | null;

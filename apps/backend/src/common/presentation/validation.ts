@@ -65,15 +65,37 @@ export function assertHasFields(dto: object): void {
   if (!hasAny) throw validationFailed({ body: 'Minimal satu field harus dikirim' });
 }
 
-/** Buang spasi awal/akhir untuk string. */
-export const Trim = (): PropertyDecorator =>
-  Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
+const NUL = String.fromCharCode(0);
 
-/** Trim lalu ubah string kosong jadi `null` (field opsional yang bisa dihapus). */
-export const TrimToNull = (): PropertyDecorator =>
+/**
+ * QA-PMT7-01: PostgreSQL tidak bisa menyimpan U+0000 di kolom teks (500 di DB asli).
+ * Untuk teks bebas yang tidak memakai `@NoControlChars()`, NUL dibuang diam-diam.
+ */
+export function stripNul(value: string): string {
+  return value.split(NUL).join('');
+}
+
+export interface TrimOptions {
+  /** Buang U+0000 sebelum trim (QA-PMT7-01). */
+  stripNul?: boolean;
+}
+
+/** Buang U+0000 dari string tanpa mengubah spasi (untuk teks bebas yang tidak di-trim). */
+export const StripNul = (): PropertyDecorator =>
+  Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? stripNul(value) : value));
+
+/** Buang spasi awal/akhir untuk string. */
+export const Trim = (options: TrimOptions = {}): PropertyDecorator =>
   Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') return value;
-    const trimmed = value.trim();
+    return (options.stripNul ? stripNul(value) : value).trim();
+  });
+
+/** Trim lalu ubah string kosong jadi `null` (field opsional yang bisa dihapus). */
+export const TrimToNull = (options: TrimOptions = {}): PropertyDecorator =>
+  Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = (options.stripNul ? stripNul(value) : value).trim();
     return trimmed === '' ? null : trimmed;
   });
 
