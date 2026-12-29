@@ -2565,3 +2565,87 @@ Kriteria terima:
 - `git diff` di `apps/`, `contracts/`, dan `apps/backend/prisma/` **kosong**. Kontrak tetap 1.7.0. Tes pembanding hijau: mobile 28 suite / 470 tes, backend unit 23 / 281, e2e 21 / 253. Tidak ada `it.failing`.
 - Tidak ada layar, field, endpoint, atau teks aplikasi baru.
 - Review akhir Joko menulis "KosKita siap untuk tes di HP" (PMT-38), atau menulis alasan kenapa belum.
+
+## 27. Fase pematangan, status 2026-12-29 #7: butir 1–4 selesai, tidak ada iterasi baru
+
+> Ditulis Rina, Selasa 29 Desember 2026. Bagian ini **status penutup**, bukan iterasi. **Tidak ada butir PMT baru**, tidak ada fitur, tidak ada perubahan kode, dan **kontrak tetap 1.7.0**. Sesuai arahan Lead PM: kalau butir 1–4 sudah selesai, iterasi baru tidak dibuat tanpa arahan Lead PM.
+
+### 27.1 Bahan yang dibaca
+
+| Sumber | Isi yang relevan |
+|---|---|
+| Bagian 26 (iterasi #6) | Paket PMT-35 s.d. PMT-38 "Tutup butir 4". |
+| Review akhir Joko iterasi #6 (29 Des) | **LOLOS.** Mobile 29 suite / 476 tes (28/470 + 1 suite tes bantu QA PMT-35), backend unit 23 / 281, e2e 21 / 253, typecheck dan lint hijau, tidak ada `it.failing`, kode produk dan kontrak tidak berubah. Cek acak 6 teks daftar cek ke kode cocok. **PMT-38 ditulis: "KosKita siap untuk tes di HP"**, dengan catatan butir 2 belum teruji ke PostgreSQL asli. Nit non-blok: EPERM `prisma generate` saat build (lingkungan, bukan kode), tafsiran "masih punya anggota akun uji" di query bersih-bersih (asumsi Fitri, diterima), dan saran Android dipindah ke pembuka 7.1. |
+| `docs/qa/2026-12-29-review-pmt35.md` (Gilang) | Lolos. Tidak ada bug kode. Tiga temuan rendah **hanya di dokumen desain**: QA-PMT35-01 (urutan K-4 di desain 24.1), QA-PMT35-02 (T47 berbentuk panel bawah, bukan bilah merah), QA-PMT35-03 (T50 muncul di bawah kolom Selesai, bukan bilah merah). Daftar cek sudah memakai perilaku yang benar. |
+| `docs/security/audit-20261229-pmt36.md` (Hendra) | Lolos, 10 poin cek panduan bagian 7 terpenuhi. Temuan rendah: **F1** tambah `-RemoteAddress LocalSubnet` di dua aturan firewall, **F2** info, saran firewall di 7.8 belum mengulang `-Profile Private`, **D4** `node-forge` di CLI Expo (tidak ikut bundel). D1/D2 lama. |
+| `docs/cara-menjalankan.md` (dicek 29 Des) | Saran "pakai HP Android dulu" **sudah ada** sebagai kotak pembuka 7.1 (baris 597), jadi nit Joko soal posisi saran beres. Perintah firewall 7.4 (baris 645–646) dan tabel 7.8/masalah umum (baris 787) **belum** memakai `-RemoteAddress LocalSubnet`. |
+| `docs/03-desain.md` 24.4 (dicek 29 Des) | T47 dan T50 masih tertulis "bilah merah" (baris 3378, 3386). QA-PMT35-01 s.d. 03 belum diterapkan. |
+
+Catatan: perintah `git` lewat shell kembali diblokir izin sesi, jadi status commit aku simpulkan dari berkas di repo dan laporan agen di folder Kantor.
+
+### 27.2 Riset singkat (29 Desember 2026)
+
+| # | Temuan | Sumber |
+|---|---|---|
+| T61 | Catatan beta SDK 59 menyebut Expo Go versi App Store dan Play Store **tetap SDK 58 sampai awal Januari**, lalu naik ke SDK 59. Pengumuman SDK 58 (15 Okt 2026) menyebut build toko untuk SDK 58 menyusul dalam beberapa minggu. Artinya, saat ini Expo Go dari toko kemungkinan besar cocok dengan KosKita (SDK 58), tapi **setelah awal Januari iPhone tidak punya jalan gratis lagi**. Android tetap bisa memasang Expo Go SDK 58 dari expo.dev/go. | [Expo SDK 59 beta](https://expo.dev/changelog/sdk-59-beta), [Expo SDK 58](https://expo.dev/changelog/sdk-58), [Expo Go and the App Store, May 2026](https://expo.dev/changelog/expo-go-and-app-store-may-2026) |
+| T62 | `New-NetFirewallRule ... -RemoteAddress LocalSubnet` membatasi aturan masuk ke perangkat di subnet yang sama, dan bisa digabung dengan `-Profile Private`. Ini cocok dengan saran F1 Hendra untuk Wi-Fi kos yang dipakai bersama. | [Microsoft Learn, New-NetFirewallRule](https://learn.microsoft.com/fr-fr/powershell/module/netsecurity/new-netfirewallrule), [TLDRBins, Windows Firewall](https://tldrbins.github.io/firewall_windows) |
+
+Catatan kejujuran data: tanggal pasti Expo Go SDK 58 masuk toko tidak tercantum jelas di halaman resmi, dan "awal Januari" adalah rencana Expo, bukan janji. Aku **belum bisa memastikan** versi di App Store hari ini. Panduan 7.1 tetap jadi pegangan.
+
+### 27.3 Pilihan yang dipertimbangkan
+
+| Pilihan | Untung | Rugi | Keputusan |
+|---|---|---|---|
+| A. **Tidak membuat iterasi baru, tulis status penutup, sisa catatan dokumen menunggu arahan Lead PM** | Sesuai arahan Lead PM persis. Kode yang dinyatakan siap tes adalah kode yang lolos review #6, tanpa risiko regresi. | Lima catatan dokumen rendah (F1, F2, QA-PMT35-01/02/03) masih terbuka. | **Dipilih** |
+| B. Iterasi #7 kecil "rapikan dokumen" (F1, F2, QA-PMT35-01..03) | Panduan firewall lebih ketat sebelum Lead PM tes. | Melanggar "jangan buat iterasi baru tanpa arahan Lead PM". Semua temuan itu rendah dan tidak memblokir. | Tidak dipilih |
+| C. Mulai bahan pasca-pematangan (D4 `audit fix`, nit regex PMT-33, naik SDK 59) | Mendahului masalah Expo Go Januari. | Mengubah kode dan dependensi tanpa arahan, serta membatalkan dasar pernyataan siap tes. | Tidak dipilih |
+
+### 27.4 Keputusan dan alasan
+
+1. **Fase pematangan butir 1–4 dinyatakan selesai. KosKita siap untuk tes di HP**, dengan catatan butir 2 belum teruji ke PostgreSQL asli. Ini mengikuti PMT-38 di review akhir Joko #6.
+2. **Tidak ada iterasi baru dan tidak ada butir PMT baru.** Bahan iterasi berikutnya datang dari hasil tes HP Lead PM atau arahan langsung Lead PM.
+3. **Lima catatan dokumen rendah dicatat sebagai usulan, tidak dikerjakan** (27.6). Usulan terpenting F1. Sampai F1 diterapkan, Lead PM bisa menambah `-RemoteAddress LocalSubnet` sendiri di dua perintah 7.4. Langkah tes tetap aman tanpa itu, karena aturan hanya berlaku di profil Private dan dihapus sesudah sesi.
+4. **Saran waktu tes (T61):** kalau Lead PM mau tes di **iPhone**, sebaiknya dilakukan **sebelum awal Januari 2027**, selagi Expo Go di App Store masih SDK 58. Untuk HP Android tidak ada batas waktu.
+5. **Untuk langkah tim berikutnya di alur ini:** semua peran **tidak mengubah apa pun** di area masing-masing. Cukup jalankan tes pembanding (acuan: mobile 29 suite / 476 tes, backend unit 23 / 281, e2e 21 / 253, lint dan typecheck hijau, tanpa `it.failing`) dan tulis hasilnya. `git diff` di `apps/`, `contracts/`, dan `apps/backend/prisma/` harus kosong.
+
+### 27.5 Checklist fase pematangan (status akhir 29 Desember 2026)
+
+| # | Butir | Status |
+|---|---|---|
+| 1a–1f | S3 deteksi reuse refresh token, S4 throttle `/auth/refresh`, S5 batas gagal per email, S6 CORS default lokal, S7 helmet, N1 throttle buat tagihan (PMT-01 s.d. PMT-06, disempurnakan PMT-11, 17, 19, 23) | **Selesai** |
+| 2 | Smoke test Prisma ke PostgreSQL asli (PMT-07 s.d. PMT-10) | **Selesai sebatas yang diminta, belum teruji.** Skrip `npm run test:db`, `db:test:up/down`, `infra/docker-compose.yml`, dan langkah 6 di `docs/cara-menjalankan.md` siap. Mesin tim tidak punya Docker/PostgreSQL. Menunggu Lead PM menjalankan Jalur A atau B. |
+| 2b | D1 naik Prisma (+ sisa D3) | Ditunda sampai `test:db` hijau |
+| 3a–3h | Beranda/Dompet ikut tanggal server, temuan rendah dan nit QA/review, keputusan karakter terlarang (kontrak 1.7.0), sesi tuntas, nit layar lama, nit Joko N-a, nit dokumen review #5 | **Selesai** |
+| 3-x | QA-03, urutan validasi `dueDate`, N-b, H28-1/2/3, nit regex tes PMT-33, D2, D4 | **Diterima**, masuk backlog pasca-pematangan |
+| 4a | Peta layar dan teks yang diharapkan (PMT-32) | **Selesai** |
+| 4b | Panduan "7. Tes di HP sungguhan" (PMT-30, audit PMT-36) | **Selesai.** Lolos audit Hendra, saran Android di pembuka 7.1 |
+| 4c | Daftar cek manual `docs/qa/cek-manual-hp.md` (PMT-35) | **Selesai.** 57 butir wajib + 6 opsional, teks dijaga tes bantu QA |
+| 4-x | F1, F2, QA-PMT35-01/02/03 | **Terbuka, rendah, tidak memblokir.** Usulan di 27.6, menunggu arahan Lead PM |
+
+**KosKita siap untuk tes di HP**, dengan catatan butir 2 belum teruji ke PostgreSQL asli.
+
+### 27.6 Usulan kecil yang menunggu arahan Lead PM (semuanya dokumen, tanpa kode)
+
+| Usulan | Pemilik | Isi | Kenapa perlu |
+|---|---|---|---|
+| F1 | Indah | Tambah `-RemoteAddress LocalSubnet` di dua `New-NetFirewallRule` 7.4 dan di baris masalah umum (`cara-menjalankan.md:787`) | Di Wi-Fi kos yang dipakai bersama, aturan jadi hanya untuk perangkat satu subnet |
+| F2 | Indah | Saran firewall di 7.8 merujuk perintah 7.4 (dengan `-Profile Private`) | Supaya aturan tidak dibuka untuk semua profil |
+| QA-PMT35-01 | Citra | Desain 24.1 K-4: akun 2 membuat tagihan, akun 1 menandai "Aku sudah transfer", akun 2 Terima | Urutan lama tidak bisa dijalankan apa adanya |
+| QA-PMT35-02 | Citra | Desain 24.4 T47: bentuk "panel bawah", bukan "bilah merah" | Menyamakan dengan aplikasi dan daftar cek |
+| QA-PMT35-03 | Citra | Desain 24.4 T50: bentuk "di bawah kolom Selesai", bukan "bilah merah" | Sama |
+
+Rekomendasi Rina: kalau Lead PM setuju, kelima usulan ini bisa dikerjakan dalam satu langkah dokumen, tanpa iterasi kode, **sebelum** sesi tes HP.
+
+### 27.7 Backlog setelah status ini (urut prioritas)
+
+1. **Lead PM tes di HP** memakai `docs/qa/cek-manual-hp.md`, sebaiknya di Android. Kalau memakai iPhone, sebelum awal Januari 2027 (T61). Butir yang gagal jadi bahan iterasi berikutnya, **hanya kalau Lead PM mengarahkan**.
+2. **Butir 2 teruji:** Lead PM menjalankan `npm run test:db` (Jalur A atau B). Kalau hijau, baru D1 upgrade Prisma (+ sisa D3).
+3. **Usulan dokumen 27.6**, kalau Lead PM setuju.
+4. **Pasca-pematangan (diterima):** sama dengan 26.9 no. 3, ditambah D4 (`npm --prefix apps/mobile audit fix` tanpa `--force`) dan rencana naik ke SDK 59 setelah Expo Go toko pindah ke SDK 59.
+5. **Dibekukan selama fase pematangan:** KLH-03, DPT-06, DPT-05.
+
+### 27.8 Selesai jika
+
+- Bagian ini ada di `docs/01-produk.md` dengan checklist 27.5 dan pernyataan "KosKita siap untuk tes di HP".
+- Tidak ada butir PMT, fitur, layar, field, endpoint, atau teks aplikasi baru. Kontrak tetap 1.7.0.
+- `git diff` di `apps/`, `contracts/`, dan `apps/backend/prisma/` kosong. Tes pembanding tetap hijau (mobile 29 / 476, backend unit 23 / 281, e2e 21 / 253).
