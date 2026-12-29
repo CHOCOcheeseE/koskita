@@ -1,6 +1,6 @@
 # 04 · Database: KosKita
 
-> Pemilik dokumen: Fitri (Database) · Versi 1.14 · 28 Desember 2026 (Versi 1.13: 28 Desember 2026; Versi 1.12: 27 Desember 2026; Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
+> Pemilik dokumen: Fitri (Database) · Versi 1.15 · 29 Desember 2026 (Versi 1.14: 28 Desember 2026; Versi 1.13: 28 Desember 2026; Versi 1.12: 27 Desember 2026; Versi 1.11: 27 Desember 2026; Versi 1.10: 27 Desember 2026; Versi 1.9: 27 Desember 2026; Versi 1.0: 24 November 2026; Versi 1.1: 26 November 2026; Versi 1.2: 3 Desember 2026; Versi 1.3: 8 Desember 2026; Versi 1.4: 16 Desember 2026; Versi 1.5: 17 Desember 2026; Versi 1.6: 22 Desember 2026; Versi 1.7: 24 Desember 2026; Versi 1.8: 25 Desember 2026)
 > Acuan: [`contracts/openapi.yaml`](../contracts/openapi.yaml) v1.7.0 · [`docs/02-arsitektur.md`](02-arsitektur.md) · [`docs/01-produk.md`](01-produk.md)
 > Skema: [`apps/backend/prisma/schema.prisma`](../apps/backend/prisma/schema.prisma) · Migrasi: [`20261124000000_init`](../apps/backend/prisma/migrations/20261124000000_init/migration.sql), [`20261126000000_bill_due_date`](../apps/backend/prisma/migrations/20261126000000_bill_due_date/migration.sql), [`20261216000000_zero_share_settled`](../apps/backend/prisma/migrations/20261216000000_zero_share_settled/migration.sql), [`20261217000000_task_kind`](../apps/backend/prisma/migrations/20261217000000_task_kind/migration.sql)
 
@@ -31,6 +31,8 @@
 **Perubahan versi 1.13 (Pematangan 28 Des 2026 #4, "Sesi tuntas dan Beranda/Dompet ikut tanggal server" PMT-23 s.d. PMT-29):** **tidak ada perubahan skema atau migrasi.** Semua perubahan ada di `apps/mobile/` (arsitektur 22.5). `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.7.0). Bagian 24 menjelaskan apa yang terjadi di tabel `refresh_tokens` saat refresh basi dibuang (K165–K167): satu baris token "yatim" tetap aktif sampai kedaluwarsa (30 hari), tidak bisa dipakai dari HP, dan tetap ikut tercabut kalau deteksi reuse menyala. Tanggal server untuk Beranda/Dompet datang dari jam server (`Clock`), bukan dari tabel, jadi tidak ada kolom yang perlu ditambah.
 
 **Perubahan versi 1.14 (Pematangan 28 Des 2026 #5, "Siap tes di HP" PMT-30 s.d. PMT-34):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.7.0). Bagian 25 menjelaskan data apa yang tersimpan di database lokal saat Lead PM mencoba KosKita di HP, butir daftar cek mana yang dijaga database dan mana yang tidak (misalnya email dobel ditolak `users_email_key`, tapi transaksi kembar tidak dicegah di database), kenapa sesi tetap hidup setelah backend di-restart sementara kunci gagal masuk hilang, kenapa `npm run test:db` aman dijalankan tanpa menghapus data tes HP, serta query baca saja untuk mengecek hasil tes.
+
+**Perubahan versi 1.15 (Pematangan 29 Des 2026 #6, "Tutup butir 4" PMT-35 s.d. PMT-38):** **tidak ada perubahan skema atau migrasi.** `apps/backend/prisma/` tidak disentuh (komentar acuan tetap 1.4.0, kontrak tetap 1.7.0). Satu-satunya perubahan adalah nit PMT-37 dari review Joko #5: query bersih-bersih di 25.4 langkah 1 sekarang hanya menghapus grup yang **punya anggota akun uji** dan tidak punya anggota lain. Sebelumnya grup tanpa anggota sama sekali (bisa terjadi lewat `leaveGroup`) ikut terhapus walau milik akun lain. Detail dan tabel uji logika di bagian 26.
 
 Tujuan utama skema ini: **data tidak dobel**. Tiap fakta disimpan sekali (3NF), duplikat dicegah oleh unique constraint di database (bukan cuma di kode), dan aturan angka yang paling penting dijaga lagi oleh CHECK constraint.
 
@@ -1350,9 +1352,15 @@ Tidak wajib: datanya hanya ada di database lokal. Kalau Lead PM mau bersih, `DEL
 
 ```sql
 BEGIN;
--- 1. Grup yang anggotanya hanya akun uji (ikut menghapus anggota, tagihan, dan bagiannya lewat CASCADE)
+-- 1. Grup yang punya anggota akun uji DAN tidak punya anggota lain
+--    (ikut menghapus anggota, tagihan, dan bagiannya lewat CASCADE).
+--    Syarat EXISTS pertama mencegah grup kosong milik akun lain ikut terhapus (PMT-37).
 DELETE FROM groups g
-WHERE NOT EXISTS (
+WHERE EXISTS (
+  SELECT 1 FROM group_members m JOIN users u ON u.id = m.user_id
+  WHERE m.group_id = g.id AND u.email LIKE '%@koskita.local'
+)
+AND NOT EXISTS (
   SELECT 1 FROM group_members m JOIN users u ON u.id = m.user_id
   WHERE m.group_id = g.id AND u.email NOT LIKE '%@koskita.local'
 );
@@ -1361,7 +1369,7 @@ DELETE FROM users WHERE email LIKE '%@koskita.local';
 COMMIT;
 ```
 
-Kalau langkah 2 gagal dengan pelanggaran foreign key, artinya akun uji masih tercatat di grup yang juga berisi akun lain; transaksi otomatis batal dan tidak ada yang terhapus. Biarkan saja datanya, atau hapus grup itu lewat SQL setelah yakin isinya hanya data tes. Ini bukan skrip baru di repo (produk 25.3 pilihan C), hanya catatan.
+Kalau langkah 2 gagal dengan pelanggaran foreign key, artinya akun uji masih tercatat di tagihan grup yang tidak ikut terhapus di langkah 1: grup yang juga berisi akun lain, atau grup yang sudah kosong karena semua akun uji keluar (`leaveGroup`) tapi tagihan lamanya masih ada (lihat 26.1). Transaksi otomatis batal dan tidak ada yang terhapus. Biarkan saja datanya, atau hapus grup itu lewat SQL setelah yakin isinya hanya data tes. Ini bukan skrip baru di repo (produk 25.3 pilihan C), hanya catatan.
 
 ### 25.5 Bukti pengecekan (28 Des 2026)
 
@@ -1377,3 +1385,70 @@ Kalau langkah 2 gagal dengan pelanggaran foreign key, artinya akun uji masih ter
 35. (1.14) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 29, 31, 33). Arsitektur 23.5 menyatakan `apps/backend/**` dan `prisma/` tidak berubah.
 36. (1.14) Akun uji memakai domain `@koskita.local` sesuai produk PMT-30 no. 6. Query 25.3 dan 25.4 bergantung pada pola itu; kalau Lead PM memakai email lain, ganti pola `LIKE`.
 37. (1.14) HP dan Expo web memakai backend dan database pengembangan yang sama (`DATABASE_URL`), bukan database tes.
+
+---
+
+## 26. Pematangan 2026-12-29 #6: Tutup butir 4 (PMT-35 s.d. PMT-38), tanpa perubahan skema
+
+> Acuan: `docs/01-produk.md` bagian 26 (PMT-37, peran Fitri: "PMT-37 di dokumen saja"), review akhir Joko iterasi #5 (nit query bersih-bersih), kontrak 1.7.0.
+
+**Ringkasnya:** **tidak ada perubahan skema.** Tidak ada tabel, kolom, index, enum, constraint, migrasi, atau migrasi data baru. `apps/backend/prisma/` tidak disentuh. Yang berubah hanya dokumen ini: query 25.4 langkah 1 dan satu kalimat penjelasan di bawahnya.
+
+| Butir | Menyentuh database? | Catatan |
+|---|---|---|
+| PMT-35 daftar cek manual HP | Tidak (skema) | Pemetaan butir cek ke penjaga di database tetap memakai 25.2. Daftar cek sendiri tidak boleh menyuruh membuka database (produk PMT-35 kriteria 3), jadi query 25.3 dan 25.4 tetap **opsional** untuk Lead PM. |
+| PMT-36 audit panduan HP | Tidak | Firewall dan Expo Go, bukan database. |
+| PMT-37 nit query bersih-bersih | Dokumen saja | Dibetulkan di 25.4, alasannya di 26.1. |
+| PMT-38 status checklist | Tidak | Butir 2 dari sisiku tetap "belum teruji ke PostgreSQL asli" (26.3). |
+
+### 26.1 PMT-37: kenapa query lama salah dan apa yang diubah
+
+Query lama hanya punya syarat "tidak ada anggota yang **bukan** akun uji". Untuk grup yang **tidak punya anggota sama sekali**, `NOT EXISTS` bernilai benar, jadi grup itu ikut terhapus walau tidak pernah disentuh akun uji.
+
+Grup kosong memang bisa terjadi. `createGroup` selalu memasukkan pembuat sebagai anggota (`prisma-split-bill.repositories.ts:52`), tapi `leaveGroup` (`split-bill.use-cases.ts:133`) mengizinkan anggota terakhir keluar asalkan saldonya lunas, lalu `removeMember` menghapus baris `group_members` (`prisma-split-bill.repositories.ts:99`). Baris `groups` dan tagihannya tetap ada. Jadi di database Lead PM bisa ada grup kosong milik akun lain (misalnya dari percobaan lewat Expo web sebelum tes HP), dan query lama akan menghapusnya beserta riwayat tagihannya lewat CASCADE.
+
+Query baru menambah syarat `EXISTS`: grup baru dihapus kalau **masih punya minimal satu anggota akun uji** dan **tidak punya anggota lain**. Syarat itu dicek sebelum langkah 2 menghapus akun uji, jadi keanggotaan akun uji masih ada saat dicek.
+
+Uji logika per jenis grup:
+
+| Jenis grup | Query lama | Query baru |
+|---|---|---|
+| Anggota hanya akun uji | Dihapus | Dihapus |
+| Anggota akun uji + akun lain | Tetap | Tetap |
+| Anggota hanya akun lain | Tetap | Tetap |
+| Tanpa anggota (semua sudah keluar), pernah dipakai akun lain | **Dihapus (salah)** | Tetap |
+| Tanpa anggota, dulu dibuat akun uji lalu semua akun uji keluar | Dihapus | Tetap (lihat di bawah) |
+
+Baris terakhir adalah batas yang sengaja diterima. Dari tabel `group_members` saja tidak bisa dibedakan siapa yang pernah jadi anggota, karena baris anggota dihapus saat keluar dan skema tidak menyimpan riwayat keanggotaan (dan memang tidak perlu untuk fitur). Kalau grup kosong semacam itu masih punya tagihan dengan `payer_id`, `created_by_id`, atau `bill_shares.user_id` akun uji, langkah 2 gagal karena `ON DELETE RESTRICT` dan **seluruh transaksi batal**, jadi tidak ada data yang terhapus setengah jalan. Kalau grup itu tidak punya tagihan, langkah 2 berhasil dan grup kosongnya tertinggal tanpa merugikan siapa pun. Untuk kasus yang gagal, Lead PM bisa melihat grupnya dulu dengan query baca saja ini sebelum memutuskan:
+
+```sql
+-- Grup kosong yang tagihannya masih merujuk akun uji (penyebab langkah 2 gagal)
+SELECT DISTINCT g.id, g.name, g.created_at
+FROM groups g
+JOIN bills b ON b.group_id = g.id
+LEFT JOIN bill_shares s ON s.bill_id = b.id
+JOIN users u ON u.id IN (b.payer_id, b.created_by_id, s.user_id)
+WHERE u.email LIKE '%@koskita.local'
+  AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id);
+```
+
+Aku sengaja tidak menambah langkah otomatis untuk menghapus grup kosong itu. Kalau ditambah, query perlu menebak pemilik dari tagihan, dan tebakan itu bisa salah untuk grup campuran yang anggotanya sudah keluar semua. Lebih aman gagal utuh lalu dilihat manusia.
+
+### 26.2 Yang sengaja tidak ditambahkan
+
+- **Tabel riwayat keanggotaan atau kolom `left_at` di `group_members`.** Itu akan membuat langkah bersih-bersih bisa tahu "pernah jadi anggota", tapi berarti perubahan skema dan perilaku `leaveGroup` hanya demi query opsional di dokumen. Produk 26.4 no. 5 melarang perubahan kode di iterasi ini.
+- **Skrip bersih-bersih di repo.** Tetap hanya catatan di dokumen (produk 25.3 pilihan C).
+
+### 26.3 Bukti pengecekan (29 Des 2026)
+
+- `git status --short` di awal sesi bersih. Commit terakhir yang menyentuh `apps/backend/prisma/` tetap `4fc7217` (22 Des 2026, KLH-04).
+- `prisma format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!".
+- `migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` → **57** baris `CREATE TYPE` / `CREATE TABLE` / `CREATE [UNIQUE] INDEX` / `FOREIGN KEY`, sama dengan 25.5. Tidak ada drift. Hasil DDL disalin ke folder laporan (`ddl-dari-skema.sql`).
+- Kata `CHECK` di `migrations/20261124000000_init/migration.sql` tetap 13 kemunculan (12 CHECK + satu komentar).
+- Kode dicek untuk 26.1: `prisma-split-bill.repositories.ts:52` dan `:99`, `split-bill.use-cases.ts:133`; `onDelete` di `schema.prisma` (grup → anggota/tagihan `Cascade`; tagihan → `payer`/`createdBy` dan bagian → `user` `Restrict`) cocok dengan bagian 8.
+- **Belum teruji:** query 25.4 versi baru dan query 26.1 belum dijalankan ke PostgreSQL hidup. Uji logika di 26.1 dilakukan dengan membaca query dan kode, bukan dengan data. Status butir 2 dari sisiku tetap sama dengan 21.5.
+
+### 26.4 Asumsi
+
+38. (1.15) "Pernah punya anggota akun uji" di produk PMT-37 diartikan sebagai "masih punya anggota akun uji saat langkah 1 dijalankan", karena skema tidak menyimpan riwayat keanggotaan. Akibatnya untuk grup kosong bekas akun uji dijelaskan di 26.1.
+39. (1.15) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 35), karena `prisma/` tidak boleh berubah di iterasi ini.
