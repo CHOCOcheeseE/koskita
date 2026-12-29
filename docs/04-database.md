@@ -1452,3 +1452,46 @@ Aku sengaja tidak menambah langkah otomatis untuk menghapus grup kosong itu. Kal
 
 38. (1.15) "Pernah punya anggota akun uji" di produk PMT-37 diartikan sebagai "masih punya anggota akun uji saat langkah 1 dijalankan", karena skema tidak menyimpan riwayat keanggotaan. Akibatnya untuk grup kosong bekas akun uji dijelaskan di 26.1.
 39. (1.15) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 35), karena `prisma/` tidak boleh berubah di iterasi ini.
+
+## 27. Pematangan 2026-12-29 #7: status penutup, skema dibekukan
+
+> Acuan: `docs/01-produk.md` bagian 27 (butir 1–4 selesai, tidak ada iterasi baru), `docs/02-arsitektur.md` bagian 25 (arsitektur dan kontrak beku di 1.7.0), `docs/03-desain.md` bagian 26.
+
+**Ringkasnya:** **tidak ada perubahan skema.** Tidak ada tabel, kolom, index, enum, constraint, migrasi, atau migrasi data baru. `apps/backend/prisma/` tidak disentuh. Skema dibekukan di keadaan ini sampai ada hasil tes HP atau arahan Lead PM, sama seperti kontrak.
+
+### 27.1 Keadaan skema yang dibekukan
+
+| Hal | Nilai |
+|---|---|
+| Commit terakhir yang menyentuh `apps/backend/prisma/` | `4fc7217` (22 Des 2026, KLH-04) |
+| Migrasi | 4: `20261124000000_init`, `20261126000000_bill_due_date`, `20261216000000_zero_share_settled`, `20261217000000_task_kind` |
+| Objek DDL dari skema (`CREATE TYPE` / `CREATE TABLE` / `CREATE [UNIQUE] INDEX` / `FOREIGN KEY`) | 57, sama dengan 25.5 dan 26.3 |
+| `CHECK` di migrasi `init` | 13 kemunculan (12 CHECK + satu komentar), sama dengan 26.3 |
+| Kontrak | 1.7.0, tidak ada skema kontrak baru yang perlu dipetakan (pemetaan bagian 9 tetap berlaku) |
+
+### 27.2 Status butir pematangan dari sisi database
+
+| Butir | Status dari sisiku |
+|---|---|
+| 1. Pengerasan keamanan | Selesai tanpa perubahan skema. Indeks `refresh_tokens(user_id)` yang dipakai pencabutan per pengguna sudah ada (bagian 20). |
+| 2. Smoke test ke PostgreSQL asli | **Belum teruji.** `migrate deploy`, `migrate diff` (folder migrasi → skema), dan `migrate status` ke database hidup belum pernah dijalankan karena mesin tim tidak punya PostgreSQL/Docker. Langkahnya tetap di 21 dan `docs/cara-menjalankan.md`. |
+| 3. Kerapian dan bug | Selesai tanpa perubahan skema (bagian 22–24). |
+| 4. Kesiapan tes HP | Selesai. Query bersih-bersih opsional ada di 25.3, 25.4, dan 26.1 (belum dijalankan ke database hidup). |
+
+### 27.3 Bukti pengecekan (29 Des 2026)
+
+- `git status --short` di awal sesi bersih. `git log -- apps/backend/prisma` terakhir tetap `4fc7217`.
+- Prisma dipanggil dari biner lokal backend (`apps/backend/node_modules/prisma`, versi 6.19.3).
+- `format --check --schema apps/backend/prisma/schema.prisma` → "All files are formatted correctly!".
+- `migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script` → 57 objek DDL (27.1). Skema terbaca tanpa error. Hasilnya disalin ke folder laporan (`ddl-dari-skema.sql`).
+- `validate` berhenti di "Environment variable not found: DATABASE_URL" karena sesi ini tidak bisa mengisi variabel lingkungan. Itu soal lingkungan, bukan isi skema: `format` dan `migrate diff` di atas membaca skema yang sama tanpa error.
+- `migrate diff --from-migrations ...` butuh shadow database, jadi gagal dengan P1001 (tidak ada server PostgreSQL). Cek drift sungguhan tetap bagian dari butir 2 yang belum teruji.
+
+### 27.4 Catatan untuk tim: jangan pakai `npx prisma` dari root
+
+Di sesi ini `npx prisma format` dari root repo mengunduh **Prisma 8.0.1** (bukan versi proyek) karena root tidak punya `prisma` terpasang, lalu gagal dengan "`prisma format` is a Prisma 7 command and is not available in Prisma 8". Ini mendukung aturan "Prisma dipanggil dari biner lokal yang terkunci, bukan `@latest`" (produk bagian PMT-08, T48): selalu pakai Prisma lokal backend. Yang sudah aku coba dan jalan di sesi ini: `node apps/backend/node_modules/prisma/build/index.js <perintah> --schema apps/backend/prisma/schema.prisma`. Skrip `npm --prefix apps/backend run prisma:migrate` juga memakai biner lokal. Kenaikan ke Prisma 7/8 (D1) tetap ditunda sampai smoke test butir 2 punya baseline.
+
+### 27.5 Asumsi
+
+40. (1.7.0) "Desain database" di langkah ini diartikan sebagai cek bahwa skema masih cocok dengan kontrak beku 1.7.0 dan catatan statusnya, bukan desain ulang, karena produk 27 melarang iterasi dan fitur baru.
+41. (1.7.0) Komentar acuan kontrak di `schema.prisma` tetap 1.4.0 (sama dengan asumsi 35 dan 39), karena `prisma/` dibekukan.
